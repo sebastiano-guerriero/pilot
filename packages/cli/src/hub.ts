@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, ConditionResult, Job, JobError, OpenPage, PageEvent, PropSpec, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, ConditionResult, Job, JobError, OpenPage, PageEvent, PropSpec, Variant, WidthCheck } from "@pilot/protocol";
 import { originKey, setupOf } from "@pilot/protocol";
 import { AGENTS, type AgentKind, isAgentKind } from "./agents.ts";
 import { skillFolders } from "./skills.ts";
@@ -57,6 +57,8 @@ export interface DoneExtra {
   allow?: string;
   /** The conditions the agent wrote, labelled, with their CSS (Job.conditions). */
   conditions?: ConditionResult[];
+  /** A `variants` job's versions (Job.variants). */
+  variants?: Variant[];
 }
 
 interface Agent {
@@ -270,6 +272,8 @@ export class Hub {
       allow: extra.allow,
       // The conditions it wrote (an edit's, not a question's: what it left for the answer isn't written yet).
       ...(extra.conditions?.length && !asks.question ? { conditions: extra.conditions } : {}),
+      // A `variants` job's versions, for the page to show (not with a question: they come with its answer).
+      ...(extra.variants?.length && !asks.question && job.changeSet.request?.kind === "variants" ? { variants: extra.variants } : {}),
     });
     return job;
   }

@@ -31,6 +31,7 @@ ${runFooter(job)}
  */
 function runFooter(job: Job): string {
   const props = job.changeSet.request?.kind === "props";
+  const variants = job.changeSet.request?.kind === "variants";
   const { request, edits } = job.changeSet;
   // Several elements: the question says which one it's about, so it's asked on that one.
   const several = (request ? requestTargets(request) : edits).length > 1;
@@ -41,17 +42,27 @@ function runFooter(job: Job): string {
     "",
     props
       ? "Put the props in a block at the very end of your reply, after your notes, as JSON:"
-      : "If you ask the designer a question (only where this job says to), put it in a block at the very end of your reply, after your notes, as JSON:",
+      : variants
+        ? "Put the versions in a block at the very end of your reply, after your notes, as JSON:"
+        : "If you ask the designer a question (only where this job says to), put it in a block at the very end of your reply, after your notes, as JSON:",
     "",
     "```pilot",
     props
       ? '{"props": [{"name": "tone", "type": "options", "options": ["light", "dark"], "default": "light", "description": "a few words, when the name doesn\'t say"}]}'
-      : several
+      : variants
+        ? '{"variants": [{"name": "Compact", "description": "One line: what it changes, and why", "changes": [{"element": 1, "property": "padding", "value": "var(--spacing-4, 16px) var(--spacing-6, 24px)"}, {"element": 2, "property": "font-size", "value": "var(--text-2xl, 1.5rem)", "widths": {"min": 768}}], "texts": [{"element": 2, "from": "the text on the page now", "to": "the new text"}]}, {"name": "…"}, {"name": "…"}]}'
+        : several
         ? '{"question": {"text": "One short sentence?", "choices": ["Your suggestion", "Another"], "element": 2}}'
         : '{"question": {"text": "One short sentence?", "choices": ["Your suggestion", "Another"]}}',
     "```",
     ...(props ? ["", "`type` is one of `options`, `boolean`, `text`, `number`; `options` only for `options`."] : []),
-    ...(!props && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
+    ...(variants
+      ? [
+          "",
+          "`element`: the number of the element the change styles (the selected ones' and the ones inside them, as numbered above). `widths` and `states` only when a change needs them; `texts` only when a version changes words. Three versions, each with its changes. If you ask the designer a question instead (only where this job says to), put `question` in that block: `{\"question\": {\"text\": \"One short sentence?\", \"choices\": [\"Your suggestion\"]}}`.",
+        ]
+      : []),
+    ...(!props && !variants && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
     "",
     ...conditionsAsk(job),
     // What runs were refused most, for nothing (a skill's checks): reading with `cat`, fetching the page with `curl`.
@@ -137,11 +148,23 @@ export function followUp(job: Job): string {
     "You applied this job, but Pilot checked the page and these changes don't give the designer's value yet (the values are what the browser computes for the element):",
     "",
   );
-  for (const d of job.differences ?? []) {
-    const edit = job.changeSet.edits.find((e) => e.target.selector === d.selector);
-    const where = edit ? `\`${edit.target.path}\` (selector \`${d.selector}\`${edit.target.text ? `, text "${edit.target.text}"` : ""})` : `\`${d.selector}\``;
-    // A change to the DOM itself: in words, there's no value to compare.
-    lines.push(`- ${where}: \`${d.property}\` should be \`${d.expected}\`, the page gives \`${d.actual ?? "?"}\`.`);
+  // By element: each difference with where the page's value comes from now, then the element's classes, and the
+  // classes it got that no CSS matches (Pilot reads them on the page): the second try starts from what's wrong.
+  const bySelector = new Map<string, NonNullable<Job["differences"]>>();
+  for (const d of job.differences ?? []) bySelector.set(d.selector, [...(bySelector.get(d.selector) ?? []), d]);
+  for (const [selector, differences] of bySelector) {
+    const edit = job.changeSet.edits.find((e) => e.target.selector === selector);
+    const where = edit ? `\`${edit.target.path}\` (selector \`${selector}\`${edit.target.text ? `, text "${edit.target.text}"` : ""})` : `\`${selector}\``;
+    lines.push(`- ${where}:`);
+    for (const d of differences)
+      lines.push(`  - \`${d.property}\` should be \`${d.expected}\`, the page gives \`${d.actual ?? "?"}\`${d.source ? ` (${d.source})` : ""}.`);
+    const unmatched = [...new Set(differences.flatMap((d) => d.unmatched ?? []))];
+    if (unmatched.length)
+      lines.push(
+        `  - **Classes you added that no CSS rule on the page matches:** ${unmatched.map((c) => `\`${c}\``).join(", ")}. Most likely a typo, two classes run together (a missing space), or a class the project's CSS doesn't generate. Fix these first.`,
+      );
+    const classes = differences.find((d) => d.classes)?.classes;
+    if (classes) lines.push(`  - Its \`class\` now: \`${classes}\``);
   }
   if (job.unnamed?.length)
     lines.push(
@@ -151,7 +174,7 @@ export function followUp(job: Job): string {
     );
   lines.push(
     "",
-    "Fix them: the usual causes are a rule that overrides yours (more specific, later, or in a media query), an edit in the wrong file or component, or a missed change. A media query, state or condition the project already had for a base change is meant to win where it applies (Pilot checks a base change only where it doesn't): keep it, don't flatten it. If you chose a different value on purpose (a token or the nearest step in the project's scale), keep it and say so in your notes. Pilot takes what the code gives after this.",
+    "Fix them: the usual causes are a class or rule that doesn't give the value you meant (a utility can stand for another value than its name says: Tailwind's `content-end` is `align-content: flex-end`, not `end`; use the exact value the project's way, an arbitrary value if it has no utility for it), a class that doesn't exist, a rule that overrides yours (more specific, later, or in a media query), an edit in the wrong file or component, or a missed change. Where the page's value comes from is given for each: start there. In a `class` list, one space between classes. A media query, state or condition the project already had for a base change is meant to win where it applies (Pilot checks a base change only where it doesn't): keep it, don't flatten it. If you chose a different value on purpose (a token or the nearest step in the project's scale), keep it and say so in your notes. Pilot takes what the code gives after this.",
   );
   // A comment's edits: where the agent followed the comment instead of an edit, the comment stands (COMMENT_WINS).
   if (job.changeSet.request?.kind === "comment")
@@ -177,6 +200,8 @@ export function notesFor(job: Job): string {
       return "your reply in the designer's comment thread: what you changed, a short line per fix, grouped, each color change old → new; then anything for the designer to decide";
     case "props":
       return "one short sentence for the designer, like a chat message; the props go in `props`";
+    case "variants":
+      return "your reply in the designer's comment thread: one short line per version, by its name, saying how it differs; the versions go in `variants`";
     default:
       return "values you approximated, anything you did differently";
   }

@@ -413,6 +413,12 @@ describe("a run's reply", () => {
     expect(replyOf("Hm.\n```pilot\nnot json\n```").question).toBeUndefined();
   });
 
+  it("a variants job's versions, from the same block", () => {
+    const reply = replyOf('A: compact. B: bold.\n\n```pilot\n{"variants": [{"name": "Compact", "changes": [{"element": 1, "property": "padding", "value": "8px"}]}]}\n```');
+    expect(reply.notes).toBe("A: compact. B: bold.");
+    expect(reply.variants).toEqual([{ name: "Compact", changes: [{ element: 1, property: "padding", value: "8px" }] }]);
+  });
+
   it("what the agent says it was refused, from the same block, with a question or alone", () => {
     const reply = replyOf('Used another icon.\n\n```pilot\n{"question": {"text": "Keep it?"}, "refused": [{"mcp": "nucleo-icons"}]}\n```');
     expect(reply.notes).toBe("Used another icon.");

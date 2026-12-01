@@ -51,6 +51,11 @@ interface Entry {
    * was made, for the change set while the element isn't on the page.
    */
   from?: string;
+  /**
+   * The version of a `variants` job it shows (`<job id>:<index>`, see edits/variants.ts): switching versions takes
+   * back what the shown one set. None: the designer's own change.
+   */
+  variant?: string;
 }
 
 /** A change still in effect, for the change set. */
@@ -69,6 +74,8 @@ export interface RecordedChange {
   job?: string;
   /** A text change: the page's own text when it was made (see Entry). */
   from?: string;
+  /** The version of a `variants` job it shows (see Entry). */
+  variant?: string;
 }
 
 /** One undo step: a single change, or every change made with the same gesture. */
@@ -115,6 +122,9 @@ export class EditHistory {
   private done: Step[] = [];
   private undone: Step[] = [];
   private listeners = new Set<() => void>();
+  /** Inside batch(): renders wait for its end. */
+  private batching = 0;
+  private pending = false;
 
   constructor(
     private readonly preview: Preview = stylesheetPreview,
@@ -125,6 +135,23 @@ export class EditHistory {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Make many changes at once (a version of a `variants` job shown): the page is drawn and listeners are told once,
+   * at the end. Changes sharing a gesture are still one undo step; batch() only spares the redraws between them.
+   */
+  batch(fn: () => void): void {
+    this.batching++;
+    try {
+      fn();
+    } finally {
+      this.batching--;
+      if (!this.batching && this.pending) {
+        this.pending = false;
+        this.render();
+      }
+    }
   }
 
   /** The history as plain data, to save (steps keep their order; gestures are dropped). */
@@ -210,6 +237,8 @@ export class EditHistory {
       condition?: Condition | null;
       from?: string;
       again?: boolean;
+      /** The version of a `variants` job it shows (see Entry.variant). */
+      variant?: string;
     } = {},
   ): void {
     const { removal, widths } = options;
@@ -228,6 +257,7 @@ export class EditHistory {
     if (existing) {
       existing.value = value;
       existing.removal = removal;
+      existing.variant = options.variant;
       // Again: after what the step wrote since (a shorthand it must come after).
       if (options.again && step) step.entries.push(...step.entries.splice(step.entries.indexOf(existing), 1));
     } else {
@@ -238,6 +268,7 @@ export class EditHistory {
       const entry: Entry = { element, target: this.targetOf(element), path: location.pathname, property, value, removal, widths, states };
       if (condition) entry.condition = condition;
       if (options.from !== undefined) entry.from = options.from;
+      if (options.variant) entry.variant = options.variant;
       if (step) step.entries.push(entry);
       else this.done.push({ gesture, entries: [entry] });
     }
@@ -255,7 +286,7 @@ export class EditHistory {
     return this.rules()
       .filter((r) => r.value !== "")
       .filter((r) => (filter.unsent ? !r.job : true) && (filter.job === undefined || r.job === filter.job))
-      .map(({ element, target, property, value, removal, widths, states, condition, job, from }) => ({
+      .map(({ element, target, property, value, removal, widths, states, condition, job, from, variant }) => ({
         element,
         target,
         property,
@@ -266,7 +297,19 @@ export class EditHistory {
         ...(condition && { condition }),
         job,
         ...(from !== undefined && { from }),
+        ...(variant && { variant }),
       }));
+  }
+
+  /**
+   * The version of `variants` job `jobId` the page shows: the latest in effect of its changes (see Entry.variant), or
+   * null (none of them is: the original, or what the designer set over it).
+   */
+  variantOn(jobId: string): number | null {
+    const shown = this.rules()
+      .filter((r) => r.value !== "" && r.variant?.startsWith(`${jobId}:`))
+      .at(-1);
+    return shown ? Number(shown.variant?.slice(jobId.length + 1)) : null;
   }
 
   /**
@@ -489,6 +532,10 @@ export class EditHistory {
   }
 
   private render(): void {
+    if (this.batching) {
+      this.pending = true;
+      return;
+    }
     this.preview.render(this.previewRules(), this.forcedConditions());
     this.text.render(
       this.rules()
@@ -677,7 +724,26 @@ function valueIn(entry: Entry, property: string): string {
   if (entry.property === property || entry.value === "") return entry.value;
   const style = document.createElement("div").style;
   style.setProperty(entry.property, entry.value);
-  return style.getPropertyValue(property);
+  const value = style.getPropertyValue(property);
+  // A shorthand with a variable (`padding: calc(var(--spacing) * 10)`): the browser leaves its longhands empty until
+  // the variable is resolved. One value for every side is every side's value (a token from the agent's versions, or
+  // typed): read it so.
+  if (!value && entry.value.includes("var(") && SAME_FOR_EACH.test(entry.property) && singleValue(entry.value)) return entry.value;
+  return value;
+}
+
+/** Shorthands whose one value goes to each of their longhands as it is (sides, corners, gaps). */
+const SAME_FOR_EACH = /^(padding|margin|inset|gap|border-radius|border-width|border-style|border-color|scroll-margin|scroll-padding)(-(block|inline))?$/;
+
+/** A value that's one value (no space outside parentheses): `calc(var(--x) * 2)`, not `var(--x) 8px`. */
+function singleValue(value: string): boolean {
+  let depth = 0;
+  for (const char of value.trim()) {
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (depth === 0 && /\s/.test(char)) return false;
+  }
+  return true;
 }
 
 // A change to a shorthand replaces Pilot's earlier changes to its longhands (css/longhands.ts).

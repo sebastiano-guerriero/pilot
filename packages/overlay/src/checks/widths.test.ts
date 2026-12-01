@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { buildCheck, compareSnapshots, type Measured, pageCopy, problemLines, type StyleSnapshot, widthsToCheck } from "./widths.ts";
+import { absoluteUrls, buildCheck, compareSnapshots, type Measured, pageCopy, problemLines, type StyleSnapshot, widthsToCheck } from "./widths.ts";
 
 describe("widthsToCheck", () => {
   it("a phone, each breakpoint and 1px below it, a wide desktop, and the designer's width", () => {
@@ -86,5 +86,33 @@ describe("pageCopy", () => {
     expect(html).toContain(".modal { color: red; }");
     for (const gone of ["<script", "track()", "<noscript", "pilot-root", "99px"]) expect(html).not.toContain(gone);
     expect(html).toMatch(/<head><base href=/);
+  });
+});
+
+describe("pageCopy, live (a version of a variants job)", () => {
+  it("keeps Pilot's previews, writes every sheet from the CSSOM (rules inserted there too) and the version's texts", () => {
+    const doc = document.implementation.createHTMLDocument("Page");
+    doc.body.innerHTML = `<div class="card"><h3>Team plan</h3></div>`;
+    const preview = doc.createElement("style");
+    preview.setAttribute("data-pilot-preview", "");
+    preview.textContent = ".card { gap: 9px; }";
+    const own = doc.createElement("style");
+    own.textContent = ".card { color: red; }";
+    doc.head.append(own, preview);
+    // Pilot's rule beside the project's, inserted into its sheet: not in the <style>'s text.
+    own.sheet?.insertRule(".card:where([data-pilot-edit]) { padding: 32px; }", 1);
+    const h3 = doc.querySelector("h3") as HTMLElement;
+    const html = pageCopy(doc, { live: true, texts: [{ element: h3, run: 0, text: "For teams" }] });
+    expect(html).toContain("padding: 32px");
+    expect(html).toContain("gap: 9px");
+    expect(html).toContain("<h3>For teams</h3>");
+    // The page itself is untouched.
+    expect(h3.textContent).toBe("Team plan");
+  });
+
+  it("makes a stylesheet's relative URLs absolute once its text is in the page", () => {
+    expect(absoluteUrls('a { background: url("img/a.png") } b { background: url(data:image/png;base64,x) } c { src: url(https://x.test/f.woff2) }', "http://localhost:5173/src/app.css")).toBe(
+      'a { background: url("http://localhost:5173/src/img/a.png") } b { background: url(data:image/png;base64,x) } c { src: url(https://x.test/f.woff2) }',
+    );
   });
 });

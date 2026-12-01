@@ -244,6 +244,11 @@
     }
   }
 
+  /* A variants reply whose job changed the code anyway: said, in yellow. */
+  .variant-warning {
+    color: var(--plt-color-yellow);
+  }
+
   /* Something's wrong (a stuck job, a send that failed): the agent's reply's shape, in red. */
   .message[data-error] {
     background: hsl(from var(--plt-color-red) h s l / 0.2);

@@ -174,7 +174,7 @@ interface Frame {
 }
 
 /** The stress test of `selector` at `widths` (see the module's comment). Null when the copy doesn't have it. */
-export async function stressTest(url: string, selector: string, widths: readonly number[]): Promise<StressResult | null> {
+export async function stressTest(url: string, selector: string, widths: readonly number[], html?: string): Promise<StressResult | null> {
   return inFrame(url, selector, async (doc, at) => {
     const first = doc.querySelector(selector);
     if (!first) return null;
@@ -238,7 +238,7 @@ export async function stressTest(url: string, selector: string, widths: readonly
     const listed = lines.slice(0, MAX_LINES);
     if (lines.length > MAX_LINES) listed.push(`…and ${lines.length - MAX_LINES} more.`);
     return { lines: listed, count: found.size, tested: `${tried.join(", ")}; at ${widthList([...widths])}` };
-  });
+  }, html);
 }
 
 const KEY = "data-pilot-stress";

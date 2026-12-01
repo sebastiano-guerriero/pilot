@@ -34,6 +34,7 @@ vi.mock("../checks/widths.ts", async (actual) => {
         designerWidth,
         widths: ws.map((width) => ({ width, found: true, issues: problems && width === 375 ? ["`div` sticks out of the viewport by 40px."] : [], notes: [] })),
         problems,
+        source: "copy",
       };
     },
   };
@@ -330,6 +331,85 @@ describe("PilotSession", () => {
     hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, attempt: 2, notes: "Kept the line height." }) });
     await vi.advanceTimersByTimeAsync(3000);
     expect(s.threadFor(el)?.messages.at(-1)?.text).toContain("1 accessibility issue before, 0 now. The layout is unchanged at 1024px.");
+    s.resolve(thread.id);
+  });
+
+  it("pilot-variants: the versions are the reply, shown on the page one at a time, checked against the original, one sent from the reply box", async () => {
+    vi.useFakeTimers();
+    // The original: 1 width problem; version 0 fixes it; version 1 adds a contrast problem.
+    widths.checks = [{ problems: 1 }, { problems: 0 }, { problems: 1 }];
+    tests.audits = [
+      { problems: [], tested: "", boxes: {}, labels: {} },
+      { problems: [], tested: "", boxes: {}, labels: {} },
+      { problems: [{ key: "contrast::.", text: "`div` has a contrast of 2.1:1; it needs 4.5:1." }], tested: "", boxes: {}, labels: {} },
+    ];
+    tests.stress = [];
+    // What's inside is numbered after it: a version styles it on its own.
+    const title = document.createElement("h3");
+    title.textContent = "Team";
+    el.append(title);
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { thread } = s.comment(el, "more premium", [], "variants");
+    const posted = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string; inside?: Array<{ n: number; in: number; target: { tag: string; text?: string } }> }; note: string } };
+    expect([posted.changeSet.request.kind, posted.changeSet.note]).toEqual(["variants", "more premium"]);
+    expect(posted.changeSet.request.inside).toEqual([expect.objectContaining({ n: 2, in: 1, target: expect.objectContaining({ tag: "h3", text: "Team" }) })]);
+    const variants = [
+      { name: "Airy", changes: [{ element: 1, property: "padding-top", value: "32px" }, { element: 2, property: "letter-spacing", value: "1px" }] },
+      { name: "Dense", changes: [{ element: 1, property: "padding-top", value: "4px" }, { element: 1, property: "color", value: "#999" }] },
+    ];
+    hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Airy: more room. Dense: tighter.", variants }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const reply = () => s.threadFor(el)?.messages.find((m) => m.variants)?.variants;
+    expect(reply()?.list.map((v) => v.name)).toEqual(["Airy", "Dense"]);
+    // Accepted: nothing in the code to check.
+    expect(s.jobs.find((j) => j.id === posted.id)?.checked).toBe(true);
+    // Shown and switched, as Pilot's own changes; the dialog's switch finds them on the element.
+    s.showVariant(posted.id, 0);
+    expect([el.style.paddingTop, title.style.letterSpacing]).toEqual(["32px", "1px"]);
+    s.showVariant(posted.id, 1);
+    expect([el.style.paddingTop, el.style.color]).toEqual(["4px", "#999"]);
+    expect(s.variantOn(posted.id)).toBe(1);
+    expect(s.variantsFor(el).map((v) => v.jobId)).toEqual([posted.id]);
+    s.showVariant(posted.id, null);
+    expect(el.style.paddingTop).toBe("");
+    // Pilot's checks: the original, then each version, as they come.
+    await vi.advanceTimersByTimeAsync(1000);
+    const checks = reply()?.checks ?? {};
+    expect(Object.keys(checks).sort()).toEqual(["0", "1", "original"]);
+    expect(checks.original?.length).toBe(1);
+    expect(checks["0"]).toEqual([]);
+    expect(checks["1"]?.map((p) => p.key)).toEqual(["widths:#px: `div` sticks out of the viewport by #px.", "audit:contrast::."]);
+    // Side by side: a copy of the page for the original and each version.
+    expect(s.variantCopies(posted.id)?.map((c) => [c.index, typeof c.html])).toEqual([
+      [null, "string"],
+      [0, "string"],
+      [1, "string"],
+    ]);
+    // Picked, then sent from the reply box with no words: its changes go as the comment's edits, named; the versions are done.
+    s.showVariant(posted.id, 0);
+    s.comment(el, "", [], undefined, [], [], true);
+    const sent = posts.at(-1)?.body as { changeSet: { edits: Array<{ changes: Array<{ property: string; to: string }> }>; request: { thread: Array<{ version?: string }> } } };
+    expect(sent.changeSet.edits.flatMap((e) => e.changes.map((c) => [c.property, c.to]))).toEqual([
+      ["padding-top", "32px"],
+      ["letter-spacing", "1px"],
+    ]);
+    expect(sent.changeSet.request.thread.at(-1)?.version).toBe("A · Airy");
+    expect(s.threadFor(el)?.messages.at(-1)?.version).toBe("A · Airy");
+    expect(reply()?.used).toBe(0);
+    expect(s.variantsFor(el)).toEqual([]);
+    s.resolve(thread.id);
+  });
+
+  it("pilot-variants: no versions Pilot can show is said in the reply", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { thread } = s.comment(el, "", [], "variants");
+    const posted = posts.at(-1)?.body as { id: string };
+    hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Here you go." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.threadFor(el)?.messages.at(-1)?.text).toContain("didn't send versions Pilot can show");
     s.resolve(thread.id);
   });
 

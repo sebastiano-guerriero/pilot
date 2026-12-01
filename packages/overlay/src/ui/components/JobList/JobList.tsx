@@ -38,6 +38,7 @@ function changeCounts(job: JobRecord): ChangeCounts {
 export function whatText(job: JobRecord): string {
   if (job.changeSet.request?.kind === "responsive") return "Make responsive";
   if (job.changeSet.request?.kind === "break-and-fix") return "Break and fix";
+  if (job.changeSet.request?.kind === "variants") return "Variants";
   if (job.changeSet.request?.kind === "accessible") return "Make accessible";
   if (job.changeSet.request?.kind === "comment") return "Comment";
   if (job.changeSet.request?.kind === "props") return "Props";

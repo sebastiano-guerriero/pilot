@@ -197,6 +197,20 @@ describe("Hub", () => {
     expect(hub.retry(APP, "j1", [], undefined, unnamed)?.unnamed).toEqual(unnamed);
   });
 
+  it("a variants job keeps the agent's versions; any other job drops them", async () => {
+    const hub = new Hub();
+    hub.register(a, APP);
+    const variants = [{ name: "Compact", changes: [{ element: 1, property: "padding", value: "8px" }] }];
+    const set = changeSet("j1");
+    const target = { selector: ".card", path: "div.card", tag: "div", classes: ["card"] };
+    hub.postJob(APP, { id: "j1", changeSet: { ...set, request: { kind: "variants", target, breakpoints: [] } } });
+    await hub.wait(a, APP, 10);
+    expect(hub.done("a", "j1", "Two versions.", undefined, undefined, { variants })?.variants).toEqual(variants);
+    hub.postJob(APP, { id: "j2", changeSet: changeSet("j2") });
+    await hub.wait(a, APP, 10);
+    expect(hub.done("a", "j2", "Done.", undefined, undefined, { variants })?.variants).toBeUndefined();
+  });
+
   it("a question: the job is done with it; the designer's answer sends it back once, preferably to the agent that asked", async () => {
     const hub = new Hub();
     const p = page(hub);

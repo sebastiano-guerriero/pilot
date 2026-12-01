@@ -8,10 +8,11 @@
  * each, and reports them done. Jobs are routed by the page's origin: a
  * process gets jobs only from the site it runs for.
  */
-import type { AgentSession, ChangeSet, PropSpec, PropValue } from "./types.ts";
+import type { AgentSession, ChangeSet, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
+import { STATES } from "./types.ts";
 
-/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). */
-export const BRIDGE_VERSION = 10;
+/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job). */
+export const BRIDGE_VERSION = 11;
 
 /**
  * The hub's port: one per bridge version (4747 + the version, so 4750 for
@@ -181,6 +182,8 @@ export interface Job {
    * menu and the CSS it wrote, so the page previews and finds it again (see ConditionResult).
    */
   conditions?: ConditionResult[];
+  /** A `variants` job's answer: the versions the agent proposes, as plain CSS and text (see Variant). */
+  variants?: Variant[];
   /** The agent's session for this job, when Pilot ran the agent: its follow-up resumes it, and a comment thread keeps it for its next message. */
   session?: AgentSession;
   /** Pilot couldn't run the agent for it (not installed, not signed in, the run failed): what's wrong and what to do. The job is done, unapplied. */
@@ -321,6 +324,79 @@ export function setupOf(value: unknown): AgentSetup | undefined {
   };
 }
 
+/**
+ * One version of the elements a `variants` job is about, as the agent proposes it: plain CSS values (the project's
+ * tokens as `var(--…)`) and texts, never code. `element` is the element's number in the prompt (its heading's, from
+ * 1); a text is found by the run's current text (`from`).
+ */
+export interface Variant {
+  /** A few words (`Compact`, `Bold headline`). */
+  name: string;
+  /** One line: what it changes and why. */
+  description?: string;
+  changes: VariantChange[];
+  texts?: Array<{ element: number; from: string; to: string }>;
+}
+
+export interface VariantChange {
+  element: number;
+  property: string;
+  value: string;
+  /** Only at these viewport widths (none: every width). */
+  widths?: WidthRange;
+  /** Only in these states (hover, dark…: see ElementState). */
+  states?: ElementState[];
+}
+
+/** Versions at most, from one `variants` answer. */
+export const MAX_VARIANTS = 3;
+
+/**
+ * The agent's `variants`, checked: they become CSS on the page, so a property is a plain name, a value has no braces,
+ * angle brackets, semicolons or `url(`/`expression(` (nothing that ends the declaration or loads anything), and the
+ * rest is capped. A change or text that isn't one is dropped; a version with nothing left is too.
+ */
+export function variantsOf(value: unknown): Variant[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const element = (v: unknown) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1000 ? (v as number) : undefined);
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+  const width = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10000 ? v : undefined);
+  const out: Variant[] = [];
+  for (const item of value) {
+    const v = item as Record<string, unknown> | null;
+    const name = text(v?.name, 40);
+    if (!name) continue;
+    const changes: VariantChange[] = [];
+    for (const raw of Array.isArray(v?.changes) ? (v.changes as unknown[]).slice(0, 60) : []) {
+      const c = raw as Record<string, unknown> | null;
+      const at = element(c?.element);
+      const property = typeof c?.property === "string" ? c.property.trim().toLowerCase() : "";
+      const val = typeof c?.value === "string" ? c.value.trim() : "";
+      if (!at || !/^-{0,2}[a-z][a-z0-9-]{0,59}$/.test(property) || !val || val.length > 300 || /[{}<>;]|url\(|expression\(/i.test(val)) continue;
+      const change: VariantChange = { element: at, property, value: val };
+      const w = c?.widths as Record<string, unknown> | undefined;
+      const min = width(w?.min);
+      const max = width(w?.max);
+      if (min !== undefined || max !== undefined) change.widths = { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) };
+      const states = Array.isArray(c?.states) ? [...new Set((c.states as unknown[]).filter((s): s is ElementState => STATES.includes(s as ElementState)))] : [];
+      if (states.length) change.states = states;
+      changes.push(change);
+    }
+    const texts = (Array.isArray(v?.texts) ? (v.texts as unknown[]).slice(0, 20) : []).flatMap((raw) => {
+      const t = raw as Record<string, unknown> | null;
+      const at = element(t?.element);
+      const from = typeof t?.from === "string" ? t.from.trim().slice(0, 500) : "";
+      const to = typeof t?.to === "string" ? t.to.trim().slice(0, 500) : "";
+      return at && from && to && from !== to ? [{ element: at, from, to }] : [];
+    });
+    if (!changes.length && !texts.length) continue;
+    const description = text(v?.description, 160);
+    out.push({ name, ...(description ? { description } : {}), changes, ...(texts.length ? { texts } : {}) });
+    if (out.length === MAX_VARIANTS) break;
+  }
+  return out.length ? out : undefined;
+}
+
 /** Props at most, from one `/props` answer. */
 export const MAX_PROPS = 20;
 
@@ -362,6 +438,19 @@ export interface ChangeResult {
   expected: string;
   outcome: "landed" | "differs" | "unchecked";
   actual?: string;
+  /**
+   * A difference: where the page's value comes from now, as Pilot reads the page's CSS ("set by `.content-end`
+   * (`flex-end`)", in its media query; its style attribute; or no rule): for the follow-up, so the agent sees which
+   * of its classes or rules gives the wrong value.
+   */
+  source?: string;
+  /** A difference: the element's `class` attribute now. */
+  classes?: string;
+  /**
+   * A difference: classes the job added to the element that no CSS rule on the page matches (a typo, two classes run
+   * together, a class the project's CSS doesn't generate): the likeliest cause, said first in the follow-up.
+   */
+  unmatched?: string[];
 }
 
 /**

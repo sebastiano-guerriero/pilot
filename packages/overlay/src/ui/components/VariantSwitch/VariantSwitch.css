@@ -1,0 +1,34 @@
+/* pilot-variants in the property dialog: the original and each version, the one on the page marked. A plain look,
+   for the owner to design. */
+@scope (.variant-switch) {
+  :scope {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 16px;
+    border-top: 1px dotted var(--plt-color-border);
+    color: var(--plt-color-contrast-low);
+  }
+
+  .variant-label {
+    margin-right: auto;
+  }
+
+  .variant-option {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 4px;
+    background: hsl(from var(--plt-color-contrast-high) h s l / 0.1);
+    color: var(--plt-color-contrast-high);
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+
+    &[aria-pressed="true"] {
+      background: var(--plt-color-accent);
+      color: var(--plt-color-background);
+    }
+  }
+}

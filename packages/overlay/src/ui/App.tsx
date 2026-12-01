@@ -23,13 +23,14 @@ import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
 import { GridOverlay } from "./components/GridOverlay/GridOverlay.tsx";
 import { Highlight } from "./components/Highlight/Highlight.tsx";
 import { PropertyDialog, type Reach, type WidthPick } from "./components/PropertyDialog/PropertyDialog.tsx";
-import { awaitsAnswer, type CommentThread, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
+import { awaitsAnswer, type CommentThread, type JobRecord, needsYou, type PilotSession, within } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
 import { DomTree } from "./components/DomTree/DomTree.tsx";
 import { actionsBox, type Busy, SelectionActions } from "./components/SelectionActions/SelectionActions.tsx";
 import { type CommentOutcome, CommentWidget } from "./components/CommentWidget/CommentWidget.tsx";
 import { type MentionOption, mentionOptions } from "./components/CommentWidget/mentions.ts";
 import { Confetti } from "./components/Confetti/Confetti.tsx";
+import { VariantCompare } from "./components/VariantCompare/VariantCompare.tsx";
 import { thumbnail } from "../dom/thumbnail.ts";
 import { type Tool, Toolbar } from "./components/Toolbar/Toolbar.tsx";
 import { ViewportWidth } from "./components/ViewportWidth/ViewportWidth.tsx";
@@ -259,6 +260,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const [, setSessionTick] = useState(0);
   // Confetti bursts in flight (Mark as solved), each gone once it's over.
   const [bursts, setBursts] = useState<{ key: number; from: DOMRect }[]>([]);
+  // pilot-variants side by side: the job, and its copies of the page.
+  const [compare, setCompare] = useState<{ jobId: string; copies: Array<{ index: number | null; html: string | null }> } | null>(null);
   const burstKey = useRef(0);
   useEffect(() => session?.subscribe(() => setSessionTick((n) => n + 1)), [session]);
   useEffect(() => history.subscribe(() => setSessionTick((n) => n + 1)), [history]);
@@ -637,12 +640,14 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     const instance = props.length ? componentProps(element) : null;
     const setting = instance ? { component: instance.component, ...(instance.usedIn ? { usedIn: instance.usedIn } : {}), set: props } : undefined;
     // With a condition in the modifiers' pill (not default): the comment is about the element only then.
-    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined));
+    // pilot-variants: a picture of the element as it is now goes with the job, for the agent to see.
+    const picture = action === "variants" ? ((await session.pictureOf(element)) ?? undefined) : undefined;
+    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined), picture);
     return "sent";
   };
   // How many of them there are, for the chip (the history's changes re-render this).
   const unsentOnSelection = countChanges(
-    selected ? history.changes({ unsent: true }).filter((c) => c.element === selected.element || others.includes(c.element)) : [],
+    selected ? history.changes({ unsent: true }).filter((c) => within([selected.element, ...others], c.element)) : [],
   );
 
   // Changing how the element looks (an Appearance property: dragging its
@@ -723,6 +728,22 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           />
         ),
       )}
+      {/* pilot-variants side by side: the copies made when it opened (open it again for later tweaks). */}
+      {compare && session
+        ? (() => {
+            const reply = session.variantsOf(compare.jobId);
+            return reply && reply.used === undefined ? (
+              <VariantCompare
+                reply={reply}
+                copies={compare.copies}
+                on={session.variantOn(compare.jobId)}
+                designerWidth={viewportWidth}
+                onShow={(index) => session.showVariant(compare.jobId, index)}
+                onClose={() => setCompare(null)}
+              />
+            ) : null;
+          })()
+        : null}
       {bursts.map((burst) => (
         <Confetti key={burst.key} from={burst.from} onDone={() => setBursts((all) => all.filter((b) => b !== burst))} />
       ))}
@@ -814,6 +835,12 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               onAdjust={() => setTool("select")}
               onClose={dismiss}
               autoFocus={selected.from !== "dom"}
+              variantOn={(jobId) => session?.variantOn(jobId) ?? null}
+              onVariant={(jobId, index) => session?.showVariant(jobId, index)}
+              onCompareVariants={(jobId) => {
+                const copies = session?.variantCopies(jobId);
+                if (copies) setCompare({ jobId, copies });
+              }}
             />
           ) : (
             <PropertyDialog
@@ -843,6 +870,16 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               viewportWidth={viewportWidth}
               widthPick={widthPick}
               autoFocus={selected.from !== "dom"}
+              {...(() => {
+                // pilot-variants: the selection's latest versions, switched from the dialog too.
+                const versions = session?.variantsFor(selected.element)[0];
+                return versions
+                  ? {
+                      variants: { names: versions.reply.list.map((v) => v.name), on: session?.variantOn(versions.jobId) ?? null },
+                      onVariant: (index: number | null) => session?.showVariant(versions.jobId, index),
+                    }
+                  : {};
+              })()}
             />
           )}
         </>

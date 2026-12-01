@@ -18,6 +18,7 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
+import { VariantSwitch } from "../VariantSwitch/VariantSwitch.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { ContextMenu } from "../ContextMenu/ContextMenu.tsx";
 import { copiedProperties, copyProperties, cssText, rowEntries } from "../../propertyClipboard.ts";
@@ -121,6 +122,10 @@ interface PropertyDialogProps {
    * the chip, since a `from`/`to` being typed in the search decides it.
    */
   widthPick?: WidthPick;
+  /** pilot-variants: the selection's versions from a `variants` job (their names, the one on the page): a switch at the bottom. */
+  variants?: { names: string[]; on: number | null };
+  /** Show a version (null: the original). */
+  onVariant?(index: number | null): void;
 }
 
 /** Where the property in use has values among the widths, for the ruler (ViewportWidth). */
@@ -178,6 +183,8 @@ export function PropertyDialog({
   autoFocus = true,
   viewportWidth,
   widthPick,
+  variants,
+  onVariant,
 }: PropertyDialogProps) {
   const [query, setQueryState] = useState(initialQuery);
   const [ownHistory] = useState(() => new EditHistory());
@@ -626,6 +633,7 @@ export function PropertyDialog({
             </p>
           </div>
         )}
+        {variants && onVariant && <VariantSwitch names={variants.names} on={variants.on} onShow={onVariant} />}
         {rowMenu && (
           <ContextMenu
             x={rowMenu.x}

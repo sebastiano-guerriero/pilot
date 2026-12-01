@@ -18,9 +18,11 @@ describe("the comment box's / menu", () => {
     expect(withoutQuery("/resp two columns", { start: 0, query: "resp" })).toEqual({ text: "two columns", caret: 0 });
   });
 
-  it("Pilot's own: its three tasks always, Props only on a component's instance (and first there); the previews left", () => {
-    expect(matchActions("").map((a) => a.id)).toEqual(["responsive", "break-and-fix", "accessible"]);
-    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "responsive", "break-and-fix", "accessible"]);
+  it("Pilot's own: its four tasks always, Props only on a component's instance (and first there); the previews left", () => {
+    expect(matchActions("").map((a) => a.id)).toEqual(["responsive", "break-and-fix", "accessible", "variants"]);
+    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "responsive", "break-and-fix", "accessible", "variants"]);
+    expect(matchActions("vers").map((a) => a.id)).toEqual(["variants"]);
+    expect(matchActions("variants").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("prop").map((a) => a.id)).toEqual([]);
     expect(matchActions("prop", { component: true }).map((a) => a.id)).toEqual(["props"]);
     expect(matchActions("make").map((a) => a.id)).toEqual(["responsive", "accessible"]);
@@ -28,7 +30,7 @@ describe("the comment box's / menu", () => {
     expect(matchActions("resp").map((a) => a.id)).toEqual(["responsive"]);
     expect(matchActions("break").map((a) => a.id)).toEqual(["break-and-fix"]);
     expect(matchActions("access").map((a) => a.id)).toEqual(["accessible"]);
-    expect(matchActions("pilot").map((a) => a.id)).toEqual(["responsive", "break-and-fix", "accessible"]);
+    expect(matchActions("pilot").map((a) => a.id)).toEqual(["responsive", "break-and-fix", "accessible", "variants"]);
     expect(matchActions("container")).toEqual([]);
     expect(actionName("responsive")).toBe("pilot-make-responsive");
     expect(actionName("accessible")).toBe("pilot-make-accessible");

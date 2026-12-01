@@ -19,6 +19,7 @@ import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 import { dialogAnchor, dialogPosition, dialogSpot, raisedSpot } from "../PropertyDialog/PropertyDialog.tsx";
 import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
 import { PropsList } from "../PropsList/PropsList.tsx";
+import { VariantList } from "../VariantList/VariantList.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
@@ -120,6 +121,12 @@ interface CommentWidgetProps {
   onTextChange?(text: string): void;
   /** Take focus when it opens (not when the selection came from the DOM tree, which keeps it). */
   autoFocus?: boolean;
+  /** pilot-variants: the version of a `variants` job the page shows (null: the original). */
+  variantOn?(jobId: string): number | null;
+  /** Show a version of a `variants` job on the page (null: the original). */
+  onVariant?(jobId: string, index: number | null): void;
+  /** Open a `variants` job's versions side by side. */
+  onCompareVariants?(jobId: string): void;
 }
 
 /** Resolve's shortcut, as the keyboard names it. */
@@ -232,6 +239,9 @@ export function CommentWidget({
   initialText,
   onTextChange,
   onStop,
+  variantOn,
+  onVariant,
+  onCompareVariants,
 }: CommentWidgetProps) {
   const ref = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -567,7 +577,8 @@ export function CommentWidget({
         .filter(([name, to]) => String(to) !== String(pageProps[name]))
         .map(([name, to]) => ({ name, ...(name in pageProps ? { from: pageProps[name] } : {}), to }));
 
-  const canSend = agentOn && !sending && (!!text.trim() || attachments.length > 0 || !!action || !!skill);
+  // The edits alone can go too: a version picked from the agent's (pilot-variants), or the designer's own.
+  const canSend = agentOn && !sending && (!!text.trim() || attachments.length > 0 || !!action || !!skill || editsGo);
   const send = async () => {
     if (!canSend) return;
     setSending(true);
@@ -738,7 +749,8 @@ export function CommentWidget({
                     {(m.text || m.action || m.skill || m.edits) && (
                       <p>
                         {/* In the order they went: the edits first, then the action or skill. */}
-                        {m.edits ? <span class="mention">{changesLabel(m.edits)}</span> : null}
+                        {/* A version of the agent's: by its letter and name (pilot-variants). */}
+                        {m.edits ? <span class="mention">{m.version ?? changesLabel(m.edits)}</span> : null}
                         {m.edits && (m.action || m.skill) ? " " : null}
                         {m.action && <span class="mention">/{actionCommand(m.action)}</span>}
                         {!m.action && m.skill && <span class="mention">/{m.skill}</span>}
@@ -761,6 +773,24 @@ export function CommentWidget({
                       {renderMarkdown(m.text)}
                       {/* The agent's reply to /props: a line per prop in its words' style, its value on the page, and how to change one. */}
                       {m.propList?.length ? <PropsList props={m.propList} current={pageProps} /> : null}
+                      {/* pilot-variants: the versions, shown on the page from here, with Pilot's checks of each. */}
+                      {m.variants && m.replyTo
+                        ? (() => {
+                            const jobId = m.replyTo;
+                            return (
+                              <>
+                                {/* Versions only: a change in the code was never asked for, so it's said. */}
+                                {m.restyled ? <p class="variant-warning">The agent changed your code too, though versions were asked for.</p> : null}
+                                <VariantList
+                                  reply={m.variants}
+                                  on={variantOn?.(jobId) ?? null}
+                                  onShow={(index) => onVariant?.(jobId, index)}
+                                  onCompare={onCompareVariants ? () => onCompareVariants(jobId) : undefined}
+                                />
+                              </>
+                            );
+                          })()
+                        : null}
                       {/* The agent's question, not answered yet: its one-click answers (or write one), the agent's suggestion first. */}
                       {m.choices?.length && i === count - 1 ? (
                         <div class="choices" role="group" aria-label="Answers">
@@ -780,7 +810,7 @@ export function CommentWidget({
                       ) : null}
                       {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). And a reply whose run was refused something the designer can allow: the request for their agent, copied, never shown. */}
                       {(() => {
-                        const adjust = onAdjust && i === count - 1 && m.restyled && !m.choices?.length && !m.propList && !m.early && !m.stopped;
+                        const adjust = onAdjust && i === count - 1 && m.restyled && !m.choices?.length && !m.propList && !m.variants && !m.early && !m.stopped;
                         return adjust || m.allow ? (
                           <div class="choices">
                             {adjust && (

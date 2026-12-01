@@ -106,6 +106,11 @@ export function withAttachmentPaths<T extends { changeSet: Job["changeSet"] }>(j
     return valid.length ? valid : undefined;
   };
   // A task asked from the comment box (Make responsive, Break and fix) carries its own.
+  if (request?.kind === "variants") {
+    // Pilot's picture of the element (VariantsRequest.picture): kept as an attachment is.
+    const picture = kept(request.picture ? [request.picture] : undefined)?.[0];
+    return { ...job, changeSet: { ...job.changeSet, request: { ...request, attachments: kept(request.attachments), picture } } };
+  }
   if (request && request.kind !== "comment")
     return { ...job, changeSet: { ...job.changeSet, request: { ...request, attachments: kept(request.attachments) } } };
   if (request?.kind !== "comment") return job;
@@ -122,7 +127,8 @@ export function withAttachmentPaths<T extends { changeSet: Job["changeSet"] }>(j
 export function newAttachments(job: Job): CommentAttachment[] {
   const request = job.changeSet.request;
   let files: CommentAttachment[];
-  if (request && request.kind !== "comment") files = request.attachments ?? [];
+  if (request?.kind === "variants") files = [...(request.picture ? [request.picture] : []), ...(request.attachments ?? [])];
+  else if (request && request.kind !== "comment") files = request.attachments ?? [];
   else if (request?.kind === "comment") {
     const lastReply = request.thread.map((m) => m.from).lastIndexOf("agent");
     files = request.thread.slice(lastReply + 1).flatMap((m) => m.attachments ?? []);

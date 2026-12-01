@@ -339,6 +339,48 @@ export interface AccessibleRequest {
   tested?: string;
 }
 
+/**
+ * Variants: the agent proposes three versions of the element (or the
+ * elements selected together) as plain CSS and text, in the direction the
+ * designer's note gives, without editing any file (Job.variants). Pilot shows
+ * each on the page, the designer switches between them and sends the one they
+ * pick as ordinary edits.
+ */
+export interface VariantsRequest {
+  kind: "variants";
+  target: ElementTarget;
+  /** The other elements selected with `target` (see requestTargets). */
+  others?: ElementTarget[];
+  /** The page's breakpoints, as for ResponsiveRequest. */
+  breakpoints: number[];
+  /** Files the designer attached when asking, as on a comment. */
+  attachments?: CommentAttachment[];
+  /** What the designer mentioned with `@` in its note, as on a comment (see CommentReference). */
+  references?: CommentReference[];
+  /**
+   * The elements inside the selected ones, numbered after them (the first selected is 1), each with its style now:
+   * a version styles each on its own, as a designer would, never the container reaching in. Capped (MAX_INNER).
+   */
+  inside?: InnerElement[];
+  /** How many more are inside, past the cap: not listed, so not changed. */
+  insideMore?: number;
+  /** A picture of the (first) selected element as the page shows it now, taken by Pilot: an image attachment. */
+  picture?: CommentAttachment;
+}
+
+/** An element inside one a `variants` job is about (VariantsRequest.inside). */
+export interface InnerElement {
+  /** Its number in the job, after the selected elements'. */
+  n: number;
+  /** The number of the element it's directly in (a selected one, or another inner one). */
+  in: number;
+  /** How to find it, and its style now (`style`, as for a selected element's). */
+  target: ElementTarget;
+}
+
+/** Inner elements at most in a `variants` job: what a designer restyles in one block, not a whole page. */
+export const MAX_INNER = 40;
+
 /** A task about one element (not edits, not a comment): Pilot checks it when it's done. */
 export type TaskRequest = ResponsiveRequest | BreakFixRequest | AccessibleRequest;
 
@@ -350,7 +392,7 @@ export const TASK_KINDS: readonly TaskRequest["kind"][] = ["responsive", "break-
  * a job of its own about the element, shown in the thread as the
  * designer's message. The words typed with it go as its note.
  */
-export type CommentAction = TaskRequest["kind"] | "props";
+export type CommentAction = TaskRequest["kind"] | "props" | "variants";
 
 /** A prop's value as Pilot reads it from the page, or as the designer sets it. */
 export type PropValue = string | number | boolean;
@@ -424,6 +466,8 @@ export interface CommentMessage {
   props?: { component: string; usedIn?: string; set: PropChange[] };
   /** Written with a condition in the modifiers' pill (StyleCondition): the comment is about the element only when it holds. */
   condition?: StyleCondition;
+  /** pilot-variants: the version the edits sent with it are (`B · Brand halo`), picked from the agent's versions. */
+  version?: string;
 }
 
 /**
@@ -536,7 +580,7 @@ export interface CommentRequest {
   breakpoints: number[];
 }
 
-export type AgentRequest = TaskRequest | CommentRequest | PropsRequest;
+export type AgentRequest = TaskRequest | CommentRequest | PropsRequest | VariantsRequest;
 
 /**
  * A session of the agent's command-line tool, when Pilot runs the agent for

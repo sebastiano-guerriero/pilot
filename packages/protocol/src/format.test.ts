@@ -277,6 +277,60 @@ describe("formatPrompt", () => {
     }
   });
 
+  it("variants: versions as plain CSS in the reply, no file edited, the designer's direction, no model named", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const text = formatPrompt({ ...changeSet, edits: [], note: "more premium", request: { kind: "variants", target, breakpoints: [768] } });
+    expect(text).toContain("# Pilot: variants");
+    expect(text).toContain("What the designer wants: more premium");
+    expect(text).toContain("**don't edit any file**");
+    expect(text).toContain("as `variants`");
+    expect(text).toContain("never a selector, a class name or code");
+    expect(text).toContain("**three versions**");
+    expect(text).toContain("**Review each version before you send it**");
+    expect(text).toContain("the design system used well");
+    expect(text).toContain("media queries test): 768px");
+    expect(text).not.toMatch(/opus|claude|gpt|gemini|cursor|codex/i);
+    // No direction: clearly different improvements.
+    expect(formatPrompt({ ...changeSet, edits: [], note: "", request: { kind: "variants", target, breakpoints: [] } })).toContain("no direction given");
+  });
+
+  it("variants: what's inside is numbered after the element, each with its own style, and Pilot's picture is named", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const inner = (tag: string, classes: string[], text?: string) => ({ selector: tag, path: tag, tag, classes, ...(text ? { text } : {}) });
+    const text = formatPrompt({
+      ...changeSet,
+      edits: [],
+      request: {
+        kind: "variants",
+        target,
+        breakpoints: [],
+        inside: [
+          { n: 2, in: 1, target: { ...inner("h3", ["title"], "Team"), style: [{ property: "font-size", value: "var(--text-xl)", computed: "20px" }] } },
+          { n: 3, in: 1, target: inner("div", ["actions"]) },
+          { n: 4, in: 3, target: inner("a", ["btn"], "Buy") },
+        ],
+        insideMore: 5,
+        picture: { id: "a1b2.png", path: "/tmp/pilot-attachments/a1b2.png" },
+      },
+    });
+    expect(text).toContain("## 1. `");
+    expect(text).toContain('  - **2.** `h3.title` "Team": font-size: var(--text-xl) (20px)');
+    expect(text).toContain("  - **3.** `div.actions`");
+    expect(text).toContain('    - **4.** `a.btn` "Buy"');
+    expect(text).toContain("…and 5 more inside, not listed");
+    expect(text).toContain("the element and everything inside it");
+    expect(text).toContain("taken by Pilot (shown with this job): `/tmp/pilot-attachments/a1b2.png`");
+  });
+
+  it("a comment that only sends a picked version says so", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const thread = [{ from: "designer" as const, text: "", at: "", version: "B · Brand halo" }];
+    const text = formatPrompt({ ...changeSet, request: { kind: "comment", target, breakpoints: [], thread } });
+    expect(text).toContain("The designer picked your version **B · Brand halo** and sent it as the edits below, with no words");
+    const plain = formatPrompt({ ...changeSet, request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "", at: "" }] } });
+    expect(plain).toContain("The designer sent the edits below, with no words: apply them.");
+  });
+
   it("names none of Pilot's old MCP tools: a question or props go in the reply's pilot block, widths are measured by Pilot after", () => {
     const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
     const sets: ChangeSet[] = [

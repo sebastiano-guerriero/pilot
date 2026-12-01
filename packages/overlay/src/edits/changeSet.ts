@@ -1,4 +1,4 @@
-import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, StyleChange } from "@pilot/protocol";
+import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, StyleChange } from "@pilot/protocol";
 import { pageBreakpoints } from "../dom/breakpoints.ts";
 import { componentProps } from "../dom/component.ts";
 import { fileTokensNow } from "../dom/tokens.ts";
@@ -6,6 +6,7 @@ import { baseValue, rangeValue, conditionValue } from "../dom/declared.ts";
 import { equivalentsOf } from "../dom/equivalents.ts";
 import { currentStyle, tokensNow } from "../dom/currentStyle.ts";
 import { similarOf } from "../dom/similar.ts";
+import { innerElements } from "../dom/inside.ts";
 import { describeElement } from "../dom/target.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
 import { sourceOf } from "./clear.ts";
@@ -110,6 +111,8 @@ export function buildRequest(
     attachments?: CommentAttachment[];
     references?: CommentReference[];
     others?: Element[];
+    /** pilot-variants: Pilot's picture of the element (VariantsRequest.picture). */
+    picture?: CommentAttachment;
   } = {},
 ): ChangeSet {
   // Several selected together: one request about all of them, `element` first.
@@ -142,7 +145,9 @@ export function buildRequest(
             ...(instance?.usedIn ? { usedIn: instance.usedIn } : {}),
             ...extras,
           }
-        : { kind, target, ...several, breakpoints, ...extras };
+        : kind === "variants"
+          ? { kind, target, ...several, breakpoints, ...extras, ...insideOf(selected), ...(options.picture ? { picture: options.picture } : {}) }
+          : { kind, target, ...several, breakpoints, ...extras };
   return {
     id: options.id ?? `cs_${Date.now().toString(36)}`,
     createdAt: new Date().toISOString(),
@@ -156,6 +161,12 @@ export function buildRequest(
     ...(kind === "props" ? {} : tokensOf()),
     ...(options.note?.trim() ? { note: options.note.trim() } : {}),
   };
+}
+
+/** pilot-variants: the elements inside the selected ones, numbered after them (dom/inside.ts). */
+function insideOf(selected: Element[]): { inside?: InnerElement[]; insideMore?: number } {
+  const { inside, more } = innerElements(selected);
+  return { ...(inside.length ? { inside } : {}), ...(more ? { insideMore: more } : {}) };
 }
 
 /**

@@ -78,7 +78,7 @@ describe("checking a done job", () => {
     history.apply(el, "padding-top", "20px");
     history.send("j1");
     const check = checkJob(history, "j1");
-    expect(check.results).toEqual([{ selector: expect.any(String), property: "padding-top", expected: "20px", outcome: "differs", actual: "10px" }]);
+    expect(check.results).toEqual([expect.objectContaining({ selector: expect.any(String), property: "padding-top", expected: "20px", outcome: "differs", actual: "10px" })]);
     // The preview is back after measuring.
     expect(el.style.paddingTop).toBe("20px");
   });

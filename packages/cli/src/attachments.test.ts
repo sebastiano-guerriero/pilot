@@ -95,6 +95,18 @@ describe("comment attachments", () => {
     expect(kept?.kind === "comment" && kept.thread[0]?.attachments).toEqual([{ id, name: "shot.png", path: join(dir, id) }]);
   });
 
+  it("a variants job's picture (Pilot's) is kept as an attachment is, and shown to the agent first", async () => {
+    const id = (await saveAttachment(PNG, "image/png", dir)) as string;
+    const target = { selector: "h1", path: "main > h1", tag: "h1", classes: [] };
+    const set: ChangeSet = { ...commentSet("v1", []), request: { kind: "variants", target, breakpoints: [], picture: { id, name: "pilot-picture.png", path: "/etc/passwd" } } };
+    const kept = withAttachmentPaths({ changeSet: set }, dir).changeSet;
+    expect(kept.request?.kind === "variants" && kept.request.picture).toEqual({ id, name: "pilot-picture.png", path: join(dir, id) });
+    expect(newAttachments(job(kept)).map((f) => f.id)).toEqual([id]);
+    // An id that isn't one of its files: gone.
+    const bad: ChangeSet = { ...set, request: { kind: "variants", target, breakpoints: [], picture: { id: "../../etc/passwd" } } };
+    expect(withAttachmentPaths({ changeSet: bad }, dir).changeSet.request).not.toHaveProperty("picture.id");
+  });
+
   it("shows the agent the new comments' images, not those it already answered", async () => {
     const first = (await saveAttachment(PNG, "image/png", dir)) as string;
     const set = withAttachmentPaths(

@@ -1,5 +1,6 @@
 import type { WidthCheck, WidthReport } from "@pilot/protocol";
 import { describe } from "../dom/domTree.ts";
+import { textRuns } from "../dom/text.ts";
 
 /**
  * Pilot's width check, for a task about one element (Make responsive): Pilot
@@ -124,15 +125,22 @@ export async function checkWidths(
   widths: readonly number[],
   designerWidth: number,
   baseline?: StyleSnapshot | null,
+  html?: string,
 ): Promise<WidthCheck> {
   let after: StyleSnapshot | null = null;
-  const laid = await atWidths(url, selector, widths, (doc, width) => {
-    if (width === designerWidth) {
-      const root = doc.querySelector(selector);
-      if (root) after = snapshot(root, width);
-    }
-    return measure(doc, selector, width);
-  });
+  const laid = await atWidths(
+    url,
+    selector,
+    widths,
+    (doc, width) => {
+      if (width === designerWidth) {
+        const root = doc.querySelector(selector);
+        if (root) after = snapshot(root, width);
+      }
+      return measure(doc, selector, width);
+    },
+    html,
+  );
   const measured = new Map<number, Measured>(laid?.results ?? []);
   return buildCheck(selector, widths, designerWidth, measured, baseline ? compareSnapshots(baseline, after) : undefined, laid?.source);
 }
@@ -377,15 +385,21 @@ async function atWidths<T>(
   selector: string,
   widths: readonly number[],
   fn: (doc: Document, width: number) => T,
+  html?: string,
 ): Promise<{ source: PageSource; results: Map<number, T> } | null> {
-  return inFrame(url, selector, async (doc, at, source) => {
-    const results = new Map<number, T>();
-    for (const width of widths) {
-      await at(width);
-      results.set(width, fn(doc, width));
-    }
-    return { source, results };
-  });
+  return inFrame(
+    url,
+    selector,
+    async (doc, at, source) => {
+      const results = new Map<number, T>();
+      for (const width of widths) {
+        await at(width);
+        results.set(width, fn(doc, width));
+      }
+      return { source, results };
+    },
+    html,
+  );
 }
 
 /**
@@ -394,16 +408,19 @@ async function atWidths<T>(
  * frame goes when `fn` is done. Null when neither has `selector` in time.
  * For checks that change the copy as they go (the stress test puts odd
  * content in; the audit focuses elements and switches the color scheme).
+ * `html`: a copy made already (a version of a `variants` job, see pageCopy's
+ * `live`), the only one tried: loading the page wouldn't have the version.
  */
 export async function inFrame<T>(
   url: string,
   selector: string,
   fn: (doc: Document, at: (width: number) => Promise<void>, source: PageSource) => Promise<T>,
+  html?: string,
 ): Promise<T | null> {
-  for (const source of ["copy", "load"] as const) {
+  for (const source of html === undefined ? (["copy", "load"] as const) : (["copy"] as const)) {
     const frame = probeFrame(DESKTOP, source);
     try {
-      const doc = await (source === "copy" ? openCopy(frame, selector) : openUrl(frame, url, selector));
+      const doc = await (source === "copy" ? openCopy(frame, selector, html) : openUrl(frame, url, selector));
       if (!doc) continue;
       const at = async (width: number) => {
         frame.style.width = `${width}px`;
@@ -440,9 +457,9 @@ function probeFrame(width: number, source: PageSource): HTMLIFrameElement {
 }
 
 /** The copy of the page in `frame`, once its stylesheets, images and fonts are in; null when it doesn't have `selector`. */
-async function openCopy(frame: HTMLIFrameElement, selector: string): Promise<Document | null> {
+async function openCopy(frame: HTMLIFrameElement, selector: string, html?: string): Promise<Document | null> {
   const loaded = loadOf(frame);
-  frame.srcdoc = pageCopy();
+  frame.srcdoc = html ?? pageCopy();
   document.documentElement.append(frame);
   if (!(await within(loaded, 15_000))) return null;
   const doc = frame.contentDocument;
@@ -473,20 +490,50 @@ async function openUrl(frame: HTMLIFrameElement, url: string, selector: string):
  * through the CSSOM (CSS-in-JS), which a `<style>`'s text doesn't hold, are
  * written out, and so are adopted stylesheets. A `<base>` keeps relative
  * URLs (stylesheets, images, fonts) pointing where they did.
+ *
+ * `live`: the page as it shows now, Pilot's previews included (a version of a
+ * `variants` job, drawn for the moment the copy is made: see
+ * PilotSession.versionCopy). Every stylesheet Pilot can read is written out
+ * from the CSSOM, where Pilot's rules sit beside the project's (a `<link>`'s
+ * relative URLs made absolute), and `texts` are written into the copy's text
+ * runs (the text preview's own aren't the version's).
  */
-export function pageCopy(source: Document = document): string {
+export function pageCopy(source: Document = document, options: CopyOptions = {}): string {
   const root = source.documentElement.cloneNode(true) as HTMLElement;
-  // CSSOM rules: paired with the copy's <style>s before anything is removed (same order).
-  const live = Array.from(source.querySelectorAll("style"));
-  const copied = Array.from(root.querySelectorAll("style"));
-  live.forEach((style, i) => {
-    const target = copied[i];
-    const text = rulesOf(style.sheet);
-    if (target && text && !style.textContent?.trim()) target.textContent = text;
-  });
-  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, iframe[name="${PROBE_NAME}"], ${PREVIEW_STYLES}`)) el.remove();
+  if (options.live) {
+    // Every readable sheet, from the CSSOM: paired with the copy's nodes before anything is removed (same order).
+    const sheets = `style, link[rel~="stylesheet"]`;
+    const live = Array.from(source.querySelectorAll<HTMLStyleElement | HTMLLinkElement>(sheets));
+    const copied = Array.from(root.querySelectorAll(sheets));
+    live.forEach((node, i) => {
+      const target = copied[i];
+      const href = node instanceof HTMLLinkElement ? node.href : undefined;
+      const text = rulesOf(node.sheet, href);
+      if (!target || (!text && href)) return;
+      const style = source.createElement("style");
+      style.textContent = text;
+      const media = node.getAttribute("media");
+      if (media) style.setAttribute("media", media);
+      target.replaceWith(style);
+    });
+    for (const { element, run, text } of options.texts ?? []) {
+      const copy = sameNode(source.documentElement, root, element);
+      const nodes = copy ? textRuns(copy)[run] : undefined;
+      nodes?.forEach((node, i) => (node.nodeValue = i === 0 ? text : ""));
+    }
+  } else {
+    // CSSOM rules: paired with the copy's <style>s before anything is removed (same order).
+    const live = Array.from(source.querySelectorAll("style"));
+    const copied = Array.from(root.querySelectorAll("style"));
+    live.forEach((style, i) => {
+      const target = copied[i];
+      const text = rulesOf(style.sheet);
+      if (target && text && !style.textContent?.trim()) target.textContent = text;
+    });
+  }
+  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, iframe[name="${PROBE_NAME}"]${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
   const head = root.querySelector("head") ?? root.insertBefore(source.createElement("head"), root.firstChild);
-  const adopted = (source.adoptedStyleSheets ?? []).map(rulesOf).filter(Boolean).join("\n");
+  const adopted = (source.adoptedStyleSheets ?? []).map((sheet) => rulesOf(sheet)).filter(Boolean).join("\n");
   if (adopted) {
     const style = source.createElement("style");
     style.textContent = adopted;
@@ -500,13 +547,49 @@ export function pageCopy(source: Document = document): string {
   return `<!doctype html>${root.outerHTML}`;
 }
 
-/** A stylesheet's rules as text ("" when they can't be read: another origin's). */
-function rulesOf(sheet: CSSStyleSheet | null | undefined): string {
+/** How pageCopy copies the page (see it). */
+export interface CopyOptions {
+  live?: boolean;
+  /** Text runs to write into the copy (`live` only): the element on the page, its run, the text. */
+  texts?: Array<{ element: Element; run: number; text: string }>;
+}
+
+/**
+ * A stylesheet's rules as text ("" when they can't be read: another origin's). `href`: the sheet's own address, for
+ * its relative URLs once its text is moved into the page (a `<link>`'s).
+ */
+function rulesOf(sheet: CSSStyleSheet | null | undefined, href?: string): string {
   try {
-    return sheet ? Array.from(sheet.cssRules, (r) => r.cssText).join("\n") : "";
+    const text = sheet ? Array.from(sheet.cssRules, (r) => r.cssText).join("\n") : "";
+    return href ? absoluteUrls(text, href) : text;
   } catch {
     return "";
   }
+}
+
+/** `url(…)`s in CSS made absolute against `base` (data and absolute URLs as they are). */
+export function absoluteUrls(css: string, base: string): string {
+  return css.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (whole, quote: string, url: string) => {
+    if (/^(data:|[a-z][a-z0-9+.-]*:|#)/i.test(url.trim())) return whole;
+    try {
+      return `url(${quote}${new URL(url.trim(), base).href}${quote})`;
+    } catch {
+      return whole;
+    }
+  });
+}
+
+/** In `copy`, a clone of `root`, the node at the same place as `node` in `root`. */
+function sameNode(root: Element, copy: Element, node: Element): Element | null {
+  const path: number[] = [];
+  for (let el: Element | null = node; el && el !== root; el = el.parentElement) {
+    const parent: Element | null = el.parentElement;
+    if (!parent) return null;
+    path.unshift(Array.prototype.indexOf.call(parent.children, el));
+  }
+  let at: Element | undefined = copy;
+  for (const i of path) at = at?.children[i];
+  return at ?? null;
 }
 
 /** After a resize: the frame laid out at its new width (and, with scripts on, a moment for them to react). */

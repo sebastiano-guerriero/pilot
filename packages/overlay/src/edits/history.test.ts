@@ -234,6 +234,14 @@ describe("the preview's rules", () => {
     expect(h.valueOf(el, "padding-right", 1000)).toBe("20px");
   });
 
+  it("a shorthand with a variable: one value is each side's (the browser leaves the sides empty until it resolves it)", () => {
+    const h = recording();
+    h.apply(el, "padding", "calc(var(--spacing) * 10)");
+    expect(h.valueOf(el, "padding-top", 1000)).toBe("calc(var(--spacing) * 10)");
+    h.apply(el, "margin", "var(--a) 8px");
+    expect(h.valueOf(el, "margin-top", 1000)).not.toBe("var(--a) 8px");
+  });
+
   it("clearing a side after a shorthand: the side falls back to the page's value (revert-layer)", () => {
     const h = recording();
     h.apply(el, "padding", "12px");

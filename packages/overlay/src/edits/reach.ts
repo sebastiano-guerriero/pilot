@@ -265,9 +265,17 @@ export function applyChange(
   property: string,
   value: string,
   gesture: object | undefined,
-  options: { chip?: WidthChip | null; states?: readonly ElementState[]; condition?: Condition | null; width: number; again?: boolean },
+  options: {
+    chip?: WidthChip | null;
+    states?: readonly ElementState[];
+    condition?: Condition | null;
+    width: number;
+    again?: boolean;
+    /** The version of a `variants` job it shows (see Entry.variant in edits/history.ts). */
+    variant?: string;
+  },
 ): void {
-  const { chip, states, width, condition, again } = options;
+  const { chip, states, width, condition, again, variant } = options;
   // One undo step, even when it writes several (All widths, a shorthand's sides).
   gesture ??= {};
   // Under a condition: for the chip's widths or the base. Cleared: the project's own rule for it removed when it has
@@ -275,13 +283,13 @@ export function applyChange(
   if (condition) {
     const widths = widthsOf(keyFor(element, property, chip === ALL_WIDTHS ? null : chip, states, width, history, condition));
     if (value === "") clearProperty(history, element, property, gesture, widths, states, condition);
-    else history.apply(element, property, value, gesture, { widths, states: states ? [...states] : undefined, condition, again });
+    else history.apply(element, property, value, gesture, { widths, states: states ? [...states] : undefined, condition, again, variant });
     return;
   }
   const set = (p: string, v: string, key: WidthKey) => {
     const widths = widthsOf(key);
     if (v === "") clearProperty(history, element, p, gesture, widths, states);
-    else history.apply(element, p, v, gesture, { widths, states: states ? [...states] : undefined, again });
+    else history.apply(element, p, v, gesture, { widths, states: states ? [...states] : undefined, again, variant });
   };
   const longhands = longhandsOf(property);
   if (chip === ALL_WIDTHS) {

@@ -52,6 +52,32 @@ describe("a follow-up", () => {
     expect(prompt).toContain("keep it, don't switch to the edit's value");
   });
 
+  it("says where the page's value comes from, the classes that match no CSS first, and the element's classes", () => {
+    const job = {
+      ...jobOf(".hero"),
+      attempt: 2,
+      differences: [
+        {
+          selector: ".hero",
+          property: "align-content",
+          expected: "end",
+          actual: "normal",
+          outcome: "differs",
+          source: "no rule of the page sets it: the browser's default",
+          classes: "grid content-[end]justify-items-start",
+          unmatched: ["content-[end]justify-items-start"],
+        },
+        { selector: ".hero", property: "justify-items", expected: "start", actual: "normal", outcome: "differs", unmatched: ["content-[end]justify-items-start"] },
+      ],
+    } as unknown as Job;
+    const prompt = jobPrompt(job);
+    expect(prompt).toContain("- `align-content` should be `end`, the page gives `normal` (no rule of the page sets it: the browser's default).");
+    expect(prompt).toContain("**Classes you added that no CSS rule on the page matches:** `content-[end]justify-items-start`.");
+    expect(prompt.match(/no CSS rule on the page matches/g)?.length).toBe(1);
+    expect(prompt).toContain("Its `class` now: `grid content-[end]justify-items-start`");
+    expect(prompt).toContain("Tailwind's `content-end` is `align-content: flex-end`");
+  });
+
   it("of a Send's edits: no comment to follow", () => {
     const prompt = jobPrompt({ ...jobOf(".card"), attempt: 2, differences } as unknown as Job);
     expect(prompt).toContain("# Pilot design edits: follow-up");

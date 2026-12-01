@@ -4,9 +4,9 @@ import type { CommentAction } from "@pilot/protocol";
  * What the comment box's `/` menu offers: the designer's skills (see
  * matchSkills), after Pilot's own two, listed as skills: Props, on a
  * component's instance (Pilot's name in the row's corner, where a skill's
- * author goes), then pilot-make-responsive, pilot-break-and-fix and
- * pilot-make-accessible (named as skills): Pilot's own tasks, each checked by
- * Pilot on the page before and after. The rest of Pilot's tasks
+ * author goes), then pilot-make-responsive, pilot-break-and-fix,
+ * pilot-make-accessible and pilot-variants (named as skills): Pilot's own
+ * tasks, each checked by Pilot on the page. The rest of Pilot's tasks
  * (Break and fix) and the previews of what was planned left the menu (the
  * owner's call, 2026-11-24): the designer's skills, their team's own
  * workflows, are what `/` is for. `/` at the start of any word opens it
@@ -26,6 +26,8 @@ export interface Action {
   forComponent?: boolean;
   /** Who made it, in the row's corner (a skill's author goes there): none for one named as a skill. */
   author?: string;
+  /** Other words that find it, besides its name's (`versions` for pilot-variants). */
+  also?: string[];
 }
 
 /** Who made Pilot's own (the row's corner, as a skill's author). */
@@ -62,6 +64,14 @@ export const ACTIONS: Action[] = [
     name: "pilot-make-accessible",
     description: "Fix contrast, names, focus and tap targets, without changing the layout",
   },
+  {
+    // The agent proposes versions as plain CSS (no code); Pilot shows them on the page and checks each.
+    id: "variants",
+    command: "pilot-variants",
+    name: "pilot-variants",
+    description: "Three versions to try on the page, compared by Pilot's checks",
+    also: ["versions"],
+  },
 ];
 
 /** The `/` being typed right before the caret (at the start, or after a space), and what follows it; null otherwise. */
@@ -89,7 +99,7 @@ export function matchActions(typed: string, context: { component?: boolean } = {
   const offered = ACTIONS.filter((a) => !a.forComponent || context.component);
   if (!query) return offered;
   // A word of its name or command finds it, as a skill's (`responsive`, `make`, `pilot`).
-  const words = (a: Action) => [a.command, ...a.name.toLowerCase().split(/[-_:.\s]+/), ...a.command.split(/[-_:.\s]+/)];
+  const words = (a: Action) => [a.command, ...a.name.toLowerCase().split(/[-_:.\s]+/), ...a.command.split(/[-_:.\s]+/), ...(a.also ?? [])];
   const starts = offered.filter((a) => words(a).some((w) => w.startsWith(query)));
   const contains = offered.filter((a) => !starts.includes(a) && (a.command.includes(query) || a.name.toLowerCase().includes(query)));
   return [...starts, ...contains];

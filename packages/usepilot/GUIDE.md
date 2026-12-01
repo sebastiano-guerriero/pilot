@@ -164,14 +164,14 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - **Send** sends your unsent changes as one job. Keep designing: new changes go in the next job, and up to five jobs run at once.
 - While a job is on an element, it shows a **loader** on its corner; its tooltip says where the job stands. Hover the loader and click the × to **stop** the job.
 - A new change or comment on an element with a job on it **waits** ("Queued") and goes once that job is done, so two jobs never edit the same element at once.
-- **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once; after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
+- **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once, with what Pilot found wrong (where the page's value comes from, a class that doesn't exist); after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
 - The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles.
 
 ## Comments
 
 - **Comment** (Option+C), click an element (Shift+click for several), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept).
 - **Attach** images, text files or PDFs with the attach button, or drop them on the box.
-- **Unsent edits go along:** edits you made on those elements show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
+- **Unsent edits go along:** edits you made on those elements, or on anything inside them, show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. The chip alone can be sent too, with no words: **Enter** sends the edits. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
 - Each element has a **thread**: the agent replies in it, and you can reply to follow up ("a bit more"): the agent remembers the thread.
 - A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button.
 - **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose.
@@ -188,7 +188,15 @@ Type `/` at the start of a word in the comment box:
 - **pilot-break-and-fix**: makes the element hold up with real-world content. Pilot first puts odd content into a copy of the page (very long text, long words like URLs, many more items, images that fail to load or come in odd shapes) and measures what breaks at each width; the agent fixes exactly that, without changing how it looks with its usual content; Pilot tests again after.
 - **pilot-make-accessible**: fixes what Pilot's audit finds: text contrast (in light and dark mode), names for icon buttons, images and fields, a visible focus style, tap targets on phones, and animations for people who prefer reduced motion. The agent also reviews the code for what can't be measured, and changes nothing of your layout: Pilot checks every element's size and position at every width before and after. Its reply lists what it changed.
 
-Pilot's three always end their reply with what Pilot measured itself ("**Pilot checked it:** 4 problems before, 0 now"), and send what's left back to the agent once.
+Those three always end their reply with what Pilot measured itself ("**Pilot checked it:** 4 problems before, 0 now"), and send what's left back to the agent once.
+
+- **pilot-variants** (`/versions` finds it too): asks for three versions of the element to try on the page, in the direction you write ("make it feel more premium"). Each version can restyle everything inside the element (its title, its price, its button), and the agent sees a picture of it and works from your design system. It doesn't touch your code: its reply lists the versions, by letter and name, under **Original**. It takes about a minute.
+  - **Click a version** to see it on the page; click **Original** to go back. Each switch is one step for **Cmd/Ctrl+Z**.
+  - **In Select**, the property dialog shows the same switch (**Versions: Original A B C**) at its bottom, and its fields show the version's values: tweak one, then switch to compare.
+  - **Pilot checks each one** in the background (screen widths, accessibility, odd content) and says how it compares with the original: "Fixes 1, adds 1", "Same as the original"; hover it for the problems.
+  - **Compare side by side**, under the list, shows the original and every version next to each other, at a phone width, yours or a wide desktop; click one to see it on the page.
+  - **To use one**, show it, then press **Enter** in the reply box: its changes are on the box's chip, and they go with your words or without ("C, but warmer" works too). The agent writes it in your project's code, checked like any Send; Send in the toolbar sends it too.
+  - Versions change styles and text only: no new elements.
 
 ## Mentions (@)
 

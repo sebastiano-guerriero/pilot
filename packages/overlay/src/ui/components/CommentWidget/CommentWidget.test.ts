@@ -96,7 +96,7 @@ describe("CommentWidget's / menu", () => {
     expect(onSend).toHaveBeenCalledWith("Only the tone", [], "props", [], false, []);
   });
 
-  it("Props says Pilot in the corner; Pilot's three tasks are named as skills, no corner; the previews aren't there any more", async () => {
+  it("Props says Pilot in the corner; Pilot's tasks are named as skills, no corner; the previews aren't there any more", async () => {
     draw(undefined, undefined, "Button");
     await type("/");
     expect([...container.querySelectorAll(".action-option")].map((o) => [o.querySelector(".action-name")?.textContent, o.querySelector(".action-author")?.textContent])).toEqual([
@@ -104,6 +104,7 @@ describe("CommentWidget's / menu", () => {
       ["pilot-make-responsive", undefined],
       ["pilot-break-and-fix", undefined],
       ["pilot-make-accessible", undefined],
+      ["pilot-variants", undefined],
     ]);
     await type("/container");
     expect(container.querySelector("#pilot-actions")).toBeNull();

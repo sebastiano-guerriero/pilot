@@ -17,6 +17,7 @@ import type {
   PropsRequest,
   PropValue,
   ResponsiveRequest,
+  VariantsRequest,
   StyleChange,
   StyleCondition,
   WidthRange,
@@ -44,6 +45,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
   if (changeSet.request?.kind === "accessible") return formatAccessible(changeSet, changeSet.request);
   if (changeSet.request?.kind === "comment") return formatComment(changeSet, changeSet.request);
   if (changeSet.request?.kind === "props") return formatProps(changeSet, changeSet.request);
+  if (changeSet.request?.kind === "variants") return formatVariants(changeSet, changeSet.request);
   const { page, edits, note } = changeSet;
   const lines: string[] = [
     "# Pilot design edits",
@@ -189,6 +191,7 @@ const ACTION_ASKED: Record<CommentAction, string> = {
   "break-and-fix": "asked you to break and fix it",
   accessible: "asked you to make it accessible",
   props: "asked for the component's props",
+  variants: "asked you for versions to try",
 };
 
 /** A prop's value as code reads it: a string quoted, a number or a boolean as is. */
@@ -367,6 +370,60 @@ function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): str
 }
 
 /**
+ * Variants: the designer asks for three versions of the element, in the
+ * direction their note gives. The agent proposes them as plain CSS and text in
+ * its reply (Job.variants), without editing any file: Pilot shows each on the
+ * page, compares them with its checks, and the designer sends the one they pick
+ * as edits, which the agent then writes in the project's code.
+ */
+function formatVariants(changeSet: ChangeSet, request: VariantsRequest): string {
+  const { page, note } = changeSet;
+  const several = requestTargets(request).length;
+  const widths = request.breakpoints.length ? request.breakpoints.map((b) => `${b}px`).join(", ") : "none found";
+  const whole = request.inside?.length ? (several > 1 ? "the elements and everything inside them" : "the element and everything inside it") : several > 1 ? "the elements" : "the element";
+  const lines = [
+    "# Pilot: variants",
+    "",
+    several > 1
+      ? `A designer selected the ${several} elements below together in the browser with Pilot and asked for **three versions** of them to try. Design them; **don't edit any file**.`
+      : "A designer selected the element below in the browser with Pilot and asked for **three versions** of it to try. Design them; **don't edit any file**.",
+    "",
+    `Page: ${page.url} (${page.title || "untitled"}), seen at ${page.viewport.width}x${page.viewport.height}`,
+    `The page's breakpoints (the widths its media queries test): ${widths}`,
+    "",
+    advancedTask(),
+  ];
+  lines.push("", note?.trim() ? `What the designer wants: ${note.trim()}` : "What the designer wants: no direction given. Make it better, three clearly different ways.");
+  if (request.picture)
+    lines.push("", `A picture of ${several > 1 ? "the first element" : "it"} as the page shows it now, taken by Pilot (shown with this job): \`${request.picture.path ?? request.picture.id}\``);
+  if (request.attachments?.length)
+    lines.push("", ...attachmentLines(request.attachments, `The designer attached ${countFiles(request.attachments.length)}:`));
+  if (request.references?.length) lines.push("", ...referenceLines(request.references));
+  lines.push(
+    "",
+    ...elementsSection(request),
+    "",
+    "## How to do it",
+    "",
+    `1. **Look first.** Read the element's component in the code${request.picture ? ", and look at the picture" : ""}. Then find how this project already does what the designer asks: its tokens (the scales under *The project*, when Pilot found them, are the only steps that exist), and the components that already look the way a version could go (its primary button, a featured card, a hero elsewhere). Build each version from them: the same type scale, radii, shadows, colors and spacing steps. A version is the design system used well, not a new one.`,
+    "2. **Write yourself a short brief** (not in your reply): what the element is for, who reads it, what's weak in it now, and what the designer's words ask of it. Then pick **three directions** that answer the brief in clearly different ways: hierarchy, density, emphasis, color or type, not one idea with a value nudged.",
+    `3. **Design each version as a designer would, ${whole}**: the numbered elements are yours to restyle, each on its own (the heading's size and weight, the text's color and measure, the button's look, the spacing between them), and together (one radius on the card and its image, one rhythm of spacing). Keep the content and the structure: no new elements, no images. A text may change when the direction calls for it.`,
+    "4. **Write each change as plain CSS** on one numbered element: a property and its value (`padding`, `24px 32px`), never a selector, a class name or code. Use the project's tokens as CSS variables, **each with its value as a fallback** (`var(--radius-3xl, 1.5rem)`, `var(--color-brand-200, #d9d2ff)`): the version maps onto the design system, and shows right where the page doesn't define the variable (Tailwind v4 outputs only the theme variables it uses). Plain values only where no token fits. A change is for every width unless it needs `widths` (`{\"min\": 768}`, using the page's breakpoints) or `states` (`hover`, `focus-visible`, `dark`…).",
+    "5. **Review each version before you send it**, and fix what fails:",
+    "   - It answers the designer's words, and it's clearly different from the other two.",
+    "   - Every value is one of the project's tokens or a value it already uses; one that isn't has a reason.",
+    "   - It reads at a glance: one clear focal point, a hierarchy you can follow, text contrast of at least 4.5:1 (3:1 for large text), in dark mode too when the project has one.",
+    "   - It holds up: nothing that would break at a phone width (375px) or with longer text, interactive elements still look interactive.",
+    "   - It's finished: aligned, consistent spacing, nothing half-changed.",
+    "6. **Don't edit any file in this job.** Pilot shows each version on the page and checks it; the designer picks one and sends it as edits, and you write it in the project's code then.",
+    "7. **Name each version** in a few words (`Compact`, `Bold headline`) and describe it in one line: what it changes, and why that answers the brief.",
+    "",
+    "Put the three versions in your reply's `pilot` block as `variants` (the footer below shows the shape). Texts are found by their current text (`from`): only text that's on the page now, changed whole.",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
  * Make responsive: the designer asks the agent to make one element work at
  * every viewport width. No values: the agent decides the changes, the way
  * the project already does responsive, and checks them in the browser.
@@ -451,7 +508,11 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
       ? ["The designer set props on this instance (below), with no words."]
       : latest?.skill && !latest.text.trim() && !latest.attachments?.length
         ? [`The designer picked the skill \`${latest.skill}\` (below), with no words: use it on ${several > 1 ? "these elements" : "this element"}.`]
-        : commentLines(latest)),
+        : latest?.version && !latest.text.trim() && !latest.attachments?.length && edits.length
+          ? [`The designer picked your version **${latest.version}** and sent it as the edits below, with no words: write it in the project's code.`]
+          : !latest?.text.trim() && !latest?.attachments?.length && edits.length
+            ? ["The designer sent the edits below, with no words: apply them."]
+            : [...commentLines(latest), ...(latest?.version ? ["", `The edits below are your version **${latest.version}**, which the designer picked.`] : [])]),
   ];
   // A skill the designer picked from the `/` list: theirs, installed for their agent; the agent runs it as it would in its chat.
   if (latest?.skill) {
@@ -637,10 +698,38 @@ function firstChecked(): string {
 /** The element a request is about, or each of the elements selected together. */
 function elementsSection(request: AgentRequest): string[] {
   const targets = requestTargets(request);
-  if (targets.length === 1) return [`## \`${request.target.path}\``, "", ...targetLines(request.target)];
+  const inner = (n: number) => (request.kind === "variants" ? insideLines(request, n) : []);
+  if (targets.length === 1) {
+    const one = request.kind === "variants" && request.inside?.length ? `## 1. \`${request.target.path}\`` : `## \`${request.target.path}\``;
+    return [one, "", ...targetLines(request.target), ...inner(1)];
+  }
   const out = [`## The elements (${targets.length})`];
-  targets.forEach((target, i) => out.push("", `### ${i + 1}. \`${target.path}\``, "", ...targetLines(target)));
+  targets.forEach((target, i) => out.push("", `### ${i + 1}. \`${target.path}\``, "", ...targetLines(target), ...inner(i + 1)));
   return out;
+}
+
+/**
+ * A `variants` job's elements inside selected element `n`, as an outline: each by its number, tag and classes, its
+ * text, and its style now on one line (a version styles each on its own).
+ */
+function insideLines(request: VariantsRequest, n: number): string[] {
+  const all = request.inside ?? [];
+  if (!all.length) return [];
+  const children = (of: number) => all.filter((e) => e.in === of);
+  const out: string[] = [];
+  const walk = (of: number, depth: number) => {
+    for (const e of children(of)) {
+      const t = e.target;
+      const name = `${t.tag}${t.classes.length ? `.${t.classes.slice(0, 8).join(".")}${t.classes.length > 8 ? "…" : ""}` : ""}`;
+      const style = (t.style ?? []).map((st) => `${st.property}: ${st.value}${st.computed ? ` (${st.computed})` : ""}`).join("; ");
+      out.push(`${"  ".repeat(depth)}- **${e.n}.** \`${name}\`${t.text ? ` "${t.text}"` : ""}${style ? `: ${style}` : ""}`);
+      walk(e.n, depth + 1);
+    }
+  };
+  walk(n, 1);
+  if (!out.length) return [];
+  const more = n === requestTargets(request).length && request.insideMore ? [`  - …and ${request.insideMore} more inside, not listed: leave them as they are.`] : [];
+  return ["- Inside it, numbered for your changes (each with its style now; inherited type isn't repeated):", ...out, ...more];
 }
 
 /** How to find an element: selector, text, source hint. */

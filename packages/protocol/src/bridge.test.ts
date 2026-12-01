@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowOf, isLocalHost, originKey, originOf, propsOf, questionOf, sameOrigin } from "./bridge.ts";
+import { allowOf, isLocalHost, originKey, originOf, propsOf, questionOf, sameOrigin, variantsOf } from "./bridge.ts";
 
 describe("origins", () => {
   it("takes the origin of a URL, with or without a scheme", () => {
@@ -74,5 +74,45 @@ describe("allowOf", () => {
     expect(allowOf("a".repeat(600))).toHaveLength(500);
     expect(allowOf(3)).toBeUndefined();
     expect(allowOf("   ")).toBeUndefined();
+  });
+});
+
+describe("variantsOf", () => {
+  it("keeps versions with plain CSS and texts, drops what could end a declaration or load something, caps at 3", () => {
+    const variants = variantsOf([
+      {
+        name: "  Compact  ",
+        description: "Tighter",
+        changes: [
+          { element: 1, property: "Padding", value: "8px 12px" },
+          { element: 1, property: "gap", value: "var(--spacing-2)", widths: { min: 768, max: "x" }, states: ["hover", "nope"] },
+          { element: 1, property: "color", value: "red; } body { display: none" },
+          { element: 1, property: "background", value: "url(https://example.com/x.png)" },
+          { element: 0, property: "margin", value: "0" },
+          { element: 1, property: "not a property", value: "1" },
+        ],
+        texts: [{ element: 1, from: "Buy", to: "Buy now" }, { element: 1, from: "Same", to: "Same" }],
+      },
+      { name: "Empty", changes: [{ element: 1, property: "color", value: "<b>" }] },
+      { name: "", changes: [{ element: 1, property: "color", value: "red" }] },
+      { name: "B", changes: [{ element: 1, property: "color", value: "red" }] },
+      { name: "C", changes: [{ element: 2, property: "--accent", value: "oklch(0.7 0.1 200)" }] },
+      { name: "D", changes: [{ element: 1, property: "color", value: "blue" }] },
+    ]);
+    expect(variants).toEqual([
+      {
+        name: "Compact",
+        description: "Tighter",
+        changes: [
+          { element: 1, property: "padding", value: "8px 12px" },
+          { element: 1, property: "gap", value: "var(--spacing-2)", widths: { min: 768 }, states: ["hover"] },
+        ],
+        texts: [{ element: 1, from: "Buy", to: "Buy now" }],
+      },
+      { name: "B", changes: [{ element: 1, property: "color", value: "red" }] },
+      { name: "C", changes: [{ element: 2, property: "--accent", value: "oklch(0.7 0.1 200)" }] },
+    ]);
+    expect(variantsOf("nope")).toBeUndefined();
+    expect(variantsOf([])).toBeUndefined();
   });
 });

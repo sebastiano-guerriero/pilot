@@ -48,7 +48,7 @@ const PHONE = 375;
 const MIN_TARGET = 24;
 
 /** The audit of `selector` (see the module's comment): its problems at the designer's width, tap targets on a phone, and the boxes at `widths`. */
-export async function auditAccessibility(url: string, selector: string, widths: readonly number[], designerWidth: number): Promise<AuditResult | null> {
+export async function auditAccessibility(url: string, selector: string, widths: readonly number[], designerWidth: number, html?: string): Promise<AuditResult | null> {
   // The project's dark mode as a token on the root, read on the page (the copy has the same stylesheets).
   const dark = schemeToken("dark");
   const light = schemeToken("light");
@@ -93,7 +93,7 @@ export async function auditAccessibility(url: string, selector: string, widths: 
       boxes,
       labels: boxLabels(root()),
     };
-  });
+  }, html);
 }
 
 /** What moved or resized between two audits' boxes (`` `p.lead` at 375px: 343×48 → 343×72 ``), 12 at most. */

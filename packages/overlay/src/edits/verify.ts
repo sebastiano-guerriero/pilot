@@ -2,7 +2,7 @@ import { sameStates } from "./states.ts";
 import { holdsNow, sameCondition } from "./condition.ts";
 import type { ChangeResult } from "@pilot/protocol";
 import { mediaRange } from "../dom/breakpoints.ts";
-import { baseValue, declaredValue, mediaOf } from "../dom/declared.ts";
+import { baseValue, type Declared, declaredValue, mediaOf } from "../dom/declared.ts";
 import { isPageMutation } from "../dom/preview.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
@@ -59,6 +59,23 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
   );
   const expected = checkable.map((c) => (isText(c) ? normalizeText(c.value) : expectedCss[css.indexOf(c)]));
   const check: JobCheck = { results: [], landed: [], differs: [], unchecked: [] };
+  // For a difference: where the page's value comes from, and the classes that match no CSS, read on the page alone.
+  const differing = checkable.filter((c, i) => !isText(c) && !sameLook(c.property, actual[i] as string, expected[i] as string));
+  const why = differing.length
+    ? history.probe([], () => {
+        const known = classesInCss();
+        return new Map(
+          differing.map((c) => [
+            c,
+            {
+              source: sourceOf(declaredValue(c.element, c.property)),
+              classes: c.element.getAttribute("class") ?? "",
+              unmatched: known ? unmatched(c.element, c.target.classes, known) : [],
+            },
+          ]),
+        );
+      })
+    : new Map<RecordedChange, { source: string; classes: string; unmatched: string[] }>();
   for (const c of changes) {
     const i = checkable.indexOf(c);
     const expectedValue = c.removal ? "removed" : isText(c) ? normalizeText(c.value) : c.value;
@@ -71,10 +88,61 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
       check.results.push({ ...base, outcome: "landed" });
     } else {
       check.differs.push(c);
-      check.results.push({ ...base, outcome: "differs", actual: actual[i] });
+      const w = why.get(c);
+      check.results.push({
+        ...base,
+        outcome: "differs",
+        actual: actual[i],
+        ...(w?.source ? { source: w.source } : {}),
+        ...(w?.classes ? { classes: w.classes.slice(0, 400) } : {}),
+        ...(w?.unmatched.length ? { unmatched: w.unmatched } : {}),
+      });
     }
   }
   return check;
+}
+
+/** Where a declared value comes from, for the follow-up: set by `` `.content-end` (`flex-end`) ``, in its media query. */
+function sourceOf(declared: Declared | null): string {
+  if (!declared) return "no rule of the page sets it: the browser's default";
+  if (declared.source === "inline") return `set by its \`style\` attribute (\`${declared.value}\`)`;
+  const media = declared.rule ? mediaOf(declared.rule) : undefined;
+  return `set by \`${declared.source.selector}\`${media ? ` in \`@media ${media}\`` : ""} (\`${declared.value}\`)`;
+}
+
+/**
+ * Every class name the page's CSS selectors use (escapes read: `.content-\[end\]` is `content-[end]`), or null when a
+ * stylesheet can't be read (another origin's): then Pilot can't tell a class with no CSS.
+ */
+export function classesInCss(doc: Document = document): Set<string> | null {
+  const names = new Set<string>();
+  const walk = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      const selector = (rule as CSSStyleRule).selectorText;
+      if (selector) for (const m of selector.matchAll(CLASS_IN_SELECTOR)) names.add(unescapeCss(m[1] as string));
+      const inner = (rule as CSSGroupingRule).cssRules;
+      if (inner?.length) walk(inner);
+    }
+  };
+  for (const sheet of [...Array.from(doc.styleSheets), ...(doc.adoptedStyleSheets ?? [])]) {
+    try {
+      walk(sheet.cssRules);
+    } catch {
+      return null;
+    }
+  }
+  return names;
+}
+
+const CLASS_IN_SELECTOR = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-])+)/g;
+
+function unescapeCss(name: string): string {
+  return name.replace(/\\([0-9a-fA-F]{1,6}\s?|.)/g, (_, e: string) => (/^[0-9a-fA-F]{1,6}\s?$/.test(e) ? String.fromCodePoint(Number.parseInt(e, 16)) : e));
+}
+
+/** The element's classes that weren't there when the change was made (`before`) and that no CSS rule uses. */
+export function unmatched(element: Element, before: readonly string[], known: Set<string>): string[] {
+  return Array.from(element.classList).filter((c) => !before.includes(c) && !known.has(c));
 }
 
 /**
