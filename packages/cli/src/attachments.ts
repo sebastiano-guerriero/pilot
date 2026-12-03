@@ -86,23 +86,27 @@ export async function saveAttachment(bytes: Buffer, type: string, dir = attachme
   return id;
 }
 
+/** An attachment a page sent, with its path: only for an id that's an attachment's and whose file is there. */
+export function attachmentAt(file: unknown, dir = attachmentsDir()): CommentAttachment | undefined {
+  const f = file as CommentAttachment | undefined;
+  if (typeof f?.id !== "string" || !ATTACHMENT_ID.test(f.id) || !existsSync(join(dir, f.id))) return undefined;
+  return { id: f.id, name: typeof f.name === "string" ? f.name.slice(0, 200) : undefined, path: join(dir, f.id) };
+}
+
 /**
  * A job as the hub keeps it: each comment attachment with its path, for an
- * id that's an attachment's and whose file is there. Anything else a page
- * put in `attachments` is dropped.
+ * id that's an attachment's and whose file is there (and a review's picture,
+ * Job.picture, the same). Anything else a page put in `attachments` is dropped.
  */
-export function withAttachmentPaths<T extends { changeSet: Job["changeSet"] }>(job: T, dir = attachmentsDir()): T {
+export function withAttachmentPaths<T extends { changeSet: Job["changeSet"]; picture?: CommentAttachment }>(job: T, dir = attachmentsDir()): T {
+  if (job.picture) job = { ...job, picture: attachmentAt(job.picture, dir) };
   const request = job.changeSet.request;
   const kept = (files: CommentAttachment[] | undefined): CommentAttachment[] | undefined => {
     if (!Array.isArray(files)) return undefined;
     const valid = files
-      .filter((file) => typeof file?.id === "string" && ATTACHMENT_ID.test(file.id) && existsSync(join(dir, file.id)))
-      .slice(0, 20)
-      .map((file) => ({
-        id: file.id,
-        name: typeof file.name === "string" ? file.name.slice(0, 200) : undefined,
-        path: join(dir, file.id),
-      }));
+      .map((file) => attachmentAt(file, dir))
+      .filter((file): file is CommentAttachment => !!file)
+      .slice(0, 20);
     return valid.length ? valid : undefined;
   };
   // A task asked from the comment box (Make responsive, Break and fix) carries its own.
@@ -133,6 +137,8 @@ export function newAttachments(job: Job): CommentAttachment[] {
     const lastReply = request.thread.map((m) => m.from).lastIndexOf("agent");
     files = request.thread.slice(lastReply + 1).flatMap((m) => m.attachments ?? []);
   } else return [];
+  // A review's follow-up: Pilot's picture of what the agent made.
+  if (job.attempt === 2 && job.picture) files = [...files, job.picture];
   return files.filter((f) => !!f.path && basename(dirname(f.path)) === FOLDER && ATTACHMENT_ID.test(basename(f.path)));
 }
 

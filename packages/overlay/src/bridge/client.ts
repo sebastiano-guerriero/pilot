@@ -1,4 +1,4 @@
-import type { AgentInfo, ChangeResult, FileToken, Job, PageEvent, ProjectComponent, ProjectSkill, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, ChangeResult, CommentAttachment, FileToken, Job, PageEvent, ProjectComponent, ProjectSkill, WidthCheck } from "@pilot/protocol";
 import { BRIDGE_VERSION, DEFAULT_BRIDGE_PORT } from "@pilot/protocol";
 
 /** Where the hub listens (see packages/cli: `npx usepilot`). */
@@ -177,7 +177,7 @@ export class BridgeClient {
     }
   }
 
-  postJob(job: Pick<Job, "id" | "changeSet" | "status" | "agent" | "attempt" | "differences" | "issues" | "question" | "answer" | "session">): Promise<boolean> {
+  postJob(job: Pick<Job, "id" | "changeSet" | "status" | "agent" | "attempt" | "differences" | "issues" | "picture" | "question" | "answer" | "session">): Promise<boolean> {
     return this.post("/jobs", job);
   }
 
@@ -195,8 +195,8 @@ export class BridgeClient {
    * right: the changes that differ, or a task's problems (`issues`). False
    * when the hub refused.
    */
-  retry(jobId: string, differences: ChangeResult[], issues?: string[], unnamed?: Job["unnamed"]): Promise<boolean> {
-    return this.post(`/jobs/${encodeURIComponent(jobId)}/retry`, { differences, issues, ...(unnamed?.length ? { unnamed } : {}) });
+  retry(jobId: string, differences: ChangeResult[], issues?: string[], unnamed?: Job["unnamed"], picture?: CommentAttachment): Promise<boolean> {
+    return this.post(`/jobs/${encodeURIComponent(jobId)}/retry`, { differences, issues, ...(unnamed?.length ? { unnamed } : {}), ...(picture ? { picture } : {}) });
   }
 
   /** The designer's answer to the agent's question about a done job: it goes back to the agent with it. False when the hub refused. */

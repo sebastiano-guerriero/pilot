@@ -71,6 +71,8 @@ export interface JobRecord {
   activeAt?: string;
   /** For a task's follow-up: what Pilot's width check found (see Job.issues); a comment's, what its review found. */
   issues?: string[];
+  /** A review's follow-up: Pilot's picture of the result, for the agent (Job.picture). */
+  picture?: CommentAttachment;
   /**
    * A comment that asks for something (words, not only edits): the craft problems in its elements as the designer
    * left them when it went (their edits shown), so Pilot's review sends back only what the agent added (reviewOf).
@@ -1650,6 +1652,7 @@ export class PilotSession {
           attempt: job.attempt,
           differences: job.differences,
           issues: job.issues,
+          picture: job.picture,
           question: job.question,
           answer: job.answer,
           session: job.session,
@@ -1697,10 +1700,12 @@ export class PilotSession {
       const differences = results.filter((r) => r.outcome === "differs");
       // Conditions the agent wrote but didn't name: asked for once (a condition Pilot keeps must translate to CSS).
       const unnamed = this.unnamedConditions(job.id);
-      // What the comment asked for, reviewed now the edits are in: only what the agent added (reviewOf).
-      const added = (job.attempt ?? 1) < 2 ? this.reviewOf(job) : [];
-      if ((differences.length || unnamed.length || added.length) && (job.attempt ?? 1) < 2)
-        return this.followUp(job.id, differences, added.length ? added : undefined, unnamed);
+      // What the comment asked for, reviewed now the edits are in: only what the agent added (reviewOf), and
+      // something new it made looked at once (madeSomething), with Pilot's picture.
+      const first = (job.attempt ?? 1) < 2;
+      const added = first ? this.reviewOf(job) : [];
+      if (first && (added.length || madeSomething(job))) return void this.sendReview(job, added, differences, unnamed);
+      if ((differences.length || unnamed.length) && first) return this.followUp(job.id, differences, undefined, unnamed);
       // Still not named: not kept (never remembered, it leaves with its job), and said.
       if (unnamed.length) {
         const current = this.jobs.find((j) => j.id === job.id);
@@ -1744,10 +1749,33 @@ export class PilotSession {
       this.watching.delete(job.id);
       this.reviewing.delete(job.id);
       const added = changed ? this.reviewOf(job) : [];
-      if (added.length) return this.followUp(job.id, [], added);
+      if (added.length || (changed && madeSomething(job))) return void this.sendReview(job, added, [], []);
       this.accept(job.id);
     };
     look();
+  }
+
+  /**
+   * The review's follow-up: Pilot's picture of the result as the designer's page shows it (their edits in), for the
+   * agent to judge as a designer, with the problems measured (`issues`) and the comment's edits that didn't land.
+   * Without a picture (it can't be drawn or sent), only what was measured goes, and a look alone doesn't.
+   * Still the review while the picture is taken: the designer acting again ends it (endReviewsOn).
+   */
+  private async sendReview(job: JobRecord, issues: string[], differences: ChangeResult[], unnamed: Array<{ element: number; words: string }>): Promise<void> {
+    let stopped = false;
+    this.reviewing.add(job.id);
+    this.watching.set(job.id, () => {
+      stopped = true;
+      this.reviewing.delete(job.id);
+    });
+    const request = job.changeSet.request;
+    const root = request ? findTarget(requestTargets(request)[0] as ElementTarget) : null;
+    const picture = root?.isConnected ? await this.pictureOf(root).catch(() => null) : null;
+    if (stopped) return;
+    this.watching.delete(job.id);
+    this.reviewing.delete(job.id);
+    if (!picture && !issues.length && !differences.length && !unnamed.length) return this.accept(job.id);
+    this.followUp(job.id, differences, issues.length ? issues : undefined, unnamed, picture ?? undefined);
   }
 
   /** Comment jobs Pilot is reviewing now (review). */
@@ -1887,15 +1915,19 @@ export class PilotSession {
     return [...out.values()];
   }
 
-  /** Back to the agent, once, with what the page gives instead (or a task's problems, or conditions to name). Its changes stay previewed meanwhile. */
-  private followUp(jobId: string, differences: ChangeResult[], issues?: string[], unnamed?: Array<{ element: number; words: string }>): void {
+  /**
+   * Back to the agent, once, with what the page gives instead (or a task's problems, or conditions to name, or the
+   * review's picture of the result). Its changes stay previewed meanwhile.
+   */
+  private followUp(jobId: string, differences: ChangeResult[], issues?: string[], unnamed?: Array<{ element: number; words: string }>, picture?: CommentAttachment): void {
     const naming = unnamed?.length ? { unnamed } : {};
-    this.patch(jobId, { status: "queued", attempt: 2, differences, issues, notes: undefined, ...naming });
+    const seen = picture ? { picture } : {};
+    this.patch(jobId, { status: "queued", attempt: 2, differences, issues, notes: undefined, ...naming, ...seen });
     const job = this.jobs.find((j) => j.id === jobId) as JobRecord;
-    void this.bridge?.retry(jobId, differences, issues, unnamed).then((ok) => {
+    void this.bridge?.retry(jobId, differences, issues, unnamed, picture).then((ok) => {
       // The hub doesn't have it as done (a new hub, after a takeover): post the follow-up as a job.
       if (!ok) {
-        void this.bridge?.postJob({ id: jobId, changeSet: job.changeSet, status: "queued", agent: job.agent, attempt: 2, differences, issues, ...naming, session: job.session });
+        void this.bridge?.postJob({ id: jobId, changeSet: job.changeSet, status: "queued", agent: job.agent, attempt: 2, differences, issues, ...naming, ...seen, session: job.session });
       }
     });
   }
@@ -2209,6 +2241,22 @@ function plural(n: number, noun: string): string {
 function fontsAt(reply: VariantsReply, index: number): WebFont[] {
   const variant = reply.list[index];
   return variant ? versionFonts(variant) : [];
+}
+
+/**
+ * Whether the agent made something new in a comment's elements: more elements in one than when the comment went
+ * (JobRecord.shape). A restyle or new words aren't: the measured checks cover those.
+ */
+function madeSomething(job: JobRecord): boolean {
+  if (!job.shape) return false;
+  const before = job.shape.split("|");
+  return shapeOf(job.changeSet)
+    .split("|")
+    .some((now, i) => {
+      const was = before[i]?.split(":")[0];
+      const is = now.split(":")[0];
+      return !!was && was !== "-" && is !== "-" && Number(is) > Number(was);
+    });
 }
 
 /** The agent's latest reply to a job in its thread (the follow-up's, once there is one). */

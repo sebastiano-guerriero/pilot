@@ -169,7 +169,7 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] Variants: how close to the design system, the designer's choice (Your system, Stretch it, Explore), remembered per site; a sent version's new values become the project's tokens
 - [x] Variants: new typefaces from Google Fonts (Stretch it, Explore), loaded in the browser only while their version is shown; the sent one's added to the project
 - [x] Pilot's review of what a comment asks the agent to make: craft checks measured in the browser (long lines, a lonely last word, near-aligned edges, weak headings, too many font sizes, cramped text, contrast), only what the agent added, one follow-up; versions get them too. Never for the designer's own edits
-- [ ] The review, next: the picture of the result with its follow-up; for what a comment creates (new elements), the agent looks at the picture once even with nothing measured wrong
+- [x] The review's picture: the result as the designer's page shows it goes with the follow-up, and something new a comment made is looked at once even with nothing measured wrong
 - [ ] Design notes the project keeps: after a version or comment is sent, the agent notes what the designer picked and corrected in the project's design doc, read by every later job
 - [ ] Variants: skills the designer picks for taste (several), with the prompt's brief and review
 - [x] Variants: a side-by-side strip of the original and each version, as live copies of the page at a phone width, the designer's and a wide desktop (plain look, for the design)

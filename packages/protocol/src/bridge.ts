@@ -8,7 +8,7 @@
  * each, and reports them done. Jobs are routed by the page's origin: a
  * process gets jobs only from the site it runs for.
  */
-import type { AgentSession, ChangeSet, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
+import type { AgentSession, ChangeSet, CommentAttachment, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
 import { STATES } from "./types.ts";
 
 /** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). */
@@ -148,6 +148,11 @@ export interface Job {
   differences?: ChangeResult[];
   /** For a task's follow-up: what Pilot's width check found (see WidthCheck). */
   issues?: string[];
+  /**
+   * For the follow-up of Pilot's review of a comment: a picture of what the agent made, as the designer's page shows
+   * it (their edits in), taken by Pilot: an image attachment, for the agent to judge as a designer would.
+   */
+  picture?: CommentAttachment;
   /**
    * For the follow-up: conditions the agent wrote but didn't give back named (no CSS in `conditions`), by the
    * element's number and the words: asked for once, since a condition Pilot keeps must translate to CSS.

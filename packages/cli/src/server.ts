@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AgentInfo, ChangeResult, PageEvent, WidthCheck } from "@pilot/protocol";
 import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
-import { attachmentsDir, extensionOf, MAX_ATTACHMENT_BYTES, saveAttachment, sweepAttachments, withAttachmentPaths } from "./attachments.ts";
+import { attachmentAt, attachmentsDir, extensionOf, MAX_ATTACHMENT_BYTES, saveAttachment, sweepAttachments, withAttachmentPaths } from "./attachments.ts";
 import { projectComponents } from "./components.ts";
 import { findSkills } from "./skills.ts";
 import { fileTokens } from "./tokenFiles.ts";
@@ -159,6 +159,7 @@ async function handle(hub: Hub, req: IncomingMessage, res: ServerResponse, attac
             ((data as { differences?: ChangeResult[] }).differences ?? []).slice(0, 200),
             stringsOf((data as { issues?: unknown }).issues),
             unnamedOf((data as { unnamed?: unknown }).unnamed),
+            attachmentAt((data as { picture?: unknown }).picture, attachments),
           );
     return job ? json(res, 200, { job }) : json(res, 409, { error: `can't ${action} this job` });
   }

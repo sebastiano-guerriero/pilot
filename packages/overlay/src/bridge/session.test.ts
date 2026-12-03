@@ -61,6 +61,9 @@ vi.mock("../checks/craft.ts", () => ({
   },
 }));
 
+// The test DOM can't draw: no picture, unless a test gives one (pictureOf).
+vi.mock("../dom/picture.ts", () => ({ elementPicture: async () => null }));
+
 /** A stand-in for the browser's EventSource: the test plays the hub. */
 class FakeEventSource {
   static last: FakeEventSource | null = null;
@@ -478,6 +481,8 @@ describe("PilotSession", () => {
       ],
     ];
     const s = session();
+    const picture = { id: "a1b2.png", name: "pilot-picture.png" };
+    vi.spyOn(s, "pictureOf").mockResolvedValue(picture);
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
     const { job: sent } = s.comment(el, "Make it an editorial card");
     const id = sent?.id as string;
@@ -488,7 +493,8 @@ describe("PilotSession", () => {
     const record = () => s.jobs.find((j) => j.id === id);
     expect(record()?.attempt).toBe(2);
     expect(record()?.issues).toEqual(["`p`: lines of about 110 characters, hard to read."]);
-    expect(posts.some((p) => p.url.endsWith(`/jobs/${id}/retry`))).toBe(true);
+    // With Pilot's picture of the result, for the agent to look at.
+    expect(posts.find((p) => p.url.endsWith(`/jobs/${id}/retry`))?.body.picture).toEqual(picture);
     // The follow-up done: accepted, not reviewed again.
     const calls = craft.calls;
     hub().emit({ type: "job", job: job({ id, status: "done", agent, attempt: 2, notes: "Narrowed it." }) });
@@ -499,6 +505,37 @@ describe("PilotSession", () => {
     const replies = s.threadFor(el)?.messages.filter((m) => m.from === "agent").map((m) => m.text);
     expect(replies).toEqual(["Made it editorial.", "Narrowed it."]);
     s.destroy();
+  });
+
+  it("the review: something new and nothing measured wrong, the agent looks at its picture once; no picture, accepted", async () => {
+    vi.useFakeTimers();
+    craft.results = [];
+    const s = session();
+    const pictureOf = vi.spyOn(s, "pictureOf").mockResolvedValue({ id: "a1b2.png", name: "pilot-picture.png" });
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: sent } = s.comment(el, "Add a row of plan badges");
+    const id = sent?.id as string;
+    el.append(document.createElement("ul"));
+    hub().emit({ type: "job", job: job({ id, status: "done", agent, notes: "Added the badges." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.jobs.find((j) => j.id === id)?.attempt).toBe(2);
+    expect(posts.find((p) => p.url.endsWith(`/jobs/${id}/retry`))?.body).toMatchObject({ picture: { id: "a1b2.png" } });
+    s.destroy();
+    sessionStorage.clear();
+
+    // A picture that can't be taken: nothing to look at, accepted.
+    const t = session();
+    vi.spyOn(t, "pictureOf").mockResolvedValue(null);
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: other } = t.comment(el, "Add a second row");
+    const otherId = other?.id as string;
+    el.append(document.createElement("ul"));
+    hub().emit({ type: "job", job: job({ id: otherId, status: "done", agent, notes: "Added it." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.jobs.find((j) => j.id === otherId)?.checked).toBe(true);
+    expect(posts.some((p) => p.url.endsWith(`/jobs/${otherId}/retry`))).toBe(false);
+    expect(pictureOf).toHaveBeenCalledTimes(1);
+    t.destroy();
   });
 
   it("the review: never for the designer's own decisions, and the designer acting again ends it", async () => {

@@ -107,6 +107,14 @@ describe("comment attachments", () => {
     expect(withAttachmentPaths({ changeSet: bad }, dir).changeSet.request).not.toHaveProperty("picture.id");
   });
 
+  it("a review's picture (Pilot's, on the follow-up) is kept as an attachment is, and shown to the agent with it", async () => {
+    const id = (await saveAttachment(PNG, "image/png", dir)) as string;
+    const kept = withAttachmentPaths({ changeSet: commentSet("r1", []), picture: { id, path: "/etc/passwd" } }, dir);
+    expect(kept.picture).toEqual({ id, name: undefined, path: join(dir, id) });
+    expect(newAttachments({ ...job(kept.changeSet), attempt: 2, picture: kept.picture }).map((f) => f.id)).toEqual([id]);
+    expect(withAttachmentPaths({ changeSet: commentSet("r2", []), picture: { id: "../../etc/passwd" } }, dir).picture).toBeUndefined();
+  });
+
   it("shows the agent the new comments' images, not those it already answered", async () => {
     const first = (await saveAttachment(PNG, "image/png", dir)) as string;
     const set = withAttachmentPaths(

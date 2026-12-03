@@ -11,7 +11,7 @@ import { formatPrompt, type PromptOptions, requestTargets, sharedChoiceMeaning, 
  */
 export function jobPrompt(job: Job, where = "", options: PromptOptions = {}): string {
   const body =
-    job.attempt === 2 && job.issues?.length
+    job.attempt === 2 && (job.issues?.length || job.picture)
       ? taskFollowUp(job)
       : job.attempt === 2 && (job.differences?.length || job.unnamed?.length)
         ? followUp(job)
@@ -265,21 +265,37 @@ function propsComment(job: Job): boolean {
 
 /**
  * Pilot's review of what a comment asked the agent to make: the craft problems it measured on the page that the page
- * as the designer left it didn't have (checks/craft.ts in the overlay), then the edits that didn't land, if any.
+ * as the designer left it didn't have (checks/craft.ts in the overlay), and a picture of the result for the agent to
+ * judge as a designer (with the problems, or alone when it made something new), then the edits that didn't land, if any.
  */
 export function reviewFollowUp(job: Job): string {
-  const lines = [
-    "# Pilot: review, follow-up",
-    "",
-    "You did what the designer's comment asked, and Pilot looked at the result on the page. It found these problems, which the page as the designer left it didn't have:",
-    "",
-    ...(job.issues ?? []).map((i) => `- ${i}`),
-    "",
-    "Fix them in the code, the project's way, and change nothing else. If one is deliberate, keep it and say why in your notes.",
-  ];
-  if (job.differences?.length || job.unnamed?.length) lines.push("", followUp(job).replace(/^# .*\n\n/, "").replace(/^You applied this job, but /, "And the edits that came with the comment: you applied them, but "));
-  lines.push("", "Pilot takes what the code gives after this.", "", "The comment, for reference:", "", formatPrompt(job.changeSet));
-  return lines.join("\n");
+  const issues = job.issues ?? [];
+  const picture = job.picture ? `\`${job.picture.path ?? job.picture.id}\`` : "";
+  const lines = ["# Pilot: review, follow-up", ""];
+  if (issues.length)
+    lines.push(
+      "You did what the designer's comment asked, and Pilot looked at the result on the page. It found these problems, which the page as the designer left it didn't have:",
+      "",
+      ...issues.map((i) => `- ${i}`),
+      "",
+      picture
+        ? `Pilot's picture of the result, as the designer's page shows it now: ${picture}. Look at it first, as a designer would. Fix the problems in the code, the project's way, and anything else in the picture that looks wrong to you, nothing more. If one is deliberate, keep it and say why in your notes.`
+        : "Fix them in the code, the project's way, and change nothing else. If one is deliberate, keep it and say why in your notes.",
+    );
+  else
+    lines.push(
+      `You did what the designer's comment asked and made something new. Pilot took a picture of it as the designer's page shows it now: ${picture}. Look at it as a designer would, before the designer does:`,
+      "",
+      "- Does it belong to the page around it: the type, spacing, colors and alignment of what's beside it?",
+      "- Is it finished: nothing cramped, cut off, stray or nearly aligned, and the hierarchy clear?",
+      "- Does it do what the comment asked, at its best?",
+      "",
+      "If you'd change something, change it in the code, the project's way, and say what in your notes. If it's right as it is, change nothing and say so in a few words.",
+    );
+  const body = lines.filter((l, i) => l !== "" || lines[i - 1] !== "");
+  if (job.differences?.length || job.unnamed?.length) body.push("", followUp(job).replace(/^# .*\n\n/, "").replace(/^You applied this job, but /, "And the edits that came with the comment: you applied them, but "));
+  body.push("", "Pilot takes what the code gives after this.", "", "The comment, for reference:", "", formatPrompt(job.changeSet));
+  return body.join("\n");
 }
 
 /**

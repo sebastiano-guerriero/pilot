@@ -113,6 +113,22 @@ describe("the review's follow-up", () => {
     expect(prompt).toContain("`padding-top` should be `24px`, the page gives `16px`");
   });
 
+  it("with Pilot's picture of the result: looked at first, as a designer", () => {
+    const picture = { id: "abc.png", path: "/tmp/pilot-attachments/abc.png" };
+    const prompt = jobPrompt({ ...comment(), attempt: 2, issues: ["A problem."], picture } as Job);
+    expect(prompt).toContain("Pilot's picture of the result, as the designer's page shows it now: `/tmp/pilot-attachments/abc.png`");
+    expect(prompt).toContain("anything else in the picture that looks wrong to you");
+  });
+
+  it("something new and nothing measured wrong: the picture alone, to judge", () => {
+    const picture = { id: "abc.png", path: "/tmp/pilot-attachments/abc.png" };
+    const prompt = jobPrompt({ ...comment(), attempt: 2, picture } as Job);
+    expect(prompt).toContain("# Pilot: review, follow-up");
+    expect(prompt).toContain("made something new. Pilot took a picture of it as the designer's page shows it now: `/tmp/pilot-attachments/abc.png`");
+    expect(prompt).toContain("If it's right as it is, change nothing and say so in a few words.");
+    expect(prompt).not.toContain("It found these problems");
+  });
+
   it("props set from the thread keep their own follow-up", () => {
     const prompt = jobPrompt({ ...comment({ component: "Card", set: [] }), attempt: 2, issues: ["`tone` is `light`, not `dark`."] } as Job);
     expect(prompt).toContain("# Pilot: props, follow-up");

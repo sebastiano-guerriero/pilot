@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, ConditionResult, Job, JobError, OpenPage, PageEvent, PropSpec, ProjectTheme, Variant, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, CommentAttachment, ConditionResult, Job, JobError, OpenPage, PageEvent, PropSpec, ProjectTheme, Variant, WidthCheck } from "@pilot/protocol";
 import { originKey, setupOf } from "@pilot/protocol";
 import { AGENTS, type AgentKind, isAgentKind } from "./agents.ts";
 import { skillFolders } from "./skills.ts";
@@ -35,6 +35,8 @@ export interface JobPost {
   attempt?: number;
   differences?: ChangeResult[];
   issues?: string[];
+  /** A review's follow-up: Pilot's picture of the result (Job.picture). */
+  picture?: CommentAttachment;
   /** An answered question (see Hub.answer), posted again. */
   question?: AgentQuestion;
   answer?: string;
@@ -363,6 +365,7 @@ export class Hub {
       attempt: post.attempt ?? 1,
       differences: post.differences,
       issues: post.issues,
+      ...(post.picture ? { picture: post.picture } : {}),
       question: post.question,
       answer: post.answer,
       session: post.session,
@@ -390,10 +393,10 @@ export class Hub {
    * preferably to the agent that did it. Null when it can't (not done, or
    * already a follow-up: then the page takes what the code gives).
    */
-  retry(origin: string, jobId: string, differences: ChangeResult[], issues?: string[], unnamed?: Job["unnamed"]): Job | null {
+  retry(origin: string, jobId: string, differences: ChangeResult[], issues?: string[], unnamed?: Job["unnamed"], picture?: CommentAttachment): Job | null {
     const job = this.jobs.get(jobId);
     if (!job || job.origin !== originKey(origin) || job.status !== "done" || (job.attempt ?? 1) >= 2) return null;
-    this.update(job, { status: "queued", attempt: 2, differences, issues, notes: undefined, ...(unnamed?.length ? { unnamed } : {}) });
+    this.update(job, { status: "queued", attempt: 2, differences, issues, notes: undefined, ...(unnamed?.length ? { unnamed } : {}), ...(picture ? { picture } : {}) });
     this.dispatch(job.origin);
     return job;
   }
