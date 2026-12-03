@@ -538,6 +538,39 @@ describe("PilotSession", () => {
     t.destroy();
   });
 
+  it("the review: something new made is measured at a phone width too, only what it spills there going back", async () => {
+    vi.useFakeTimers();
+    craft.results = [];
+    // When the comment went: nothing spills. After: something sticks out at 375px.
+    widths.checks = [{ problems: 0 }, { problems: 1 }];
+    const s = session();
+    vi.spyOn(s, "pictureOf").mockResolvedValue(null);
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: sent } = s.comment(el, "Add a row of plan badges");
+    const id = sent?.id as string;
+    await vi.advanceTimersByTimeAsync(0);
+    el.append(document.createElement("ul"));
+    hub().emit({ type: "job", job: job({ id, status: "done", agent, notes: "Added the badges." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.jobs.find((j) => j.id === id)?.issues).toEqual(["375px: `div` sticks out of the viewport by 40px."]);
+    s.destroy();
+    sessionStorage.clear();
+
+    // It spilled already when the comment went: not the agent's, accepted.
+    widths.checks = [{ problems: 1 }, { problems: 1 }];
+    const t = session();
+    vi.spyOn(t, "pictureOf").mockResolvedValue(null);
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: other } = t.comment(el, "Add another row");
+    const otherId = other?.id as string;
+    await vi.advanceTimersByTimeAsync(0);
+    el.append(document.createElement("ul"));
+    hub().emit({ type: "job", job: job({ id: otherId, status: "done", agent, notes: "Added it." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.jobs.find((j) => j.id === otherId)?.checked).toBe(true);
+    t.destroy();
+  });
+
   it("the review: never for the designer's own decisions, and the designer acting again ends it", async () => {
     vi.useFakeTimers();
     craft.calls = 0;

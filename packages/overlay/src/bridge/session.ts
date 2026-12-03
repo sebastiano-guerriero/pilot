@@ -80,6 +80,11 @@ export interface JobRecord {
   craft?: CheckProblem[];
   /** With it, what its elements hold then (shapeOf): something made inside them changes it, not their own look. */
   shape?: string;
+  /**
+   * With it, the width check's problems in its (first) element then, at a phone width and the page's breakpoints
+   * (widthProblems, measured in the background): what the agent makes is measured again, and only what's new goes back.
+   */
+  spills?: CheckProblem[];
   /** A task: its element's styles at the designer's width before the job, to tell what the agent changed there. */
   baseline?: StyleSnapshot;
   /** A task: Pilot's last width check of it (the agent's, or the one after done). */
@@ -1229,6 +1234,12 @@ export class PilotSession {
     if (asksToMake(changeSet)) {
       job.craft = this.craftOf(changeSet) ?? undefined;
       job.shape = shapeOf(changeSet);
+      // At other widths too, in a copy of the page: in the background, while the agent works.
+      const before = this.widthProblems(changeSet).catch(() => null);
+      this.spillsBefore.set(id, before);
+      void before.then((spills) => {
+        if (spills) this.patch(id, { spills });
+      });
     }
     this.jobs = [...this.jobs, job];
     this.save();
@@ -1757,7 +1768,8 @@ export class PilotSession {
 
   /**
    * The review's follow-up: Pilot's picture of the result as the designer's page shows it (their edits in), for the
-   * agent to judge as a designer, with the problems measured (`issues`) and the comment's edits that didn't land.
+   * agent to judge as a designer, with the problems measured (`issues`, and what something new made spills at other
+   * widths: spillsAdded) and the comment's edits that didn't land.
    * Without a picture (it can't be drawn or sent), only what was measured goes, and a look alone doesn't.
    * Still the review while the picture is taken: the designer acting again ends it (endReviewsOn).
    */
@@ -1770,7 +1782,12 @@ export class PilotSession {
     });
     const request = job.changeSet.request;
     const root = request ? findTarget(requestTargets(request)[0] as ElementTarget) : null;
-    const picture = root?.isConnected ? await this.pictureOf(root).catch(() => null) : null;
+    // Something new made: measured at a phone width and the page's breakpoints too, what it adds there going back.
+    const [picture, spills] = await Promise.all([
+      root?.isConnected ? this.pictureOf(root).catch(() => null) : null,
+      madeSomething(job) ? this.spillsAdded(job).catch(() => []) : [],
+    ]);
+    issues = [...issues, ...spills];
     if (stopped) return;
     this.watching.delete(job.id);
     this.reviewing.delete(job.id);
@@ -1793,6 +1810,37 @@ export class PilotSession {
       this.watching.delete(id);
       this.accept(id);
     }
+  }
+
+  /** The width check's problems when a comment went (JobRecord.spills), while they're being measured. */
+  private spillsBefore = new Map<string, Promise<CheckProblem[] | null>>();
+
+  /**
+   * The width check's problems the agent added to a comment's (first) element: at a phone width and the page's
+   * breakpoints, now against when the comment went. None when the before wasn't measured (it couldn't be, or a reload
+   * came in between): nothing to compare with, and the page's own problems are never the agent's to fix here.
+   */
+  private async spillsAdded(job: JobRecord): Promise<string[]> {
+    const before = job.spills ?? (await this.spillsBefore.get(job.id)) ?? null;
+    this.spillsBefore.delete(job.id);
+    if (!before) return [];
+    const now = await this.widthProblems(job.changeSet);
+    return now ? compareProblems(before, now).adds.map((p) => p.text) : [];
+  }
+
+  /**
+   * The width check (Make responsive's: what spills from its box or the viewport) on a comment's first element, in a
+   * copy of the page as it shows now (the designer's edits in), at a phone width, the page's breakpoints and the
+   * designer's: null when it couldn't run.
+   */
+  private async widthProblems(changeSet: ChangeSet): Promise<CheckProblem[] | null> {
+    const request = changeSet.request;
+    const selector = request ? requestTargets(request)[0]?.selector : undefined;
+    if (!request || !selector) return null;
+    const width = innerWidth;
+    const check = await checkWidths(changeSet.page.url, selector, testWidths(request.breakpoints, width), width, undefined, pageCopy(document, { live: true }));
+    if (!check.source) return null;
+    return problemLines(check).map((text) => ({ key: problemKey("widths", text), text }));
   }
 
   /** The craft problems the agent added to a comment's elements: in the page now, not when the comment went. */
@@ -1889,6 +1937,7 @@ export class PilotSession {
 
   /** Checked and accepted: it settles, and leaves the list after a moment. */
   private accept(jobId: string): void {
+    this.spillsBefore.delete(jobId);
     this.history.settle(jobId);
     this.patch(jobId, { checked: true, checkedAt: new Date().toISOString() });
     const done = this.jobs.find((j) => j.id === jobId);

@@ -451,6 +451,8 @@ describe("formatPrompt", () => {
     expect(text).toContain("**Unclear, or already done:**");
     expect(text).toContain("ask them in your notes, in one short sentence naming the options");
     expect(text).toContain("not in git history, other agent sessions or the web");
+    // What it makes holds up on a phone and at the page's breakpoints, which Pilot measures.
+    expect(text).toContain("**What you make holds up at every width:** a phone (375px) and each of the page's breakpoints");
     // The first comment has no thread before it.
     const first = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, thread: thread.slice(0, 1), breakpoints: [] } });
     expect(first).not.toContain("The thread so far");

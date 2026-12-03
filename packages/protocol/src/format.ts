@@ -642,6 +642,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
     "- **An open-ended ask that needs design judgment** (make it calmer, rework this layout): it's an advanced task. If you can hand work to a more capable model than the one you run on (a subagent, or another model your agent offers), do: give it this prompt (with the job id), and report back with its notes.",
     `- ${UNCLEAR_ASK}`,
     `- The designer was looking at the page ${page.viewport.width}px wide. If the comment is about how it looks at that width only, scope the change with the project's breakpoints; otherwise change the base value, keeping the project's breakpoints as they are.`,
+    "- **What you make holds up at every width:** a phone (375px) and each of the page's breakpoints, the way the project already does responsive (rows that wrap or stack, widths that shrink, nothing fixed wider than a phone). Pilot measures what you add at those widths when you're done.",
     `- ${PROJECT_CODE}`,
     several > 1 ? "- Change only what the comment is about, on each of these elements." : "- Change only what the comment is about.",
     `- ${sharedCode()}`,
