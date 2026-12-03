@@ -322,6 +322,51 @@ describe("formatPrompt", () => {
     expect(text).toContain("taken by Pilot (shown with this job): `/tmp/pilot-attachments/a1b2.png`");
   });
 
+  it("variants: the level says how close to the design system, the designer's words winning", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const at = (level?: "system" | "stretch" | "explore") => formatPrompt({ ...changeSet, edits: [], request: { kind: "variants", target, breakpoints: [], ...(level ? { level } : {}) } });
+    expect(at("system")).toContain("**Stay within the design system.**");
+    expect(at("system")).toContain("Every value is one of the project's tokens or a value it already uses.");
+    expect(at()).toContain("**Start from the design system, stretch it where it helps.**");
+    expect(at("explore")).toContain("**Explore beyond the design system.**");
+    expect(at("explore")).toContain("their words win");
+    // New typefaces from Google Fonts, listed for Pilot to load, where the level allows them.
+    expect(at("explore")).toContain("comes from Google Fonts");
+    expect(at("explore")).toContain("list it in the version's `fonts`");
+    expect(at()).toContain("A new typeface only where the idea needs one comes from Google Fonts");
+    expect(at("system")).not.toContain("Google Fonts");
+  });
+
+  it("a sent version's new values: tokens of the project's own, or the nearest token when asked to stay in the system", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const sent = (level: "system" | "explore") =>
+      formatPrompt({
+        ...changeSet,
+        request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "", at: "", version: "C · Open figure", newValues: { values: ["`font-family: Georgia, serif`"], level } }] },
+      });
+    expect(sent("explore")).toContain("### New values for the design system");
+    expect(sent("explore")).toContain("- `font-family: Georgia, serif`");
+    expect(sent("system")).toContain("write each with the project's nearest token");
+  });
+
+  it("a sent version's typefaces from Google Fonts: added the project's way, with their weights", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const sent = (level: "system" | "explore") =>
+      formatPrompt({
+        ...changeSet,
+        request: {
+          kind: "comment",
+          target,
+          breakpoints: [],
+          thread: [{ from: "designer", text: "", at: "", version: "B · Paper", newValues: { values: [], level, fonts: [{ family: "Fraunces", weights: [400, 600], italic: true }, { family: "Inter Tight" }] } }],
+        },
+      });
+    expect(sent("explore")).toContain("Its typefaces come from Google Fonts, and only Pilot's preview loaded them so far: Fraunces (400, 600, italic too); Inter Tight.");
+    expect(sent("explore")).not.toContain("Pilot found these values");
+    // Asked to stay in the system: no new typeface to add.
+    expect(sent("system")).not.toContain("Google Fonts");
+  });
+
   it("a comment that only sends a picked version says so", () => {
     const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
     const thread = [{ from: "designer" as const, text: "", at: "", version: "B · Brand halo" }];

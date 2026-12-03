@@ -33,6 +33,8 @@ function runFooter(job: Job): string {
   const props = job.changeSet.request?.kind === "props";
   const variants = job.changeSet.request?.kind === "variants";
   const { request, edits } = job.changeSet;
+  // Typefaces from Google Fonts, when the level allows new ones.
+  const newFonts = request?.kind === "variants" && request.level !== "system";
   // Several elements: the question says which one it's about, so it's asked on that one.
   const several = (request ? requestTargets(request) : edits).length > 1;
   return [
@@ -50,7 +52,7 @@ function runFooter(job: Job): string {
     props
       ? '{"props": [{"name": "tone", "type": "options", "options": ["light", "dark"], "default": "light", "description": "a few words, when the name doesn\'t say"}]}'
       : variants
-        ? '{"variants": [{"name": "Compact", "description": "One line: what it changes, and why", "changes": [{"element": 1, "property": "padding", "value": "var(--spacing-4, 16px) var(--spacing-6, 24px)"}, {"element": 2, "property": "font-size", "value": "var(--text-2xl, 1.5rem)", "widths": {"min": 768}}], "texts": [{"element": 2, "from": "the text on the page now", "to": "the new text"}]}, {"name": "…"}, {"name": "…"}]}'
+        ? `{"variants": [{"name": "Compact", "description": "One line: what it changes, and why", "changes": [{"element": 1, "property": "padding", "value": "var(--spacing-4, 16px) var(--spacing-6, 24px)"}, {"element": 2, "property": "font-size", "value": "var(--text-2xl, 1.5rem)", "widths": {"min": 768}}], "texts": [{"element": 2, "from": "the text on the page now", "to": "the new text"}]${newFonts ? ', "fonts": [{"family": "Fraunces", "weights": [400, 600]}]' : ""}}, {"name": "…"}, {"name": "…"}]}`
         : several
         ? '{"question": {"text": "One short sentence?", "choices": ["Your suggestion", "Another"], "element": 2}}'
         : '{"question": {"text": "One short sentence?", "choices": ["Your suggestion", "Another"]}}',
@@ -59,7 +61,7 @@ function runFooter(job: Job): string {
     ...(variants
       ? [
           "",
-          "`element`: the number of the element the change styles (the selected ones' and the ones inside them, as numbered above). `widths` and `states` only when a change needs them; `texts` only when a version changes words. Three versions, each with its changes. If you ask the designer a question instead (only where this job says to), put `question` in that block: `{\"question\": {\"text\": \"One short sentence?\", \"choices\": [\"Your suggestion\"]}}`.",
+          "`element`: the number of the element the change styles (the selected ones' and the ones inside them, as numbered above). `widths` and `states` only when a change needs them; `texts` only when a version changes words" + (newFonts ? "; `fonts` only when it uses a typeface from Google Fonts" : "") + ". Three versions, each with its changes. If you ask the designer a question instead (only where this job says to), put `question` in that block: `{\"question\": {\"text\": \"One short sentence?\", \"choices\": [\"Your suggestion\"]}}`.",
         ]
       : []),
     ...(!props && !variants && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
@@ -215,6 +217,8 @@ export function notesFor(job: Job): string {
 export function taskFollowUp(job: Job): string {
   const request = job.changeSet.request;
   const target = `\`${request?.target.path ?? "the element"}\``;
+  // A comment that asked for something: Pilot's review of what the agent made (with edits that didn't land, if any).
+  if (request?.kind === "comment" && !propsComment(job)) return reviewFollowUp(job);
   // Props set from the thread: Pilot read the instance again, and these aren't what the designer picked.
   if (request?.kind === "comment")
     return [
@@ -249,6 +253,32 @@ export function taskFollowUp(job: Job): string {
     "",
     formatPrompt(job.changeSet),
   ];
+  return lines.join("\n");
+}
+
+/** Whether a comment job's latest message set props (its follow-up is about them). */
+function propsComment(job: Job): boolean {
+  const request = job.changeSet.request;
+  if (request?.kind !== "comment") return false;
+  return !![...request.thread].reverse().find((m) => m.from === "designer")?.props;
+}
+
+/**
+ * Pilot's review of what a comment asked the agent to make: the craft problems it measured on the page that the page
+ * as the designer left it didn't have (checks/craft.ts in the overlay), then the edits that didn't land, if any.
+ */
+export function reviewFollowUp(job: Job): string {
+  const lines = [
+    "# Pilot: review, follow-up",
+    "",
+    "You did what the designer's comment asked, and Pilot looked at the result on the page. It found these problems, which the page as the designer left it didn't have:",
+    "",
+    ...(job.issues ?? []).map((i) => `- ${i}`),
+    "",
+    "Fix them in the code, the project's way, and change nothing else. If one is deliberate, keep it and say why in your notes.",
+  ];
+  if (job.differences?.length || job.unnamed?.length) lines.push("", followUp(job).replace(/^# .*\n\n/, "").replace(/^You applied this job, but /, "And the edits that came with the comment: you applied them, but "));
+  lines.push("", "Pilot takes what the code gives after this.", "", "The comment, for reference:", "", formatPrompt(job.changeSet));
   return lines.join("\n");
 }
 

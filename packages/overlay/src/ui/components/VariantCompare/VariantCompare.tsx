@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { VariantsReply } from "../../../bridge/session.ts";
 import { px } from "../../px.ts";
-import { checkLine, variantLetter } from "../VariantList/VariantList.tsx";
+import { checkLine, fontLine, systemLine, variantLetter } from "../VariantList/VariantList.tsx";
 
 interface VariantCompareProps {
   reply: VariantsReply;
@@ -60,6 +60,8 @@ export function VariantCompare({ reply, copies, on, designerWidth, onShow, onClo
         {copies.map(({ index, html }) => {
           const variant = index === null ? null : reply.list[index];
           const check = checkLine(reply, index);
+          const system = systemLine(reply, index);
+          const font = fontLine(reply, index);
           return (
             <button
               key={index ?? "original"}
@@ -77,6 +79,12 @@ export function VariantCompare({ reply, copies, on, designerWidth, onShow, onClo
               <span class="compare-check" title={check?.detail}>
                 {check ? check.text : "Pilot is checking it…"}
               </span>
+              {system ? (
+                <span class="compare-check" title={system.detail}>
+                  {system.text}
+                </span>
+              ) : null}
+              {font ? <span class="compare-check">{font}</span> : null}
             </button>
           );
         })}

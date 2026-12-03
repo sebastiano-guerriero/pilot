@@ -11,7 +11,7 @@
 import type { AgentSession, ChangeSet, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
 import { STATES } from "./types.ts";
 
-/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job). */
+/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). */
 export const BRIDGE_VERSION = 11;
 
 /**
@@ -184,6 +184,8 @@ export interface Job {
   conditions?: ConditionResult[];
   /** A `variants` job's answer: the versions the agent proposes, as plain CSS and text (see Variant). */
   variants?: Variant[];
+  /** With a `variants` job's versions: the project's design tokens that Pilot found in its files (ProjectTheme), for its check of their values. */
+  theme?: ProjectTheme;
   /** The agent's session for this job, when Pilot ran the agent: its follow-up resumes it, and a comment thread keeps it for its next message. */
   session?: AgentSession;
   /** Pilot couldn't run the agent for it (not installed, not signed in, the run failed): what's wrong and what to do. The job is done, unapplied. */
@@ -336,7 +338,23 @@ export interface Variant {
   description?: string;
   changes: VariantChange[];
   texts?: Array<{ element: number; from: string; to: string }>;
+  /** Typefaces from Google Fonts its changes use, which Pilot loads while it's shown (see WebFont). */
+  fonts?: WebFont[];
 }
+
+/**
+ * A typeface from Google Fonts a version uses (pilot-variants, when the designer's level allows new ones): Pilot
+ * loads it in the designer's browser while the version is on the page, never in the project's code; the version
+ * that's sent, the agent adds the project's way. `weights`: the ones the version uses (none: the regular one).
+ */
+export interface WebFont {
+  family: string;
+  weights?: number[];
+  italic?: boolean;
+}
+
+/** Typefaces at most, per version. */
+export const MAX_FONTS = 3;
 
 export interface VariantChange {
   element: number;
@@ -346,6 +364,33 @@ export interface VariantChange {
   widths?: WidthRange;
   /** Only in these states (hover, dark…: see ElementState). */
   states?: ElementState[];
+}
+
+/**
+ * The project's design tokens from its files, as the runner reads them (a Tailwind 4 project's `@theme`, with
+ * Tailwind's defaults): the system a version's values should come from, though the page defines only the variables
+ * it uses. `tailwind`: Tailwind's default names (its palette, shadows) are the system too.
+ */
+export interface ProjectTheme {
+  tokens: Array<{ name: string; value: string }>;
+  tailwind?: boolean;
+}
+
+/** Theme tokens at most. */
+export const MAX_THEME = 1500;
+
+/** A ProjectTheme from the runner, checked: a variable name and a plain value each, capped. */
+export function themeOf(value: unknown): ProjectTheme | undefined {
+  const v = value as { tokens?: unknown; tailwind?: unknown } | null;
+  if (!v || !Array.isArray(v.tokens)) return undefined;
+  const tokens = (v.tokens as unknown[]).slice(0, MAX_THEME).flatMap((raw) => {
+    const t = raw as Record<string, unknown> | null;
+    const name = typeof t?.name === "string" ? t.name.trim() : "";
+    const val = typeof t?.value === "string" ? t.value.trim() : "";
+    return /^--[\w-]{1,100}$/.test(name) && val && val.length <= 300 && !/[{}<>;]|url\(|expression\(/i.test(val) ? [{ name, value: val }] : [];
+  });
+  if (!tokens.length && v.tailwind !== true) return undefined;
+  return { tokens, ...(v.tailwind === true ? { tailwind: true } : {}) };
 }
 
 /** Versions at most, from one `variants` answer. */
@@ -390,11 +435,41 @@ export function variantsOf(value: unknown): Variant[] | undefined {
       return at && from && to && from !== to ? [{ element: at, from, to }] : [];
     });
     if (!changes.length && !texts.length) continue;
-    const description = text(v?.description, 160);
-    out.push({ name, ...(description ? { description } : {}), changes, ...(texts.length ? { texts } : {}) });
+    const description = clip(typeof v?.description === "string" ? v.description.trim() : "", 160);
+    const fonts = fontsOf(v?.fonts);
+    out.push({ name, ...(description ? { description } : {}), changes, ...(texts.length ? { texts } : {}), ...(fonts ? { fonts } : {}) });
     if (out.length === MAX_VARIANTS) break;
   }
   return out.length ? out : undefined;
+}
+
+/**
+ * A version's `fonts`, checked: a family is a Google Fonts name (letters, digits, spaces), weights are 100–900 (a
+ * variable font's in-between ones too), each family once, up to MAX_FONTS.
+ */
+export function fontsOf(value: unknown): WebFont[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: WebFont[] = [];
+  for (const raw of value) {
+    const f = raw as Record<string, unknown> | null;
+    const family = typeof f?.family === "string" ? f.family.trim().replace(/\s+/g, " ") : "";
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ]{0,59}$/.test(family) || out.some((o) => o.family.toLowerCase() === family.toLowerCase())) continue;
+    const weights = Array.isArray(f?.weights)
+      ? [...new Set((f.weights as unknown[]).filter((w): w is number => Number.isInteger(w) && (w as number) >= 100 && (w as number) <= 900))].sort((a, b) => a - b).slice(0, 9)
+      : [];
+    out.push({ family, ...(weights.length ? { weights } : {}), ...(f?.italic === true ? { italic: true } : {}) });
+    if (out.length === MAX_FONTS) break;
+  }
+  return out.length ? out : undefined;
+}
+
+/** `text` up to `max` characters, cut at a word with an ellipsis when it's longer; undefined when empty. */
+function clip(text: string, max: number): string | undefined {
+  if (!text) return undefined;
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const word = cut.lastIndexOf(" ");
+  return `${(word > max / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:.(–-]+$/, "")}…`;
 }
 
 /** Props at most, from one `/props` answer. */

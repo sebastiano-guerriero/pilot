@@ -123,7 +123,7 @@ export function layoutChanges(before: Boxes, after: Boxes, labels?: Record<strin
 // The layout
 
 /** An element's place in `root`: each step its tag and which of its kind it is among its siblings (an element added of another kind moves nothing). */
-function pathOf(el: Element, root: Element): string {
+export function pathOf(el: Element, root: Element): string {
   const steps: string[] = [];
   for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
     const parent = e.parentElement;
@@ -172,7 +172,7 @@ function over(top: Rgb, alpha: number, bottom: Rgb): Rgb {
 }
 
 /** What's behind `el`'s text: its backgrounds and its ancestors', composited on the page's white; null behind an image or gradient. */
-function backdrop(el: Element): Rgb | null {
+export function backdrop(el: Element): Rgb | null {
   const win = el.ownerDocument.defaultView as Window;
   const layers: Array<{ rgb: Rgb; alpha: number }> = [];
   for (let e: Element | null = el; e; e = e.parentElement) {
@@ -196,7 +196,7 @@ function texts(root: Element): Element[] {
   );
 }
 
-function contrast(root: Element, scheme: "" | "dark"): A11yProblem[] {
+export function contrast(root: Element, scheme: "" | "dark"): A11yProblem[] {
   const out: A11yProblem[] = [];
   const win = root.ownerDocument.defaultView as Window;
   for (const el of texts(root)) {

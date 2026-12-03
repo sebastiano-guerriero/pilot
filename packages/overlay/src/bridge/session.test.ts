@@ -5,6 +5,7 @@ import { uniqueSelector } from "../dom/target.ts";
 import { EditHistory } from "../edits/history.ts";
 import { inlinePreview } from "../test/inlinePreview.ts";
 import { DEFAULT_BRIDGE_URL, olderHub } from "./client.ts";
+import { WebFonts } from "../dom/webFonts.ts";
 import { PilotSession, QUIET_MS, timings } from "./session.ts";
 
 // The instance's props, as the framework would give them (componentProps reads React's or Vue's internals).
@@ -51,6 +52,15 @@ vi.mock("../checks/a11y.ts", async (actual) => {
   return { ...real, auditAccessibility: async () => tests.audits.shift() ?? null };
 });
 
+// Pilot's review measures layout: stubbed, each call taking the next result (none left: no problems).
+const craft = vi.hoisted(() => ({ results: [] as Array<Array<{ key: string; text: string }>>, calls: 0 }));
+vi.mock("../checks/craft.ts", () => ({
+  craftProblems: () => {
+    craft.calls++;
+    return craft.results.shift() ?? [];
+  },
+}));
+
 /** A stand-in for the browser's EventSource: the test plays the hub. */
 class FakeEventSource {
   static last: FakeEventSource | null = null;
@@ -76,8 +86,8 @@ let posts: Array<{ url: string; body: Record<string, unknown> }>;
 let launched: number;
 const agent = { id: "a", label: "Claude Code · app" };
 
-function session(project?: string) {
-  const s = new PilotSession(history, { bridge: "http://hub", onLaunch: () => launched++, project });
+function session(project?: string, webFonts?: WebFonts) {
+  const s = new PilotSession(history, { bridge: "http://hub", onLaunch: () => launched++, project, ...(webFonts ? { webFonts } : {}) });
   (s.bridge as unknown as { EventSourceImpl: unknown }).EventSourceImpl = FakeEventSource;
   s.start();
   return s;
@@ -350,18 +360,20 @@ describe("PilotSession", () => {
     el.append(title);
     const s = session();
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
-    const { thread } = s.comment(el, "more premium", [], "variants");
-    const posted = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string; inside?: Array<{ n: number; in: number; target: { tag: string; text?: string } }> }; note: string } };
-    expect([posted.changeSet.request.kind, posted.changeSet.note]).toEqual(["variants", "more premium"]);
+    const { thread } = s.comment(el, "more premium", [], "variants", [], [], false, undefined, undefined, undefined, undefined, "explore");
+    const posted = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string; level?: string; inside?: Array<{ n: number; in: number; target: { tag: string; text?: string } }> }; note: string } };
+    expect([posted.changeSet.request.kind, posted.changeSet.note, posted.changeSet.request.level]).toEqual(["variants", "more premium", "explore"]);
     expect(posted.changeSet.request.inside).toEqual([expect.objectContaining({ n: 2, in: 1, target: expect.objectContaining({ tag: "h3", text: "Team" }) })]);
     const variants = [
-      { name: "Airy", changes: [{ element: 1, property: "padding-top", value: "32px" }, { element: 2, property: "letter-spacing", value: "1px" }] },
+      { name: "Airy", changes: [{ element: 1, property: "padding-top", value: "32px" }, { element: 2, property: "letter-spacing", value: "1px" }, { element: 2, property: "font-family", value: "var(--font-display, Georgia)" }] },
       { name: "Dense", changes: [{ element: 1, property: "padding-top", value: "4px" }, { element: 1, property: "color", value: "#999" }] },
     ];
     hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Airy: more room. Dense: tighter.", variants }) });
     await vi.advanceTimersByTimeAsync(0);
     const reply = () => s.threadFor(el)?.messages.find((m) => m.variants)?.variants;
     expect(reply()?.list.map((v) => v.name)).toEqual(["Airy", "Dense"]);
+    // Its values against the design system, at once: a typeface the project doesn't have is new.
+    expect(reply()?.offSystem?.["0"]).toContain("`font-family: var(--font-display, Georgia)` on the `h3`");
     // Accepted: nothing in the code to check.
     expect(s.jobs.find((j) => j.id === posted.id)?.checked).toBe(true);
     // Shown and switched, as Pilot's own changes; the dialog's switch finds them on the element.
@@ -389,16 +401,131 @@ describe("PilotSession", () => {
     // Picked, then sent from the reply box with no words: its changes go as the comment's edits, named; the versions are done.
     s.showVariant(posted.id, 0);
     s.comment(el, "", [], undefined, [], [], true);
-    const sent = posts.at(-1)?.body as { changeSet: { edits: Array<{ changes: Array<{ property: string; to: string }> }>; request: { thread: Array<{ version?: string }> } } };
+    const sent = posts.at(-1)?.body as { changeSet: { edits: Array<{ changes: Array<{ property: string; to: string }> }>; request: { thread: Array<{ version?: string; newValues?: unknown }> } } };
     expect(sent.changeSet.edits.flatMap((e) => e.changes.map((c) => [c.property, c.to]))).toEqual([
       ["padding-top", "32px"],
       ["letter-spacing", "1px"],
+      ["font-family", "var(--font-display, Georgia)"],
     ]);
     expect(sent.changeSet.request.thread.at(-1)?.version).toBe("A · Airy");
+    // Its new values go with it, to become the project's tokens.
+    expect(sent.changeSet.request.thread.at(-1)).toMatchObject({ newValues: { values: expect.arrayContaining(["`font-family: var(--font-display, Georgia)`"]), level: "explore" } });
     expect(s.threadFor(el)?.messages.at(-1)?.version).toBe("A · Airy");
     expect(reply()?.used).toBe(0);
     expect(s.variantsFor(el)).toEqual([]);
     s.resolve(thread.id);
+  });
+
+  it("pilot-variants: a version's typefaces from Google Fonts load while it's shown, and go with it when sent", async () => {
+    vi.useFakeTimers();
+    widths.checks = [];
+    tests.audits = [];
+    tests.stress = [];
+    const added = new Set<string>();
+    const css = (family: string) => `@font-face { font-family: '${family}'; font-weight: 400; src: url(https://fonts.gstatic.com/${family}.woff2) format('woff2'); }`;
+    const webFonts = new WebFonts({
+      fetch: async (url) => {
+        const family = new URL(url).searchParams.get("family")?.split(":")[0] ?? "";
+        return family === "Fraunces" ? { ok: true, status: 200, text: async () => css(family) } : { ok: false, status: 400, text: async () => "" };
+      },
+      fonts: { add: (f: FontFace) => added.add(f.family) as never, delete: (f: FontFace) => added.delete(f.family) },
+      face: (family, src) => ({ family, src }) as unknown as FontFace,
+    });
+    const s = session(undefined, webFonts);
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { thread } = s.comment(el, "editorial", [], "variants", [], [], false, undefined, undefined, undefined, undefined, "explore");
+    const posted = posts.at(-1)?.body as { id: string };
+    const variants = [
+      {
+        name: "Paper",
+        changes: [{ element: 1, property: "font-family", value: '"Fraunces", Georgia, serif' }],
+        fonts: [{ family: "Fraunces", weights: [400] }, { family: "Madeup Sans" }],
+      },
+      { name: "Plain", changes: [{ element: 1, property: "padding-top", value: "4px" }] },
+    ];
+    hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Two.", variants }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const reply = () => s.threadFor(el)?.messages.find((m) => m.variants)?.variants;
+    // Shown: its typeface is in the page's font set; the one Google Fonts doesn't have is said on its row.
+    s.showVariant(posted.id, 0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...added]).toEqual(["Fraunces"]);
+    expect(reply()?.fonts?.["0"]).toEqual([{ family: "Madeup Sans", why: "missing" }]);
+    // Another version, then undone back: the typeface follows what's shown.
+    s.showVariant(posted.id, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(added.size).toBe(0);
+    history.undo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...added]).toEqual(["Fraunces"]);
+    // Sent: the typeface that loaded goes with it, for the agent to add the project's way.
+    s.comment(el, "", [], undefined, [], [], true);
+    const sent = posts.at(-1)?.body as { changeSet: { request: { thread: Array<{ newValues?: { fonts?: unknown } }> } } };
+    expect(sent.changeSet.request.thread.at(-1)?.newValues?.fonts).toEqual([{ family: "Fraunces", weights: [400] }]);
+    s.resolve(thread.id);
+    s.destroy();
+  });
+
+  it("a comment that asks for something: reviewed once its code is on the page, only what the agent added going back once", async () => {
+    vi.useFakeTimers();
+    craft.calls = 0;
+    // As the designer left it, then after the agent: the problem the page had isn't sent back.
+    craft.results = [
+      [{ key: "craft:contrast:a", text: "Old problem." }],
+      [
+        { key: "craft:contrast:a", text: "Old problem." },
+        { key: "craft:long:b", text: "`p`: lines of about 110 characters, hard to read." },
+      ],
+    ];
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: sent } = s.comment(el, "Make it an editorial card");
+    const id = sent?.id as string;
+    // Hot reload: something made inside it (its own look unchanged).
+    el.append(document.createElement("p"));
+    hub().emit({ type: "job", job: job({ id, status: "done", agent, notes: "Made it editorial." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const record = () => s.jobs.find((j) => j.id === id);
+    expect(record()?.attempt).toBe(2);
+    expect(record()?.issues).toEqual(["`p`: lines of about 110 characters, hard to read."]);
+    expect(posts.some((p) => p.url.endsWith(`/jobs/${id}/retry`))).toBe(true);
+    // The follow-up done: accepted, not reviewed again.
+    const calls = craft.calls;
+    hub().emit({ type: "job", job: job({ id, status: "done", agent, attempt: 2, notes: "Narrowed it." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(record()?.checked).toBe(true);
+    expect(craft.calls).toBe(calls);
+    // What the agent did with it is a reply of its own, after the first.
+    const replies = s.threadFor(el)?.messages.filter((m) => m.from === "agent").map((m) => m.text);
+    expect(replies).toEqual(["Made it editorial.", "Narrowed it."]);
+    s.destroy();
+  });
+
+  it("the review: never for the designer's own decisions, and the designer acting again ends it", async () => {
+    vi.useFakeTimers();
+    craft.calls = 0;
+    craft.results = [];
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    // Edits sent alone: the designer's decisions, nothing measured.
+    const other = document.createElement("p");
+    document.body.append(other);
+    history.apply(other, "padding-top", "20px");
+    s.send();
+    expect(craft.calls).toBe(0);
+    // Words: measured as the designer left it. Nothing changes on the page: the reply shows, the job waits a moment.
+    const { job: sent } = s.comment(el, "What font is this?");
+    const id = sent?.id as string;
+    expect(craft.calls).toBe(1);
+    hub().emit({ type: "job", job: job({ id, status: "done", agent, notes: "Inter." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.jobs.find((j) => j.id === id)?.checked).toBeFalsy();
+    // The designer writes again: accepted at once, and their message goes now, not after the review.
+    s.comment(el, "Thanks, make it bigger");
+    expect(s.jobs.find((j) => j.id === id)?.checked).toBe(true);
+    expect(s.threadFor(el)?.messages.at(-1)?.waiting).toBeUndefined();
+    s.destroy();
+    other.remove();
   });
 
   it("pilot-variants: no versions Pilot can show is said in the reply", async () => {

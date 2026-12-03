@@ -1,4 +1,4 @@
-import type { Variant } from "@pilot/protocol";
+import { SYSTEM_LEVELS, type SystemLevel, type Variant } from "@pilot/protocol";
 import type { EditableElement } from "../dom/target.ts";
 import { normalizeText, textProperty, textRuns } from "../dom/text.ts";
 import type { EditHistory } from "./history.ts";
@@ -68,7 +68,8 @@ export function showVariant(history: EditHistory, show: ShowVariant): Shown {
   let skipped = 0;
   history.batch(() => {
     // First what the version shown before set, so this one's values replace those entries in the same step.
-    for (const old of before) history.apply(old.element, old.property, "", gesture, { widths: old.widths, states: old.states, condition: old.condition ?? null });
+    // Tagged as the version they take back (a "" never counts as shown, EditHistory.variantOn): a later value clears them.
+    for (const old of before) history.apply(old.element, old.property, "", gesture, { widths: old.widths, states: old.states, condition: old.condition ?? null, variant: old.variant });
     if (!variant || !tag) return;
     for (const change of variant.changes) {
       const element = elementAt(change.element);
@@ -127,3 +128,27 @@ function runWithText(history: EditHistory, root: EditableElement, text: string):
 export function variantLetter(index: number): string {
   return String.fromCharCode(65 + index);
 }
+
+/** Where the designer's level for pilot-variants is kept: per site (localStorage is per origin), so per project. */
+const LEVEL_KEY = "pilot:variants-level";
+
+/** The level the designer set last for pilot-variants on this site (`stretch` when none). */
+export function variantLevel(): SystemLevel {
+  try {
+    const saved = localStorage.getItem(LEVEL_KEY);
+    return SYSTEM_LEVELS.includes(saved as SystemLevel) ? (saved as SystemLevel) : "stretch";
+  } catch {
+    return "stretch";
+  }
+}
+
+export function setVariantLevel(level: SystemLevel): void {
+  try {
+    localStorage.setItem(LEVEL_KEY, level);
+  } catch {
+    // Not kept: the next one starts at the default.
+  }
+}
+
+/** The level's name in the reply box. */
+export const LEVEL_NAMES: Record<SystemLevel, string> = { system: "Your system", stretch: "Stretch it", explore: "Explore" };

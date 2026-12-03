@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, PromptOptions } from "@pilot/protocol";
-import { DEFAULT_BRIDGE_PORT, conditionResultsOf, isLocalHost, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, ProjectTheme, PromptOptions } from "@pilot/protocol";
+import { DEFAULT_BRIDGE_PORT, MAX_THEME, conditionResultsOf, isLocalHost, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
 import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
 import { markSetUp, projectName, saveAgent, savedAgent } from "./config.ts";
-import { factsSection } from "./facts.ts";
+import { factsSection, tailwindOf } from "./facts.ts";
 import { jobLocations, searchable, whereSection, withComponentFiles } from "./locate.ts";
 import { type Lease, SessionPool } from "./pool.ts";
 import { jobPrompt, skillOf } from "./prompt.ts";
@@ -498,7 +498,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       session,
       ...(refused?.allow ? { allow: refused.allow } : {}),
       ...(reply.conditions ? { conditions: reply.conditions } : {}),
-      ...(reply.variants ? { variants: reply.variants } : {}),
+      ...(reply.variants ? { variants: reply.variants, ...themeFor(job, ctx.project) } : {}),
     });
     out(`✓ ${seconds}s · ${firstLine(reply.notes) || "Done."}`);
     if (refused) out(`! ${[refused.note, refused.allow].filter(Boolean).join(" ").replaceAll("**", "").replaceAll("`", "")}`);
@@ -675,4 +675,18 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       { once: true },
     );
   });
+}
+
+/**
+ * A `variants` job's project theme (ProjectTheme), for Pilot's check of the versions' values: a Tailwind 4
+ * project's `@theme` with Tailwind's defaults, as the prompt's scales say. Nothing when Pilot finds no theme.
+ */
+export function themeFor(job: Job, project: string): { theme?: ProjectTheme } {
+  try {
+    const tw = tailwindOf(project, [], job.changeSet.page?.url);
+    if (!tw) return {};
+    return { theme: { tokens: [...tw.theme].slice(0, MAX_THEME).map(([name, value]) => ({ name: `--${name}`, value })), tailwind: true } };
+  } catch {
+    return {};
+  }
 }

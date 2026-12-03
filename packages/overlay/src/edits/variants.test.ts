@@ -51,6 +51,26 @@ describe("showVariant", () => {
     expect(history.variantOn("j1")).toBeNull();
   });
 
+  it("the original shown: no rule of Pilot's left, so the page's own CSS shows (not the browser's defaults)", () => {
+    const drawn: Array<Array<{ property: string; value: string }>> = [];
+    const h = new EditHistory({ render: (rules) => drawn.push(rules.map(({ property, value }) => ({ property, value }))) });
+    const at = (n: number) => (n === 1 ? card : n === 2 ? title : null);
+    // A value for some widths and one for every width, as a version routed to the page's breakpoint rule has.
+    const ranged: Variant[] = [{ name: "Wide", changes: [{ element: 1, property: "padding", value: "8px" }, { element: 1, property: "padding", value: "40px", widths: { min: 768 } }] }, ...variants.slice(1)];
+    showVariant(h, { jobId: "j1", variants: ranged, index: 0, width: 1200, elementAt: at });
+    expect(drawn.at(-1)?.length).toBe(2);
+    showVariant(h, { jobId: "j1", variants: ranged, index: null, width: 1200, elementAt: at });
+    expect(drawn.at(-1)).toEqual([]);
+    // To the other version: only what it sets; the first one's values, dropped, leave nothing behind.
+    showVariant(h, { jobId: "j1", variants: ranged, index: 1, width: 1200, elementAt: at });
+    expect(drawn.at(-1)?.map((r) => r.property).sort()).toEqual(["font-weight", "padding"]);
+    // Straight from the ranged one to the other: its 768px padding, taken back, doesn't cancel the new padding there.
+    showVariant(h, { jobId: "j1", variants: ranged, index: 0, width: 1200, elementAt: at });
+    showVariant(h, { jobId: "j1", variants: ranged, index: 1, width: 1200, elementAt: at });
+    expect(drawn.at(-1)).toEqual(expect.arrayContaining([{ property: "padding", value: "32px" }]));
+    expect(drawn.at(-1)?.filter((r) => r.value === "")).toEqual([]);
+  });
+
   it("switching takes back what the shown version set that the next doesn't; undo shows the one before", () => {
     show(0);
     show(1);

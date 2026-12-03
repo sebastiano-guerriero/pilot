@@ -37,6 +37,40 @@ export function checkLine(reply: VariantsReply, index: number | null): { text: s
 }
 
 /**
+ * A version's values that aren't the project's design system (VariantsReply.offSystem), in a few words, and which
+ * (a tooltip). Asked to stay in the system, they're off it; stretching or exploring, they're new (what was asked for,
+ * said as a fact). Null when it has none, or for the original.
+ */
+export function systemLine(reply: VariantsReply, index: number | null): { text: string; detail: string } | null {
+  const off = index === null ? undefined : reply.offSystem?.[String(index)];
+  if (!off?.length) return null;
+  const values = `${off.length} ${off.length === 1 ? "value" : "values"}`;
+  const text = (reply.level ?? "stretch") === "system" ? `${values} off the design system` : `${off.length} new ${off.length === 1 ? "value" : "values"}`;
+  return { text, detail: off.map((l) => `• ${l.replaceAll("`", "")}`).join("\n") };
+}
+
+/**
+ * A version's typefaces that don't show (VariantsReply.fonts), in a few words: one Google Fonts doesn't have (the
+ * agent named one that isn't there), or one Pilot couldn't load (offline, the page's security policy). Null when
+ * they all show.
+ */
+export function fontLine(reply: VariantsReply, index: number | null): string | null {
+  const problems = index === null ? undefined : reply.fonts?.[String(index)];
+  if (!problems?.length) return null;
+  const names = (why: "missing" | "failed") => problems.filter((p) => p.why === why).map((p) => p.family);
+  const list = (fs: string[]) => (fs.length > 1 ? `${fs.slice(0, -1).join(", ")} and ${fs.at(-1)}` : fs[0]);
+  const missing = names("missing");
+  const failed = names("failed");
+  return [
+    missing.length ? `${list(missing)} ${missing.length === 1 ? "isn't" : "aren't"} on Google Fonts` : "",
+    failed.length ? `couldn't load ${list(failed)}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ")
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
  * A `variants` job's versions, under the agent's reply (pilot-variants): the original, then each version, by its
  * letter and name; clicking one shows it on the page and the one shown is marked. It goes to the agent as the
  * designer's edits do (the reply box's send, with its changes chip; or Send), never from here.
@@ -51,6 +85,8 @@ export function VariantList({ reply, on, onShow, onCompare }: VariantListProps) 
   const row = (index: number | null) => {
     const variant = index === null ? null : reply.list[index];
     const check = checkLine(reply, index);
+    const system = systemLine(reply, index);
+    const font = fontLine(reply, index);
     const skipped = index === null ? 0 : (reply.skipped?.[index] ?? 0);
     const shown = on === index;
     return (
@@ -64,6 +100,12 @@ export function VariantList({ reply, on, onShow, onCompare }: VariantListProps) 
               {check ? check.text : "Pilot is checking it…"}
               {skipped ? ` · ${skipped} ${skipped === 1 ? "change" : "changes"} not shown` : ""}
             </span>
+            {system ? (
+              <span class="variant-check" title={system.detail}>
+                {system.text}
+              </span>
+            ) : null}
+            {font ? <span class="variant-check">{font}</span> : null}
           </span>
         </button>
       </li>

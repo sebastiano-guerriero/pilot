@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { VariantsReply } from "../../../bridge/session.ts";
 import { compareWidths } from "../VariantCompare/VariantCompare.tsx";
-import { checkLine, variantLetter } from "./VariantList.tsx";
+import { checkLine, fontLine, systemLine, variantLetter } from "./VariantList.tsx";
 
 const reply = (checks: VariantsReply["checks"]): VariantsReply => ({
   list: [
@@ -14,6 +14,37 @@ const reply = (checks: VariantsReply["checks"]): VariantsReply => ({
   checks,
 });
 const p = (key: string) => ({ key, text: key });
+
+describe("fontLine", () => {
+  it("says which typefaces don't show, and why", () => {
+    const fonts = {
+      "0": [{ family: "Madeup Sans", why: "missing" as const }],
+      "1": [
+        { family: "A", why: "missing" as const },
+        { family: "B", why: "missing" as const },
+        { family: "Fraunces", why: "failed" as const },
+      ],
+    };
+    expect(fontLine({ ...reply({}), fonts }, 0)).toBe("Madeup Sans isn't on Google Fonts");
+    expect(fontLine({ ...reply({}), fonts }, 1)).toBe("A and B aren't on Google Fonts, couldn't load Fraunces");
+    expect(fontLine({ ...reply({}), fonts: { "2": [{ family: "Fraunces", why: "failed" }] } }, 2)).toBe("Couldn't load Fraunces");
+    expect(fontLine({ ...reply({}), fonts }, null)).toBeNull();
+  });
+});
+
+describe("systemLine", () => {
+  it("off the design system when asked to stay in it; new values otherwise; nothing for none or the original", () => {
+    const off = { "1": ["`font-family: Georgia` on the `h3`", "`padding: 13px` on the `div`"] };
+    expect(systemLine({ ...reply({}), offSystem: off, level: "system" }, 1)).toEqual({
+      text: "2 values off the design system",
+      detail: "• font-family: Georgia on the h3\n• padding: 13px on the div",
+    });
+    expect(systemLine({ ...reply({}), offSystem: off, level: "explore" }, 1)?.text).toBe("2 new values");
+    expect(systemLine({ ...reply({}), offSystem: off }, 1)?.text).toBe("2 new values");
+    expect(systemLine({ ...reply({}), offSystem: off }, 0)).toBeNull();
+    expect(systemLine({ ...reply({}), offSystem: off }, null)).toBeNull();
+  });
+});
 
 describe("checkLine", () => {
   it("still checking, couldn't check, the original's count", () => {

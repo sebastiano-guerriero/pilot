@@ -1,17 +1,20 @@
-import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectSkill, PropChange, PropSpec, Variant, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
 import { attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
-import { checkWidths, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
+import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
 import { stressTest } from "../checks/stress.ts";
+import { craftProblems } from "../checks/craft.ts";
 import { componentProps } from "../dom/component.ts";
 import { similarOf } from "../dom/similar.ts";
 import { type ChangeCounts, countChanges } from "../ui/changesLabel.ts";
 import { describeElement, type EditableElement, findTarget, structuralSelector, uniqueSelector } from "../dom/target.ts";
 import { buildChangeSet, buildRequest } from "../edits/changeSet.ts";
 import { EditHistory, type RecordedChange } from "../edits/history.ts";
+import { offSystem } from "../dom/designSystem.ts";
 import { elementPicture } from "../dom/picture.ts";
-import { type CheckProblem, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
+import { type FontProblem, fontKey, versionFonts, WebFonts } from "../dom/webFonts.ts";
+import { type CheckProblem, compareProblems, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
 import { domTextPreview, textRunOf } from "../dom/text.ts";
 import { isEditable } from "../dom/target.ts";
 import { changedLook, type Look, looksOf } from "../edits/look.ts";
@@ -66,8 +69,15 @@ export interface JobRecord {
   checkedAt?: string;
   /** When the agent last showed it's at work on it, while it runs (Job.activeAt): a run quiet too long is stuck. */
   activeAt?: string;
-  /** For a task's follow-up: what Pilot's width check found (see Job.issues). */
+  /** For a task's follow-up: what Pilot's width check found (see Job.issues); a comment's, what its review found. */
   issues?: string[];
+  /**
+   * A comment that asks for something (words, not only edits): the craft problems in its elements as the designer
+   * left them when it went (their edits shown), so Pilot's review sends back only what the agent added (reviewOf).
+   */
+  craft?: CheckProblem[];
+  /** With it, what its elements hold then (shapeOf): something made inside them changes it, not their own look. */
+  shape?: string;
   /** A task: its element's styles at the designer's width before the job, to tell what the agent changed there. */
   baseline?: StyleSnapshot;
   /** A task: Pilot's last width check of it (the agent's, or the one after done). */
@@ -93,6 +103,8 @@ export interface JobRecord {
   boxes?: Record<string, Boxes>;
   /** pilot-variants: the versions the agent proposes (Job.variants). */
   variants?: Variant[];
+  /** With them, the project's theme, for the check of their values (Job.theme). */
+  theme?: ProjectTheme;
 }
 
 /**
@@ -111,8 +123,14 @@ export interface VariantsReply {
    * copy of the page with it (CheckProblem). Missing: not checked yet; null: Pilot couldn't check it.
    */
   checks?: Record<string, CheckProblem[] | null>;
+  /** How close to the design system the versions were asked (VariantsRequest.level): what their values off it mean. */
+  level?: SystemLevel;
+  /** By version: its values that aren't the project's design system (dom/designSystem.ts), as lines; none, not listed. */
+  offSystem?: Record<string, string[]>;
   /** By version: how many of its changes couldn't be shown (an element not on the page, a value the browser rejects). */
   skipped?: Record<string, number>;
+  /** By version: its typefaces from Google Fonts that don't show (not there, or Pilot couldn't load them). */
+  fonts?: Record<string, FontProblem[]>;
   /** The version whose changes the designer sent (from the reply box, or Send): the versions are done. */
   used?: number;
 }
@@ -146,6 +164,8 @@ export interface CommentThread {
 export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
   jobId?: string;
   replyTo?: string;
+  /** 2 for the agent's reply to its job's follow-up (Pilot sent it back once: what it fixed, or kept and why); a reply of its own. */
+  attempt?: number;
   waiting?: boolean;
   /** The agent's question about this job (see PilotSession.ask): the designer's next message in the thread is the answer. */
   asks?: string;
@@ -182,6 +202,8 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
   variants?: VariantsReply;
   /** pilot-variants, asked here: Pilot's picture of the element, for the job (VariantsRequest.picture). Not shown. */
   picture?: CommentAttachment;
+  /** pilot-variants, asked here: how close to the design system, as set in the reply box (VariantsRequest.level). */
+  level?: SystemLevel;
 };
 
 /**
@@ -206,6 +228,12 @@ const HELD_KEY = "pilot:held";
 const APPLIED_LINGER = 8_000;
 /** How long after a task is done Pilot checks it: hot reload's time. */
 const TASK_SETTLE = 800;
+/**
+ * How long Pilot's review of a comment waits for its code to show on the page (hot reload) before deciding the agent
+ * changed nothing there. Short: hot reload nearly always comes before the reply, and an answer with no code
+ * shouldn't keep the job open (the reply shows at once either way; the designer writing again ends the wait).
+ */
+const REVIEW_WAIT = 3_000;
 /** What the thread says when the designer stopped its job, in the agent's place; and how the agent reads it later. */
 const STOPPED_NOTE = "Stopped. Write again to pick it up.";
 const STOPPED_FOR_AGENT = "(The designer stopped this job before you reported it done: it may not be done.)";
@@ -252,6 +280,8 @@ export interface SessionOptions {
   onAgentsArrived?(): void;
   /** The designer closed Pilot on this site, in another tab (or this one): close it here. */
   onQuit?(): void;
+  /** Where versions' typefaces load (tests pass their own). */
+  webFonts?: WebFonts;
 }
 
 export class PilotSession {
@@ -277,6 +307,10 @@ export class PilotSession {
   /** The element each comment thread is on, the same way. */
   private threadElements = new Map<string, Element>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
+  /** The typefaces of the versions on the page (pilot-variants), loaded in the browser only. */
+  private readonly webFonts: WebFonts;
+  /** Which typefaces the page shows now, as keys: synced only when that changes. */
+  private fontsShown = "";
 
   constructor(
     private readonly history: EditHistory,
@@ -294,6 +328,9 @@ export class PilotSession {
         }, undefined, options.project)
       : null;
     this.project = options.project;
+    this.webFonts = options.webFonts ?? new WebFonts();
+    // A version shown, or undone: its typefaces with it.
+    history.subscribe(() => this.syncFonts());
     // An agent arrived: changes held for want of one can go.
     this.bridge?.subscribe(() => {
       this.release();
@@ -311,6 +348,8 @@ export class PilotSession {
 
   start(): void {
     this.bridge?.start();
+    // Versions shown before a reload: their typefaces again.
+    this.syncFonts();
     // Versions whose checks a reload stopped: checked again.
     for (const thread of this.threads)
       for (const m of thread.messages) if (m.variants && m.variants.used === undefined && m.replyTo) void this.checkVariants(m.replyTo);
@@ -320,6 +359,7 @@ export class PilotSession {
 
   destroy(): void {
     this.bridge?.stop();
+    void this.webFonts.show([]);
     for (const stop of this.watching.values()) stop();
     for (const t of this.timers) clearTimeout(t);
     clearTimeout(this.stuckTimer);
@@ -376,6 +416,8 @@ export class PilotSession {
   send(): JobRecord | null {
     if (!this.canSendToAgent) return null;
     const unsent = this.history.changes({ unsent: true });
+    // Sending while Pilot reviews a comment's answer on these elements: the designer has moved on.
+    this.endReviewsOn(unsent.map((c) => c.element));
     for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
     this.saveHeld();
     const job = this.sendChanges((change) => !this.held.has(change.element));
@@ -485,7 +527,7 @@ export class PilotSession {
   request(
     element: Element,
     kind: AgentRequest["kind"],
-    extras: { id?: string; note?: string; attachments?: CommentAttachment[]; references?: CommentReference[]; others?: Element[]; picture?: CommentAttachment } = {},
+    extras: { id?: string; note?: string; attachments?: CommentAttachment[]; references?: CommentReference[]; others?: Element[]; picture?: CommentAttachment; level?: SystemLevel } = {},
   ): JobRecord | null {
     const others = extras.others ?? [];
     if (!this.canSendToAgent || this.anyBusy([element, ...others])) return null;
@@ -493,7 +535,7 @@ export class PilotSession {
     this.jobElements.set(id, [element, ...others]);
     // Pilot's own test first (the stress test, the audit), its findings in the prompt: the job waits for it.
     const tested = kind === "break-and-fix" || kind === "accessible";
-    const job = this.post(id, buildRequest(element, kind, { id, note: extras.note, attachments: extras.attachments, references: extras.references, others, picture: extras.picture }), tested);
+    const job = this.post(id, buildRequest(element, kind, { id, note: extras.note, attachments: extras.attachments, references: extras.references, others, picture: extras.picture, level: extras.level }), tested);
     if (tested) void this.precheck(id);
     // The element at the designer's width as the code has it now (no
     // previews), while the agent starts: to tell what it changed there.
@@ -563,6 +605,8 @@ export class PilotSession {
     condition?: CommentMessage["condition"],
     /** pilot-variants: Pilot's picture of the element, for the job. */
     picture?: CommentAttachment,
+    /** pilot-variants: how close to the design system. */
+    level?: SystemLevel,
   ): { thread: CommentThread; job: JobRecord | null; changeSet: ChangeSet; waiting: boolean } {
     let thread = this.threadFor(element);
     // The agent asked something here: this message is the answer, and goes with its job.
@@ -592,10 +636,13 @@ export class PilotSession {
     if (references.length) message.references = references;
     if (condition && !action) message.condition = condition;
     if (picture && action === "variants") message.picture = picture;
+    if (level && action === "variants") message.level = level;
     // With an action or a skill, they go first, as a job of their own (see postComment).
     if (takesEdits) message.takesEdits = true;
     // Not with an action either: props go with a comment.
     if (props?.set.length && !action) message.props = props;
+    // The designer wrote again while Pilot reviews the agent's last answer here: they've moved on.
+    this.endReviewsOn([element, ...others]);
     const waiting = this.canSendToAgent && this.anyBusy([element, ...others]);
     if (waiting) message.waiting = true;
     const messages = [...thread.messages, message];
@@ -609,7 +656,7 @@ export class PilotSession {
   /** A comment job's change set: the thread so far, as the agent reads it. */
   private commentSet(element: Element, messages: ThreadMessage[], others: Element[], id?: string, session?: AgentSession): ChangeSet {
     // Attachments go by id (the hub adds where it saved them); their previews stay here.
-    const thread = messages.map(({ from, text, at, attachments, action, skill, references, props, condition, stopped, version }) => ({
+    const thread = messages.map(({ from, text, at, attachments, action, skill, references, props, condition, stopped, version, newValues }) => ({
       from,
       // Pilot's note, not the agent's words: what it means for the work.
       text: stopped ? STOPPED_FOR_AGENT : text,
@@ -621,6 +668,7 @@ export class PilotSession {
       ...(props ? { props } : {}),
       ...(condition ? { condition } : {}),
       ...(version ? { version } : {}),
+      ...(newValues ? { newValues } : {}),
     }));
     const set = buildRequest(element, "comment", { id, thread, others });
     // The thread's agent session: resumed, so the agent remembers the thread.
@@ -704,7 +752,7 @@ export class PilotSession {
         // Read again: sending marked the versions sent (versionsSent).
         const now = this.threads.find((t) => t.id === threadId) ?? thread;
         const messages = now.messages.map((m) =>
-          unsent.includes(m) ? { ...m, takesEdits: undefined, waiting: true, ...(m === last ? { edits: countChanges(taken), ...(version ? { version } : {}) } : {}) } : m,
+          unsent.includes(m) ? { ...m, takesEdits: undefined, waiting: true, ...(m === last ? { edits: countChanges(taken), ...version } : {}) } : m,
         );
         this.patchThread(threadId, { messages });
         return { job: null, changeSet: this.commentSet(element, messages, others) };
@@ -714,7 +762,7 @@ export class PilotSession {
     let changeSet: ChangeSet;
     let sentEdits: ChangeCounts | null = null;
     let sentTaken: RecordedChange[] = [];
-    let version: string | undefined;
+    let version: Pick<ThreadMessage, "version" | "newValues"> = {};
     if (action) {
       const note = unsent
         .map((m) => m.text)
@@ -723,8 +771,9 @@ export class PilotSession {
       const attachments = unsent.flatMap((m) => m.attachments ?? []).map(({ id, name }) => ({ id, name }));
       const references = unsent.flatMap((m) => m.references ?? []);
       const picture = unsent.find((m) => m.picture)?.picture;
-      job = this.request(element, action, { id, note, attachments, references, others, picture });
-      changeSet = job?.changeSet ?? buildRequest(element, action, { id, note, attachments, references, others, picture });
+      const level = unsent.find((m) => m.level)?.level;
+      job = this.request(element, action, { id, note, attachments, references, others, picture, level });
+      changeSet = job?.changeSet ?? buildRequest(element, action, { id, note, attachments, references, others, picture, level });
       if (!job) return { job: null, changeSet };
     } else {
       // The designer's edits on these elements, not sent yet, go with the
@@ -735,7 +784,7 @@ export class PilotSession {
       const taken = this.canSendToAgent && unsent.some((m) => m.takesEdits) ? this.history.changes({ unsent: true }).filter(only) : [];
       // A version of the agent's among them (pilot-variants): said, to the agent and in the thread.
       version = this.versionOf(taken);
-      const messages = version ? thread.messages.map((m) => (m === unsent.at(-1) ? { ...m, version } : m)) : thread.messages;
+      const messages = version.version ? thread.messages.map((m) => (m === unsent.at(-1) ? { ...m, ...version } : m)) : thread.messages;
       changeSet = this.commentSet(element, messages, others, id, thread.session);
       if (!this.canSendToAgent) return { job: null, changeSet };
       const edits = taken.length;
@@ -755,7 +804,7 @@ export class PilotSession {
     }
     const messages = thread.messages.map((m) =>
       m.from === "designer" && (m.waiting || !m.jobId)
-        ? { ...m, jobId: id, waiting: undefined, takesEdits: undefined, ...(sentEdits && m === unsent.at(-1) ? { edits: sentEdits, ...(version ? { version } : {}) } : {}) }
+        ? { ...m, jobId: id, waiting: undefined, takesEdits: undefined, ...(sentEdits && m === unsent.at(-1) ? { edits: sentEdits, ...version } : {}) }
         : m,
     );
     this.patchThread(threadId, { messages });
@@ -803,26 +852,42 @@ export class PilotSession {
     this.saveThreads();
   }
 
-  /** A comment's (or a task asked from the comment box) job is done: the agent's notes are its reply in the thread (once). */
+  /**
+   * A comment's (or a task asked from the comment box) job is done: the agent's notes are its reply in the thread (once
+   * per attempt: after a follow-up, what the agent did with it is a second reply, or the designer never sees it).
+   */
   private reply(job: JobRecord): void {
     const thread = this.threads.find((t) => t.messages.some((m) => m.jobId === job.id));
     if (!thread) return;
+    const attempt = job.attempt ?? 1;
     // The session that answered: the thread's next message resumes it.
     if (job.session && job.session.id !== thread.session?.id) this.patchThread(thread.id, { session: job.session });
     const request = job.changeSet.request;
     // A `/props` list: remembered for this component, for the next `/props`.
     if (request?.kind === "props" && job.props?.length) rememberProps(request.component, request.target.source?.file, job.props);
-    const reply: ThreadMessage = { from: "agent", text: job.notes?.trim() || "Done.", at: new Date().toISOString(), replyTo: job.id, ...(job.allow ? { allow: job.allow } : {}) };
+    const reply: ThreadMessage = {
+      from: "agent",
+      text: job.notes?.trim() || "Done.",
+      at: new Date().toISOString(),
+      replyTo: job.id,
+      ...(attempt > 1 ? { attempt } : {}),
+      ...(job.allow ? { allow: job.allow } : {}),
+    };
     if (job.props?.length) reply.propList = job.props;
     if (request?.kind === "variants") {
-      if (job.variants?.length)
-        reply.variants = {
-          list: job.variants,
-          // Numbered as the prompt numbers them: the selected ones, then the ones inside.
-          targets: [...requestTargets(request), ...[...(request.inside ?? [])].sort((a, b) => a.n - b.n).map((e) => e.target)],
-          breakpoints: request.breakpoints,
-          url: job.changeSet.page.url,
-        };
+      if (job.variants?.length) {
+        // Numbered as the prompt numbers them: the selected ones, then the ones inside.
+        const targets = [...requestTargets(request), ...[...(request.inside ?? [])].sort((a, b) => a.n - b.n).map((e) => e.target)];
+        reply.variants = { list: job.variants, targets, breakpoints: request.breakpoints, url: job.changeSet.page.url, level: request.level ?? "stretch" };
+        // Their values against the project's design system: at once, it's quick (the checks come after).
+        let off: Record<string, string[]> = {};
+        try {
+          off = offSystem(job.variants, targets, job.theme);
+        } catch {
+          // Not judged: said nowhere, as nothing to say.
+        }
+        if (Object.keys(off).length) reply.variants.offSystem = off;
+      }
       // Nothing to show: said, never an empty list.
       else reply.text = `${reply.text}\n\n**Pilot:** the agent didn't send versions Pilot can show. Ask again, or say more about what you want.`;
     }
@@ -832,7 +897,7 @@ export class PilotSession {
       const { early: _, ...updated } = { ...early, ...reply, propList: reply.propList ?? early.propList };
       return this.patchThread(thread.id, { messages: thread.messages.map((m) => (m === early ? updated : m)) });
     }
-    if (thread.messages.some((m) => m.replyTo === job.id)) return;
+    if (thread.messages.some((m) => m.replyTo === job.id && (m.attempt ?? 1) === attempt)) return;
     this.patchThread(thread.id, { messages: [...thread.messages, reply] });
     this.watchLook(thread.id, job);
   }
@@ -903,14 +968,60 @@ export class PilotSession {
     if (index !== null && (reply.skipped?.[index] ?? 0) !== skipped) this.patchVariants(jobId, { skipped: { ...reply.skipped, [index]: skipped } });
   }
 
-  /** The version of the agent's that `changes` hold (pilot-variants), as the thread names it (`B · Brand halo`). */
-  private versionOf(changes: readonly RecordedChange[]): string | undefined {
+  /**
+   * Load the typefaces of the versions the page shows now (Variant.fonts), in the browser only, and take out the ones
+   * no version shown uses (an undo, the original shown, the changes settled once the code has them). What doesn't
+   * show is said on the version's row.
+   */
+  private syncFonts(): void {
+    const shown: Array<{ jobId: string; index: number; fonts: WebFont[] }> = [];
+    for (const thread of this.threads)
+      for (const m of thread.messages) {
+        if (!m.variants || !m.replyTo) continue;
+        const index = this.history.variantOn(m.replyTo);
+        const variant = index === null ? undefined : m.variants.list[index];
+        const fonts = variant ? versionFonts(variant) : [];
+        if (index !== null && fonts.length) shown.push({ jobId: m.replyTo, index, fonts });
+      }
+    const key = shown.map((s) => s.fonts.map(fontKey).join("+")).join("/");
+    if (key === this.fontsShown) return;
+    this.fontsShown = key;
+    void this.webFonts.show(shown.flatMap((s) => s.fonts)).then((problems) => {
+      for (const { jobId, index, fonts } of shown) {
+        const reply = this.variantsOf(jobId);
+        if (!reply) continue;
+        const mine = problems.filter((p) => fonts.some((f) => f.family === p.family));
+        const before = reply.fonts?.[index] ?? [];
+        if (JSON.stringify(before) === JSON.stringify(mine)) continue;
+        const next = { ...reply.fonts };
+        if (mine.length) next[index] = mine;
+        else delete next[index];
+        this.patchVariants(jobId, { fonts: next });
+      }
+    });
+  }
+
+  /**
+   * The version of the agent's that `changes` hold (pilot-variants), as the thread names it (`B · Brand halo`), with
+   * its values Pilot found aren't the design system yet and the level it was asked at (CommentMessage.newValues).
+   */
+  private versionOf(changes: readonly RecordedChange[]): Pick<ThreadMessage, "version" | "newValues"> {
     for (const change of changes) {
       const [jobId, index] = change.variant?.split(":") ?? [];
-      const variant = jobId ? this.variantsOf(jobId)?.list[Number(index)] : undefined;
-      if (variant) return `${variantLetter(Number(index))} · ${variant.name}`;
+      const reply = jobId ? this.variantsOf(jobId) : null;
+      const variant = reply?.list[Number(index)];
+      if (!reply || !variant) continue;
+      const values = (reply.offSystem?.[String(index)] ?? []).map((l) => l.replace(/ on the `[^`]+`(, the `[^`]+`)*$/, ""));
+      // Its typefaces that loaded: the agent adds them to the project.
+      const failed = new Set((reply.fonts?.[String(index)] ?? []).map((p) => p.family));
+      const fonts = versionFonts(variant).filter((f) => !failed.has(f.family));
+      const level = reply.level ?? "stretch";
+      return {
+        version: `${variantLetter(Number(index))} · ${variant.name}`,
+        ...(values.length || fonts.length ? { newValues: { values, level, ...(fonts.length ? { fonts } : {}) } } : {}),
+      };
     }
-    return undefined;
+    return {};
   }
 
   /**
@@ -933,7 +1044,10 @@ export class PilotSession {
   variantCopies(jobId: string): Array<{ index: number | null; html: string | null }> | null {
     const reply = this.variantsReply(jobId)?.message.variants;
     if (!reply) return null;
-    return [null, ...reply.list.map((_, i) => i)].map((index) => ({ index, html: this.versionCopy(jobId, reply, index) }));
+    return [null, ...reply.list.map((_, i) => i)].map((index) => ({
+      index,
+      html: this.versionCopy(jobId, reply, index, index === null ? "" : this.webFonts.cssNow(fontsAt(reply, index))),
+    }));
   }
 
   /** `variants` jobs whose versions Pilot is checking now. */
@@ -955,7 +1069,8 @@ export class PilotSession {
         const reply = this.variantsReply(jobId)?.message.variants;
         if (!reply || reply.used !== undefined) return;
         if (reply.checks && key in reply.checks) continue;
-        const html = this.versionCopy(jobId, reply, key === "original" ? null : Number(key));
+        const fonts = key === "original" ? "" : await this.webFonts.css(fontsAt(reply, Number(key)));
+        const html = this.versionCopy(jobId, reply, key === "original" ? null : Number(key), fonts);
         const problems = html === null ? null : await this.checkCopy(reply, html);
         const now = this.variantsReply(jobId)?.message.variants;
         if (!now) return;
@@ -969,9 +1084,9 @@ export class PilotSession {
   /**
    * The page as it would be with version `index` of the job (null: the original), as HTML for a hidden frame: every
    * change in effect but the job's versions, plus this version's (worked out apart, as showing it would: a scratch
-   * history), drawn for the moment the copy is made (EditHistory.probe), the texts written into the copy.
+   * history), drawn for the moment the copy is made (EditHistory.probe), the texts written into the copy, and `fonts` (its typefaces, as `@font-face`: WebFonts) added.
    */
-  private versionCopy(jobId: string, reply: VariantsReply, index: number | null): string | null {
+  private versionCopy(jobId: string, reply: VariantsReply, index: number | null, fonts = ""): string | null {
     const ofJob = (c: RecordedChange) => !!c.variant?.startsWith(`${jobId}:`);
     const now = this.history.changes();
     const version: RecordedChange[] = [];
@@ -999,7 +1114,7 @@ export class PilotSession {
     try {
       return this.history.probe(
         all.filter((c) => textRunOf(c.property) === null),
-        () => pageCopy(document, { live: true, texts: [...texts.values()] }),
+        () => pageCopy(document, { live: true, texts: [...texts.values()], ...(fonts ? { css: fonts } : {}) }),
       );
     } catch {
       return null;
@@ -1019,6 +1134,18 @@ export class PilotSession {
     if (audit) out.push(...audit.problems.map((p) => ({ key: `audit:${p.key}`, text: p.text })));
     const stress = await stressTest(reply.url, selector, widths, html);
     if (stress) out.push(...stress.lines.filter((l) => !l.startsWith("…and")).map((text) => ({ key: problemKey("stress", text), text })));
+    // The review's craft checks, at the designer's width: a version is the agent's making.
+    const craft = await inFrame(
+      reply.url,
+      selector,
+      async (doc, at) => {
+        await at(width);
+        const root = doc.querySelector(selector);
+        return root ? craftProblems(root) : [];
+      },
+      html,
+    );
+    if (craft) out.push(...craft);
     return out;
   }
 
@@ -1041,7 +1168,8 @@ export class PilotSession {
       if (changedLook(before, after)) {
         const thread = this.threads.find((t) => t.id === threadId);
         if (!thread) return;
-        return this.patchThread(threadId, { messages: thread.messages.map((m) => (m.from === "agent" && m.replyTo === job.id ? { ...m, restyled: true } : m)) });
+        const latest = latestReply(thread, job.id);
+        return this.patchThread(threadId, { messages: thread.messages.map((m) => (m === latest ? { ...m, restyled: true } : m)) });
       }
       if (Date.now() >= until) return;
       const t = setTimeout(() => {
@@ -1095,6 +1223,11 @@ export class PilotSession {
     const job: JobRecord = { id, changeSet, status: "queued", createdAt: new Date().toISOString(), ...(hold ? { precheck: true } : {}) };
     // A thread's job (a comment, a task): how its elements look now, for its reply (see watchLook).
     if (changeSet.request) job.look = looksOf(this.history, requestTargets(changeSet.request).map((t) => findTarget(t)));
+    // It asks the agent to make something: what the page has now, for the review (the designer's choices aren't sent back).
+    if (asksToMake(changeSet)) {
+      job.craft = this.craftOf(changeSet) ?? undefined;
+      job.shape = shapeOf(changeSet);
+    }
     this.jobs = [...this.jobs, job];
     this.save();
     // Held: it goes once Pilot's own test is in its prompt (see precheck).
@@ -1191,6 +1324,7 @@ export class PilotSession {
       answer: job.answer ?? mine.answer,
       ...(job.props ? { props: job.props } : {}),
       ...(job.variants ? { variants: job.variants } : {}),
+      ...(job.theme ? { theme: job.theme } : {}),
       session: job.session ?? mine.session,
       error: job.error,
       ...(job.allow ? { allow: job.allow } : {}),
@@ -1471,13 +1605,12 @@ export class PilotSession {
     return { check, problems, summary: `**Pilot checked it** with odd content (${tried || "it couldn't test a copy of the page"}): ${counts}${look}` };
   }
 
-  /** Pilot's line at the end of a task's reply in its thread (see taskCheck). */
+  /** Pilot's line at the end of a task's (latest) reply in its thread (see taskCheck). */
   private summarize(job: JobRecord, summary: string): void {
     const thread = this.threads.find((t) => t.messages.some((m) => m.replyTo === job.id));
-    if (!thread) return;
-    this.patchThread(thread.id, {
-      messages: thread.messages.map((m) => (m.replyTo === job.id && !m.text.includes(summary) ? { ...m, text: `${m.text}\n\n${summary}` } : m)),
-    });
+    const latest = thread && latestReply(thread, job.id);
+    if (!thread || !latest || latest.text.includes(summary)) return;
+    this.patchThread(thread.id, { messages: thread.messages.map((m) => (m === latest ? { ...m, text: `${m.text}\n\n${summary}` } : m)) });
   }
 
   /** A task's width check, now (`pilot_check_widths`, and after done). */
@@ -1552,6 +1685,8 @@ export class PilotSession {
     if (comment && !job.changeSet.edits.length && this.propsSet(job)) return this.verifyProps(job);
     if (comment && !job.changeSet.edits.length) {
       this.reply(job);
+      // Words that asked for something: Pilot reviews it once the code is on the page.
+      if (job.craft && (job.attempt ?? 1) < 2) return this.review(job);
       return this.accept(job.id);
     }
     if (job.changeSet.request && !comment) return this.verifyTask(job);
@@ -1562,7 +1697,10 @@ export class PilotSession {
       const differences = results.filter((r) => r.outcome === "differs");
       // Conditions the agent wrote but didn't name: asked for once (a condition Pilot keeps must translate to CSS).
       const unnamed = this.unnamedConditions(job.id);
-      if ((differences.length || unnamed.length) && (job.attempt ?? 1) < 2) return this.followUp(job.id, differences, undefined, unnamed);
+      // What the comment asked for, reviewed now the edits are in: only what the agent added (reviewOf).
+      const added = (job.attempt ?? 1) < 2 ? this.reviewOf(job) : [];
+      if ((differences.length || unnamed.length || added.length) && (job.attempt ?? 1) < 2)
+        return this.followUp(job.id, differences, added.length ? added : undefined, unnamed);
       // Still not named: not kept (never remembered, it leaves with its job), and said.
       if (unnamed.length) {
         const current = this.jobs.find((j) => j.id === job.id);
@@ -1572,6 +1710,80 @@ export class PilotSession {
       this.accept(job.id);
     });
     this.watching.set(job.id, stop);
+  }
+
+  /**
+   * Pilot's review of a comment that asked for something, with no edits to watch: once the code is on the page (the
+   * thread's elements look different, or hold something new: hot reload can come after the reply, so Pilot looks every
+   * LOOK_EVERY, up to REVIEW_WAIT), the craft checks, and what the agent added goes back once (reviewOf). Nothing changed by then:
+   * nothing to review. Precise work (edits, a picked version) is never reviewed: the designer decided it.
+   */
+  private review(job: JobRecord): void {
+    const request = job.changeSet.request;
+    if (!request || !job.look) return this.accept(job.id);
+    const targets = requestTargets(request);
+    const until = Date.now() + REVIEW_WAIT;
+    let stopped = false;
+    this.reviewing.add(job.id);
+    this.watching.set(job.id, () => {
+      stopped = true;
+      this.reviewing.delete(job.id);
+    });
+    const look = () => {
+      if (stopped) return;
+      // Restyled, or something made inside them (a paragraph added leaves the section's own look as it was).
+      const changed = changedLook(job.look ?? [], looksOf(this.history, targets.map((t) => findTarget(t)))) || shapeOf(job.changeSet) !== job.shape;
+      if (!changed && Date.now() < until) {
+        const t = setTimeout(() => {
+          this.timers.delete(t);
+          look();
+        }, LOOK_EVERY);
+        this.timers.add(t);
+        return;
+      }
+      this.watching.delete(job.id);
+      this.reviewing.delete(job.id);
+      const added = changed ? this.reviewOf(job) : [];
+      if (added.length) return this.followUp(job.id, [], added);
+      this.accept(job.id);
+    };
+    look();
+  }
+
+  /** Comment jobs Pilot is reviewing now (review). */
+  private reviewing = new Set<string>();
+
+  /**
+   * Stop reviewing the jobs on `elements` and accept them as they are: the designer acted on them again (a message, a
+   * Send), so their next step goes at once instead of waiting for the review. Speed comes first when they're designing.
+   */
+  private endReviewsOn(elements: readonly Element[]): void {
+    for (const id of [...this.reviewing]) {
+      const job = this.jobs.find((j) => j.id === id);
+      if (!job || !this.elementsOf(job).some((e) => elements.includes(e))) continue;
+      this.watching.get(id)?.();
+      this.watching.delete(id);
+      this.accept(id);
+    }
+  }
+
+  /** The craft problems the agent added to a comment's elements: in the page now, not when the comment went. */
+  private reviewOf(job: JobRecord): string[] {
+    if (!job.craft) return [];
+    const now = this.craftOf(job.changeSet);
+    return now ? compareProblems(job.craft, now).adds.map((p) => p.text) : [];
+  }
+
+  /** The craft problems in a job's elements, on the page as it shows now (checks/craft.ts); null when none is on it. */
+  private craftOf(changeSet: ChangeSet): CheckProblem[] | null {
+    const request = changeSet.request;
+    if (!request) return null;
+    const roots = requestTargets(request)
+      .map((t) => findTarget(t))
+      .filter((e): e is EditableElement => !!e?.isConnected);
+    if (!roots.length) return null;
+    const seen = new Set<string>();
+    return roots.flatMap((root) => craftProblems(root)).filter((p) => !seen.has(p.key) && !!seen.add(p.key));
   }
 
   /**
@@ -1991,4 +2203,38 @@ function testWidths(breakpoints: readonly number[], designerWidth: number): numb
 /** `1 problem`, `7 problems`. */
 function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** The typefaces version `index` of a reply loads (versionFonts). */
+function fontsAt(reply: VariantsReply, index: number): WebFont[] {
+  const variant = reply.list[index];
+  return variant ? versionFonts(variant) : [];
+}
+
+/** The agent's latest reply to a job in its thread (the follow-up's, once there is one). */
+function latestReply(thread: CommentThread, jobId: string): ThreadMessage | undefined {
+  return [...thread.messages].reverse().find((m) => m.from === "agent" && m.replyTo === jobId);
+}
+
+/** What a job's elements hold, in short: how many elements and how much text inside each (null: not on the page). */
+function shapeOf(changeSet: ChangeSet): string {
+  const request = changeSet.request;
+  if (!request) return "";
+  return requestTargets(request)
+    .map((t) => {
+      const root = findTarget(t);
+      return root?.isConnected ? `${root.querySelectorAll("*").length}:${(root.textContent ?? "").length}` : "-";
+    })
+    .join("|");
+}
+
+/**
+ * Whether a comment asks the agent to make something (its latest message has words): then Pilot reviews what it
+ * made. Edits sent alone, or a version picked and sent with no words, are the designer's decisions: never reviewed.
+ */
+function asksToMake(changeSet: ChangeSet): boolean {
+  const request = changeSet.request;
+  if (request?.kind !== "comment") return false;
+  const latest = [...request.thread].reverse().find((m) => m.from === "designer");
+  return !!latest?.text.trim() && !latest.props;
 }

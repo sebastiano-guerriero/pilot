@@ -165,7 +165,12 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] Pilot's line at the end of its tasks' replies: what it measured, before and now
 - [x] `pilot-variants`: the agent proposes three versions as plain CSS and texts, Pilot shows them on the page (switched from the thread and the dialog, one undo step), checks each against the original (widths, audit, stress test), and the one shown goes from the reply box as edits ([handoff.md](handoff.md), *Tasks: Variants*)
 - [x] Variants, better designs: the elements inside restyled each on its own, a picture of the element for the agent, a brief, the design system and a review in the prompt
-- [ ] Variants: Pilot checks each version's values against the project's tokens and scales (a check line, "2 values off the system")
+- [x] Variants: Pilot checks each version's values against the project's tokens and the values its CSS uses ("1 value off the design system")
+- [x] Variants: how close to the design system, the designer's choice (Your system, Stretch it, Explore), remembered per site; a sent version's new values become the project's tokens
+- [x] Variants: new typefaces from Google Fonts (Stretch it, Explore), loaded in the browser only while their version is shown; the sent one's added to the project
+- [x] Pilot's review of what a comment asks the agent to make: craft checks measured in the browser (long lines, a lonely last word, near-aligned edges, weak headings, too many font sizes, cramped text, contrast), only what the agent added, one follow-up; versions get them too. Never for the designer's own edits
+- [ ] The review, next: the picture of the result with its follow-up; for what a comment creates (new elements), the agent looks at the picture once even with nothing measured wrong
+- [ ] Design notes the project keeps: after a version or comment is sent, the agent notes what the designer picked and corrected in the project's design doc, read by every later job
 - [ ] Variants: skills the designer picks for taste (several), with the prompt's brief and review
 - [x] Variants: a side-by-side strip of the original and each version, as live copies of the page at a phone width, the designer's and a wide desktop (plain look, for the design)
 - [ ] Variants that change structure (new elements, other markup), which CSS and texts can't say: the agent writing them as code on a branch, or a canvas, then switched like CSS ones

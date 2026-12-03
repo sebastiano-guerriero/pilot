@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AgentInfo, ChangeResult, PageEvent, WidthCheck } from "@pilot/protocol";
-import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, variantsOf } from "@pilot/protocol";
+import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
 import { attachmentsDir, extensionOf, MAX_ATTACHMENT_BYTES, saveAttachment, sweepAttachments, withAttachmentPaths } from "./attachments.ts";
 import { projectComponents } from "./components.ts";
 import { findSkills } from "./skills.ts";
@@ -204,6 +204,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     allow?: unknown;
     conditions?: unknown;
     variants?: unknown;
+    theme?: unknown;
     timeoutMs?: number;
   };
   if (!d?.agent?.id) return json(res, 400, { error: "agent needed" });
@@ -235,6 +236,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
           allow: allowOf(d.allow),
           conditions: conditionResultsOf(d.conditions),
           variants: variantsOf(d.variants),
+          theme: themeOf(d.theme),
         }),
       });
     case "activity":

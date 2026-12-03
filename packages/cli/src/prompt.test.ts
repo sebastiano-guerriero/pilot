@@ -85,7 +85,52 @@ describe("a follow-up", () => {
   });
 });
 
+describe("the review's follow-up", () => {
+  const comment = (props?: unknown) => {
+    const job = jobOf(".card");
+    (job.changeSet as { request?: unknown }).request = {
+      kind: "comment",
+      target: target(".card"),
+      breakpoints: [],
+      thread: [{ from: "designer", text: "Make it editorial", at: "", ...(props ? { props } : {}) }],
+    };
+    return job;
+  };
+
+  it("what Pilot measured that the agent added, then the comment", () => {
+    const prompt = jobPrompt({ ...comment(), attempt: 2, issues: ["`p`: lines of about 110 characters, hard to read."] } as Job);
+    expect(prompt).toContain("# Pilot: review, follow-up");
+    expect(prompt).toContain("which the page as the designer left it didn't have");
+    expect(prompt).toContain("- `p`: lines of about 110 characters, hard to read.");
+    expect(prompt).toContain("change nothing else");
+    expect(prompt).not.toContain("And the edits that came with the comment");
+  });
+
+  it("with the comment's edits that didn't land, both", () => {
+    const differences = [{ selector: ".card", property: "padding-top", expected: "24px", actual: "16px", outcome: "differs" }];
+    const prompt = jobPrompt({ ...comment(), attempt: 2, issues: ["A problem."], differences } as unknown as Job);
+    expect(prompt).toContain("And the edits that came with the comment: you applied them, but Pilot checked the page");
+    expect(prompt).toContain("`padding-top` should be `24px`, the page gives `16px`");
+  });
+
+  it("props set from the thread keep their own follow-up", () => {
+    const prompt = jobPrompt({ ...comment({ component: "Card", set: [] }), attempt: 2, issues: ["`tone` is `light`, not `dark`."] } as Job);
+    expect(prompt).toContain("# Pilot: props, follow-up");
+  });
+});
+
 describe("the run's footer", () => {
+  it("versions: `fonts` from Google Fonts only where the level allows new typefaces", () => {
+    const variants = (level?: string) => {
+      const job = jobOf(".card");
+      (job.changeSet as { request?: unknown }).request = { kind: "variants", target: target(".card"), breakpoints: [], ...(level ? { level } : {}) };
+      return jobPrompt(job);
+    };
+    expect(variants("explore")).toContain('"fonts": [{"family": "Fraunces", "weights": [400, 600]}]');
+    expect(variants()).toContain("`fonts` only when it uses a typeface from Google Fonts");
+    expect(variants("system")).not.toContain('"fonts"');
+  });
+
   it("on several elements, a question says which one it's about (asked there)", () => {
     const prompt = jobPrompt(jobOf(".card", "footer a"));
     expect(prompt).toContain('"element": 2');

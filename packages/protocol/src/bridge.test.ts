@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowOf, isLocalHost, originKey, originOf, propsOf, questionOf, sameOrigin, variantsOf } from "./bridge.ts";
+import { allowOf, fontsOf, isLocalHost, originKey, originOf, propsOf, questionOf, sameOrigin, themeOf, variantsOf } from "./bridge.ts";
 
 describe("origins", () => {
   it("takes the origin of a URL, with or without a scheme", () => {
@@ -77,7 +77,55 @@ describe("allowOf", () => {
   });
 });
 
+describe("themeOf", () => {
+  it("keeps variable names with plain values, and Tailwind's flag", () => {
+    expect(
+      themeOf({
+        tokens: [
+          { name: "--radius-3xl", value: "1.5rem" },
+          { name: "radius", value: "1px" },
+          { name: "--x", value: "red; } body { display: none" },
+          { name: "--bg", value: "url(https://evil)" },
+        ],
+        tailwind: true,
+      }),
+    ).toEqual({ tokens: [{ name: "--radius-3xl", value: "1.5rem" }], tailwind: true });
+    expect(themeOf({ tokens: [] })).toBeUndefined();
+    expect(themeOf("nope")).toBeUndefined();
+  });
+});
+
+describe("fontsOf", () => {
+  it("keeps Google Fonts names and weights, each family once, up to 3", () => {
+    expect(
+      fontsOf([
+        { family: "  Fraunces ", weights: [600, 400, 400, 1000, 450.5, "700"], italic: true },
+        { family: "fraunces" },
+        { family: "Bad<script>" },
+        { family: "Inter  Tight", italic: "yes" },
+        { family: "Space Mono" },
+        { family: "DM Serif Display" },
+      ]),
+    ).toEqual([{ family: "Fraunces", weights: [400, 600], italic: true }, { family: "Inter Tight" }, { family: "Space Mono" }]);
+    expect(fontsOf("Fraunces")).toBeUndefined();
+    expect(fontsOf([{ family: "" }])).toBeUndefined();
+  });
+
+  it("a version keeps its fonts", () => {
+    const [v] = variantsOf([{ name: "Paper", changes: [{ element: 1, property: "font-family", value: '"Fraunces", serif' }], fonts: [{ family: "Fraunces", weights: [400] }] }]) ?? [];
+    expect(v?.fonts).toEqual([{ family: "Fraunces", weights: [400] }]);
+  });
+});
+
 describe("variantsOf", () => {
+  it("a long description is cut at a word, with an ellipsis", () => {
+    const long = `Changes the white card to a warm off-white panel with a terracotta rule on the left. The quote is in Georgia italic, and a hairline separates it from a Georgia byline.`;
+    const [v] = variantsOf([{ name: "Paper", description: long, changes: [{ element: 1, property: "color", value: "red" }] }]) ?? [];
+    expect(v?.description?.length).toBeLessThanOrEqual(160);
+    expect(v?.description).toMatch(/ [A-Za-z]+…$/);
+    expect(v?.description?.startsWith("Changes the white card")).toBe(true);
+  });
+
   it("keeps versions with plain CSS and texts, drops what could end a declaration or load something, caps at 3", () => {
     const variants = variantsOf([
       {

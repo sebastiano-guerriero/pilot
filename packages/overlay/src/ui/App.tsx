@@ -1,5 +1,5 @@
 import { type Condition, conditionLabel } from "../edits/condition.ts";
-import type { CommentAction, CommentReference, ElementState, ElementTarget, PropChange, WidthRange } from "@pilot/protocol";
+import type { CommentAction, CommentReference, ElementState, ElementTarget, PropChange, SystemLevel, WidthRange } from "@pilot/protocol";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import { type BoxArea, hidesSelection } from "../dom/boxModel.ts";
 import { measuredBoxes } from "../dom/measure.ts";
@@ -632,6 +632,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     withEdits = false,
     props: PropChange[] = [],
     skill?: string,
+    level?: SystemLevel,
   ): Promise<CommentOutcome> => {
     if (!session || !sendToAgent) return false;
     const attachments = files.length ? await session.uploadFiles(files, thumbnail) : [];
@@ -642,7 +643,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     // With a condition in the modifiers' pill (not default): the comment is about the element only then.
     // pilot-variants: a picture of the element as it is now goes with the job, for the agent to see.
     const picture = action === "variants" ? ((await session.pictureOf(element)) ?? undefined) : undefined;
-    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined), picture);
+    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined), picture, level);
     return "sent";
   };
   // How many of them there are, for the chip (the history's changes re-render this).
@@ -812,7 +813,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               onStop={threadJob && session?.canCancel(threadJob) ? () => session.cancel(threadJob.id) : undefined}
               agentName={agentName(threadJob?.agent?.label ?? session?.state.agents[0]?.label)}
               agentOn={sendToAgent}
-              onSend={(text, files, action, mentions, withEdits, props, skill) => sendComment(selected.element, text, files, action, mentions, withEdits, props, skill)}
+              onSend={(text, files, action, mentions, withEdits, props, skill, level) => sendComment(selected.element, text, files, action, mentions, withEdits, props, skill, level)}
               edits={unsentOnSelection}
               // `/props` for one component instance, alone (a list for several would mix their props).
               component={others.length ? undefined : (componentName(selected.element) ?? undefined)}

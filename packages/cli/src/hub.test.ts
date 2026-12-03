@@ -205,7 +205,9 @@ describe("Hub", () => {
     const target = { selector: ".card", path: "div.card", tag: "div", classes: ["card"] };
     hub.postJob(APP, { id: "j1", changeSet: { ...set, request: { kind: "variants", target, breakpoints: [] } } });
     await hub.wait(a, APP, 10);
-    expect(hub.done("a", "j1", "Two versions.", undefined, undefined, { variants })?.variants).toEqual(variants);
+    const theme = { tokens: [{ name: "--radius-3xl", value: "1.5rem" }], tailwind: true };
+    const done = hub.done("a", "j1", "Two versions.", undefined, undefined, { variants, theme });
+    expect([done?.variants, done?.theme]).toEqual([variants, theme]);
     hub.postJob(APP, { id: "j2", changeSet: changeSet("j2") });
     await hub.wait(a, APP, 10);
     expect(hub.done("a", "j2", "Done.", undefined, undefined, { variants })?.variants).toBeUndefined();

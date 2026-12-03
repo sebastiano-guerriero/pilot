@@ -539,6 +539,11 @@ export function pageCopy(source: Document = document, options: CopyOptions = {})
     style.textContent = adopted;
     head.append(style);
   }
+  if (options.css) {
+    const style = source.createElement("style");
+    style.textContent = options.css;
+    head.append(style);
+  }
   if (!head.querySelector("base")) {
     const base = source.createElement("base");
     base.href = source.location?.href ?? "";
@@ -552,6 +557,8 @@ export interface CopyOptions {
   live?: boolean;
   /** Text runs to write into the copy (`live` only): the element on the page, its run, the text. */
   texts?: Array<{ element: Element; run: number; text: string }>;
+  /** More CSS for the copy, after the page's (a version's typefaces, as `@font-face`: see WebFonts). */
+  css?: string;
 }
 
 /**

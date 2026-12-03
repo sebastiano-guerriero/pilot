@@ -1,3 +1,4 @@
+import type { WebFont } from "./bridge.ts";
 /**
  * The change-set model: what Pilot records while a designer edits, and what
  * gets handed to the agent (via clipboard or the local bridge).
@@ -366,7 +367,17 @@ export interface VariantsRequest {
   insideMore?: number;
   /** A picture of the (first) selected element as the page shows it now, taken by Pilot: an image attachment. */
   picture?: CommentAttachment;
+  /** How close the versions stay to the project's design system, as the designer set it (none: `stretch`). */
+  level?: SystemLevel;
 }
+
+/**
+ * How close a `variants` job's versions stay to the project's design system, the designer's choice: `system`, only
+ * its tokens and what its components do (a mature system); `stretch`, tokens first, a new value where it makes the
+ * idea work (the default); `explore`, new typefaces, colors and scales welcome (early or rebrand work).
+ */
+export type SystemLevel = "system" | "stretch" | "explore";
+export const SYSTEM_LEVELS: readonly SystemLevel[] = ["system", "stretch", "explore"];
 
 /** An element inside one a `variants` job is about (VariantsRequest.inside). */
 export interface InnerElement {
@@ -468,6 +479,11 @@ export interface CommentMessage {
   condition?: StyleCondition;
   /** pilot-variants: the version the edits sent with it are (`B · Brand halo`), picked from the agent's versions. */
   version?: string;
+  /**
+   * Its values that aren't the project's design system yet (Pilot's check), and the level it was asked at: new ones
+   * become tokens. `fonts`: the version's typefaces from Google Fonts, which only Pilot's preview loaded so far.
+   */
+  newValues?: { values: string[]; level: SystemLevel; fonts?: WebFont[] };
 }
 
 /**

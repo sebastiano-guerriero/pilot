@@ -17,6 +17,7 @@ import type {
   PropsRequest,
   PropValue,
   ResponsiveRequest,
+  SystemLevel,
   VariantsRequest,
   StyleChange,
   StyleCondition,
@@ -394,6 +395,8 @@ function formatVariants(changeSet: ChangeSet, request: VariantsRequest): string 
     advancedTask(),
   ];
   lines.push("", note?.trim() ? `What the designer wants: ${note.trim()}` : "What the designer wants: no direction given. Make it better, three clearly different ways.");
+  const level = LEVELS[request.level ?? "stretch"];
+  lines.push("", `${level.intro} If the designer's words ask for more or less than this ("try a new typeface", "only our tokens"), their words win.`);
   if (request.picture)
     lines.push("", `A picture of ${several > 1 ? "the first element" : "it"} as the page shows it now, taken by Pilot (shown with this job): \`${request.picture.path ?? request.picture.id}\``);
   if (request.attachments?.length)
@@ -405,23 +408,92 @@ function formatVariants(changeSet: ChangeSet, request: VariantsRequest): string 
     "",
     "## How to do it",
     "",
-    `1. **Look first.** Read the element's component in the code${request.picture ? ", and look at the picture" : ""}. Then find how this project already does what the designer asks: its tokens (the scales under *The project*, when Pilot found them, are the only steps that exist), and the components that already look the way a version could go (its primary button, a featured card, a hero elsewhere). Build each version from them: the same type scale, radii, shadows, colors and spacing steps. A version is the design system used well, not a new one.`,
+    `1. **Look first.** Read the element's component in the code${request.picture ? ", and look at the picture" : ""}. Then find how this project already does what the designer asks: its tokens (the scales under *The project*, when Pilot found them, are the only steps that exist), and the components that already look the way a version could go (its primary button, a featured card, a hero elsewhere). ${level.build}`,
     "2. **Write yourself a short brief** (not in your reply): what the element is for, who reads it, what's weak in it now, and what the designer's words ask of it. Then pick **three directions** that answer the brief in clearly different ways: hierarchy, density, emphasis, color or type, not one idea with a value nudged.",
     `3. **Design each version as a designer would, ${whole}**: the numbered elements are yours to restyle, each on its own (the heading's size and weight, the text's color and measure, the button's look, the spacing between them), and together (one radius on the card and its image, one rhythm of spacing). Keep the content and the structure: no new elements, no images. A text may change when the direction calls for it.`,
     "4. **Write each change as plain CSS** on one numbered element: a property and its value (`padding`, `24px 32px`), never a selector, a class name or code. Use the project's tokens as CSS variables, **each with its value as a fallback** (`var(--radius-3xl, 1.5rem)`, `var(--color-brand-200, #d9d2ff)`): the version maps onto the design system, and shows right where the page doesn't define the variable (Tailwind v4 outputs only the theme variables it uses). Plain values only where no token fits. A change is for every width unless it needs `widths` (`{\"min\": 768}`, using the page's breakpoints) or `states` (`hover`, `focus-visible`, `dark`…).",
+    ...(level.fonts
+      ? [
+          `   ${level.fonts} comes from Google Fonts: name it in \`font-family\` with fallbacks (\`"Fraunces", Georgia, serif\`), and list it in the version's \`fonts\` with the weights it uses (and \`"italic": true\` when it's set in italic). Pilot loads it in the designer's browser while the version is shown; only the version the designer sends goes into the code, and you add its typeface then. The project's own typefaces need no listing.`,
+        ]
+      : []),
     "5. **Review each version before you send it**, and fix what fails:",
     "   - It answers the designer's words, and it's clearly different from the other two.",
-    "   - Every value is one of the project's tokens or a value it already uses; one that isn't has a reason.",
+    `   - ${level.review}`,
     "   - It reads at a glance: one clear focal point, a hierarchy you can follow, text contrast of at least 4.5:1 (3:1 for large text), in dark mode too when the project has one.",
     "   - It holds up: nothing that would break at a phone width (375px) or with longer text, interactive elements still look interactive.",
     "   - It's finished: aligned, consistent spacing, nothing half-changed.",
     "6. **Don't edit any file in this job.** Pilot shows each version on the page and checks it; the designer picks one and sends it as edits, and you write it in the project's code then.",
-    "7. **Name each version** in a few words (`Compact`, `Bold headline`) and describe it in one line: what it changes, and why that answers the brief.",
+    "7. **Name each version** in a few words (`Compact`, `Bold headline`) and describe it in one short line, under 120 characters: what it changes, and why that answers the brief. Your reply's notes can say more.",
     "",
     "Put the three versions in your reply's `pilot` block as `variants` (the footer below shows the shape). Texts are found by their current text (`from`): only text that's on the page now, changed whole.",
   );
   return `${lines.join("\n")}\n`;
 }
+
+/**
+ * A sent version's values that aren't the project's design system yet (Pilot's check): asked to stay in the system,
+ * each becomes the nearest token; stretching or exploring, the new ones become tokens of the project's own, so a
+ * version that wins doesn't leave one-off values in a component.
+ */
+function newValueLines(values: CommentMessage["newValues"]): string[] {
+  if (!values) return [];
+  const fonts = values.level !== "system" ? (values.fonts ?? []) : [];
+  if (!values.values.length && !fonts.length) return [];
+  const list = values.values.map((v) => `- ${v}`);
+  if (values.level === "system")
+    return [
+      "",
+      "### Values that aren't the design system",
+      "",
+      "The designer asked for versions within the project's design system, and Pilot found these values of this one aren't: write each with the project's nearest token, and say which in your notes.",
+      "",
+      ...list,
+    ];
+  const typefaces = fonts.map((f) => `${f.family}${f.weights?.length ? ` (${f.weights.join(", ")}${f.italic ? ", italic too" : ""})` : f.italic ? " (italic too)" : ""}`);
+  return [
+    "",
+    "### New values for the design system",
+    "",
+    ...(list.length
+      ? [
+          "Pilot found these values of the version aren't in the project's design system yet. Add each as a token where the project defines its tokens (its theme, its variables), named for its role (`--font-display`, `--radius-feature`), then use the token, as the project uses its others; not a one-off value in the component. Say the tokens you added in your notes.",
+          "",
+          ...list,
+        ]
+      : []),
+    ...(typefaces.length
+      ? [
+          ...(list.length ? [""] : []),
+          `Its ${typefaces.length === 1 ? "typeface comes" : "typefaces come"} from Google Fonts, and only Pilot's preview loaded ${typefaces.length === 1 ? "it" : "them"} so far: ${typefaces.join("; ")}. Add ${typefaces.length === 1 ? "it" : "each"} the way the project loads its fonts (its framework's font loader, a font package, a \`<link>\`), with those weights, as a token like the project's other typefaces.`,
+        ]
+      : []),
+  ];
+}
+
+/** What each SystemLevel asks of a `variants` job's versions: the brief's line, how they're built, the review's check. */
+const LEVELS: Record<SystemLevel, { intro: string; build: string; review: string; fonts?: string }> = {
+  system: {
+    intro:
+      "**Stay within the design system.** The designer works in a mature system: only the project's tokens and what its components already do, no new typefaces, colors or values.",
+    build: "Build each version from them only: the same type scale, radii, shadows, colors and spacing steps. A version is the design system used well, not a new one.",
+    review: "Every value is one of the project's tokens or a value it already uses.",
+  },
+  stretch: {
+    intro:
+      "**Start from the design system, stretch it where it helps.** Tokens first; a new value only where it makes the idea work, each one named in the version's description (\"a new 20px radius\").",
+    build: "Build each version from them: the same type scale, radii, shadows, colors and spacing steps, and a new value only where the idea needs it. A version is the design system used well.",
+    review: "Every value is one of the project's tokens or a value it already uses, or a new one the idea needs, named in the description.",
+    fonts: "A new typeface only where the idea needs one",
+  },
+  explore: {
+    intro:
+      "**Explore beyond the design system.** The designer is exploring: new typefaces, colors, scales and treatments are welcome where they serve the direction; the project's tokens are a starting point, not a limit.",
+    build: "Start from them, and go beyond where the direction calls for it. Keep each version coherent on its own: one type pairing, one palette, one rhythm.",
+    review: "What's new is deliberate, coherent within the version, and named in its description.",
+    fonts: "A typeface that serves the direction, chosen as a designer would for it (not the safest system one)",
+  },
+};
 
 /**
  * Make responsive: the designer asks the agent to make one element work at
@@ -552,6 +624,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
     );
     edits.forEach((edit, index) => lines.push("", ...formatEdit(edit, index + 1).map((l) => (l.startsWith("## ") ? `#${l}` : l))));
     lines.push(...fileTokenLines(changeSet.fileTokens));
+    lines.push(...newValueLines(latest?.newValues));
   }
   if (earlier.length) {
     lines.push("", "## The thread so far (you already did what it asked)", "");

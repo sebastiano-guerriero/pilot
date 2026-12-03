@@ -7,7 +7,10 @@ import {
   type ProjectSkill,
   type PropChange,
   type PropValue,
+  type SystemLevel,
+  SYSTEM_LEVELS,
 } from "@pilot/protocol";
+import { LEVEL_NAMES, setVariantLevel, variantLevel } from "../../../edits/variants.ts";
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { CommentThread } from "../../../bridge/session.ts";
@@ -92,6 +95,8 @@ interface CommentWidgetProps {
     withEdits?: boolean,
     props?: PropChange[],
     skill?: string,
+    /** pilot-variants: how close to the design system (the box's control, remembered per site). */
+    level?: SystemLevel,
   ): Promise<CommentOutcome> | CommentOutcome;
   /**
    * The selected elements' edits not sent yet (the editor's): they go with
@@ -554,6 +559,8 @@ export function CommentWidget({
     if (field) setCaret(field.selectionStart ?? field.value.length);
   };
 
+  // pilot-variants: how close the versions stay to the design system, as set last on this site.
+  const [level, setLevel] = useState<SystemLevel>(variantLevel);
   // The edits chip: on until the designer takes it off, for this message.
   const [withEdits, setWithEdits] = useState(true);
   const editsCount = edits.styles + edits.texts;
@@ -591,7 +598,7 @@ export function CommentWidget({
       editsGo,
       pendingProps,
       // Only with one: a comment without stays as it was.
-      ...((skill ? [skill] : []) as [string?]),
+      ...((action === "variants" ? [skill, level] : skill ? [skill] : []) as [string?, SystemLevel?]),
     );
     setSending(false);
     if (outcome === false) return;
@@ -879,6 +886,25 @@ export function CommentWidget({
                   >
                     <Icon name="close-small" />
                   </button>
+                </span>
+              )}
+              {/* pilot-variants: how close to the design system, beside its chip (plain look, for the owner to design). */}
+              {action === "variants" && (
+                <span class="variant-level" role="group" aria-label="How close to your design system">
+                  {SYSTEM_LEVELS.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      aria-pressed={level === l}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setLevel(l);
+                        setVariantLevel(l);
+                      }}
+                    >
+                      {LEVEL_NAMES[l]}
+                    </button>
+                  ))}
                 </span>
               )}
               {/* A skill of the agent's, picked from the `/` list: its name, as the agent calls it, in an action's chip. */}

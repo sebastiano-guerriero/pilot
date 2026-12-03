@@ -1,4 +1,4 @@
-import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, StyleChange } from "@pilot/protocol";
+import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, StyleChange, SystemLevel } from "@pilot/protocol";
 import { pageBreakpoints } from "../dom/breakpoints.ts";
 import { componentProps } from "../dom/component.ts";
 import { fileTokensNow } from "../dom/tokens.ts";
@@ -113,6 +113,8 @@ export function buildRequest(
     others?: Element[];
     /** pilot-variants: Pilot's picture of the element (VariantsRequest.picture). */
     picture?: CommentAttachment;
+    /** pilot-variants: how close to the design system (VariantsRequest.level). */
+    level?: SystemLevel;
   } = {},
 ): ChangeSet {
   // Several selected together: one request about all of them, `element` first.
@@ -146,7 +148,7 @@ export function buildRequest(
             ...extras,
           }
         : kind === "variants"
-          ? { kind, target, ...several, breakpoints, ...extras, ...insideOf(selected), ...(options.picture ? { picture: options.picture } : {}) }
+          ? { kind, target, ...several, breakpoints, ...extras, ...insideOf(selected), ...(options.picture ? { picture: options.picture } : {}), ...(options.level ? { level: options.level } : {}) }
           : { kind, target, ...several, breakpoints, ...extras };
   return {
     id: options.id ?? `cs_${Date.now().toString(36)}`,

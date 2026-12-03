@@ -511,7 +511,7 @@ export class EditHistory {
    * same property, or a longhand of it (`padding` replaces `padding-top`).
    * A change to "" drops Pilot's value: it's left out, unless an earlier
    * rule of Pilot's still sets the property (a shorthand, or the same
-   * property for other widths). Then it stays, and the preview writes
+   * property for other widths) when all are in. Then it stays, and the preview writes
    * `revert-layer` for it: the page's own value, as if Pilot didn't set it.
    * `only`: as if the other entries had never been made.
    */
@@ -522,13 +522,12 @@ export class EditHistory {
       for (const entry of entries) {
         if (!only(entry)) continue;
         for (let i = out.length - 1; i >= 0; i--) if (covers(entry, out[i] as Entry)) out.splice(i, 1);
-        const needed =
-          entry.value !== "" ||
-          out.some((r) => r.element === entry.element && sameStates(r.states, entry.states) && sameCondition(r.condition, entry.condition) && sets(r, entry.property));
-        if (needed) out.push(entry);
+        if (entry.value !== "" || out.some((r) => cancels(entry, r))) out.push(entry);
       }
     }
-    return out;
+    // Again once all are in: the rule that made a "" needed may have gone since (the original of a version shown,
+    // its value at a breakpoint dropped before its base one). A "" left alone shows the browser's default, not the page's.
+    return out.filter((entry) => entry.value !== "" || out.some((r) => r.value !== "" && cancels(entry, r)));
   }
 
   private render(): void {
@@ -712,6 +711,22 @@ function covers(later: Entry, earlier: Entry): boolean {
     sameStates(later.states, earlier.states) &&
     sameCondition(later.condition, earlier.condition) &&
     sets(later, earlier.property)
+  );
+}
+
+/**
+ * Whether "" entry `drop` cancels rule `r` of Pilot's (the same element, states and condition, `r` setting the
+ * property). A version taken back off (its "", tagged with the version, edits/variants.ts) cancels that version's
+ * values only: never a value of the next version shown, even one written before it in the same step (2026-12-01:
+ * a version's padding for 768px and up, taken back, removed the next one's padding there).
+ */
+function cancels(drop: Entry, r: Entry): boolean {
+  return (
+    r.element === drop.element &&
+    sameStates(r.states, drop.states) &&
+    sameCondition(r.condition, drop.condition) &&
+    sets(r, drop.property) &&
+    (!drop.variant || r.variant === drop.variant)
   );
 }
 
