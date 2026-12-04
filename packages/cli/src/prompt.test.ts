@@ -221,9 +221,32 @@ describe("looks", () => {
     expect(prompt).toContain("if this run lets you look");
     expect(responsive([], ".a", ".b")).toContain('{"look": [{"element": 1, "width": 375}, {"element": 1, "width": 1440}]}');
     const looks = [{ element: 1, width: 375 }];
-    const after = lookPrompt(looks, [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }], 2, { responsive: true });
+    const after = lookPrompt(looks, [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }], 2, { task: "responsive" });
     expect(after).toContain("width by width");
     expect(after).toContain("- Element 1, at 375px: `/p/a.png`");
+  });
+
+  it("Make accessible: the agent is asked to see its focus styles focused; Break and fix, with the odd content Pilot tried", () => {
+    const task = (kind: string, extra: object) => {
+      const job = jobOf(".card");
+      (job.changeSet as { request?: unknown }).request = { kind, target: target(".card"), breakpoints: [768], ...extra };
+      return jobPrompt(job);
+    };
+    const accessible = task("accessible", { found: [] });
+    expect(accessible).toContain("See what you changed before you finish");
+    expect(accessible).toContain('{"look": [{}, {"state": "focus", "inside": ".the-button"}, {"state": "focus", "inside": "a.the-link"}]}');
+    expect(accessible).toContain("Then see your focus styles focused");
+    const breakFix = task("break-and-fix", { found: [], tested: "long text, many more items, images that fail to load; at 375 and 768px" });
+    expect(breakFix).toContain("See it with odd content before you finish");
+    expect(breakFix).toContain('{"look": [{}, {"content": "long-text", "width": 375}, {"content": "many-items", "width": 375}, {"content": "broken-images", "width": 375}]}');
+    expect(breakFix).toContain("`long-word` (a long word with no spaces (a URL))");
+    expect(task("break-and-fix", {})).toContain('{"look": [{}, {"content": "long-text", "width": 375}]}');
+    const looks = [{ element: 1, content: "long-text" as const, width: 375 }, { element: 1, state: "focus" as const, inside: ".cta" }];
+    const results = looks.map((look) => ({ look, picture: { id: "a.png", path: `/p/${looks.indexOf(look)}.png` } }));
+    expect(lookPrompt(looks, results, 1, { task: "break-and-fix" })).toContain("- Element 1, with long text, at 375px: `/p/0.png`");
+    expect(lookPrompt(looks, results, 1, { task: "break-and-fix" })).toContain("with each odd content");
+    expect(lookPrompt(looks, results, 1, { task: "accessible" })).toContain("- Element 1, at the designer's width, `.cta` inside it focused: `/p/1.png`");
+    expect(lookPrompt(looks, results, 1, { task: "accessible" })).toContain("is each focus style clearly visible");
   });
 
   it("pilot-variants: the agent is asked to see its versions, named in what Pilot drew, and to give them back in full", () => {

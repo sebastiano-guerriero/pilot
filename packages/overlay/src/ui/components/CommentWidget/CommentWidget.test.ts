@@ -100,11 +100,11 @@ describe("CommentWidget's / menu", () => {
     draw(undefined, undefined, "Button");
     await type("/");
     expect([...container.querySelectorAll(".action-option")].map((o) => [o.querySelector(".action-name")?.textContent, o.querySelector(".action-author")?.textContent])).toEqual([
+      ["pilot-variants", undefined],
       ["Props", "Pilot"],
       ["pilot-make-responsive", undefined],
       ["pilot-break-and-fix", undefined],
       ["pilot-make-accessible", undefined],
-      ["pilot-variants", undefined],
     ]);
     await type("/container");
     expect(container.querySelector("#pilot-actions")).toBeNull();
@@ -123,7 +123,9 @@ describe("CommentWidget's / menu", () => {
     await press("Tab");
     await press("Backspace");
     expect(container.querySelector(".composer .action-chip")).toBeNull();
+    // Props, after pilot-variants.
     await type("/");
+    await press("ArrowDown");
     await press("Enter");
     await press("Enter");
     expect(onSend).toHaveBeenCalledWith("", [], "props", [], false, []);

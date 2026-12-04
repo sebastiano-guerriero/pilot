@@ -406,7 +406,8 @@ describe("formatPrompt", () => {
     const text = formatPrompt({ ...changeSet, note: "Names can be very long", edits: [], request: { kind: "break-and-fix", target, breakpoints: [768] } });
     expect(text).toContain("# Pilot: break and fix");
     expect(text).toContain("Designer note: Names can be very long");
-    expect(text).toContain("put the content in temporarily and take it out again");
+    expect(text).toContain("put it in temporarily and take it out again");
+    expect(text).toContain("see your fixes with Pilot's odd content");
     expect(text).toContain("**Find where it breaks**");
     expect(text).toContain("**Put the real content back.**");
     // Images: tried in odd shapes and failing, fixed with object-fit / background-size and a fallback.

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions } from "@pilot/protocol";
-import { DEFAULT_BRIDGE_PORT, MAX_LOOK_ROUNDS, MAX_THEME, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
+import { DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
 import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
@@ -489,7 +489,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       const results = await whileActive(active, bridge.look(job.id, reply.look, draft).catch(() => null));
       if (stop.signal.aborted) break;
       const images = (results ?? []).flatMap((r) => (r.picture?.path ? [r.picture.path] : []));
-      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, { variants: draft, responsive: job.changeSet.request?.kind === "responsive" }), { resume: result.session, images, signal: stop.signal, onOutput: active });
+      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, { variants: draft, task: taskKind(job) }), { resume: result.session, images, signal: stop.signal, onOutput: active });
       if (stop.signal.aborted || !next.reply) break;
       result = { ...next, session: next.session ?? result.session, refused: [...(result.refused ?? []), ...(next.refused ?? [])] };
       reply = replyOf(next.reply);
@@ -640,10 +640,16 @@ export function replyOf(reply: string): {
   };
 }
 
+/** The job's task (Make responsive, Make accessible, Break and fix), for how its looks are judged; none for the others. */
+function taskKind(job: Job): TaskRequest["kind"] | undefined {
+  const kind = job.changeSet.request?.kind;
+  return TASK_KINDS.find((k) => k === kind);
+}
+
 /** A look, in a few words for the terminal: `1 at 375px, 1 hovered`. */
 export function describeLooks(looks: LookRequest[]): string {
   return looks
-    .map((l) => [l.variant ? `version ${l.variant}` : "", l.selector ?? (l.variant && (l.element ?? 1) === 1 ? "" : String(l.element ?? 1)), l.width ? `at ${l.width}px` : "", l.state ? `${l.inside ? `\`${l.inside}\` ` : ""}${l.state === "hover" ? "hovered" : "focused"}` : ""].filter(Boolean).join(" "))
+    .map((l) => [l.variant ? `version ${l.variant}` : "", l.selector ?? (l.variant && (l.element ?? 1) === 1 ? "" : String(l.element ?? 1)), l.content ? `with ${LOOK_CONTENTS[l.content]}` : "", l.width ? `at ${l.width}px` : "", l.state ? `${l.inside ? `\`${l.inside}\` ` : ""}${l.state === "hover" ? "hovered" : "focused"}` : ""].filter(Boolean).join(" "))
     .join(", ");
 }
 

@@ -134,6 +134,18 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
+/**
+ * One kind of odd content put into `root` (a look's `content`, LookRequest), as the stress test puts it in, then its
+ * images given time to load. False when the element has nothing it changes (no text, no list, no images).
+ */
+export async function withContent(root: Element, id: string): Promise<boolean> {
+  const scenario = SCENARIOS.find((s) => s.id === id);
+  if (!scenario?.applies(root)) return false;
+  scenario.apply(root, root.ownerDocument);
+  await imagesSettled(root);
+  return true;
+}
+
 /** Repeated items: two or more children alike (same tag and classes), the element's own lists and those inside it. */
 function lists(root: Element): Array<{ items: Element[] }> {
   const out: Array<{ items: Element[] }> = [];

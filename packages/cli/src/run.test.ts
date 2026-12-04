@@ -296,7 +296,11 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     expect(lines.some((l) => l.includes("Looking: version 1") && !l.includes("version 1 1"))).toBe(true);
   });
 
-  it("Make responsive: the agent sees it at the widths it asks for, and judges it width by width", async () => {
+  it.each([
+    ["responsive", "width by width"],
+    ["accessible", "is each focus style clearly visible"],
+    ["break-and-fix", "with each odd content"],
+  ])("%s: the agent sees what it changed, and judges it the task's way", async (kind, judged) => {
     const { page, runs } = await setup();
     const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
     let answered = 0;
@@ -308,10 +312,10 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
       }
     }, 20);
     cleanup.push(() => clearInterval(answer));
-    await page.post("/jobs", { id: "r1", changeSet: changeSet("r1", { edits: [], note: "LOOK_ME", request: { kind: "responsive", target, breakpoints: [768] } }) });
+    await page.post("/jobs", { id: "r1", changeSet: changeSet("r1", { edits: [], note: "LOOK_ME", request: { kind, target, breakpoints: [768] } as ChangeSet["request"] }) });
     await until(() => page.job("r1")?.status === "done");
-    expect(runs()[0]?.prompt).toContain("See it at each width before you finish");
-    expect(runs()[1]?.prompt).toContain("width by width");
+    expect(runs()[0]?.prompt).toMatch(/\*\*See .+ before you finish\.\*\*/);
+    expect(runs()[1]?.prompt).toContain(judged);
     expect(page.job("r1")?.looked).toBe(1);
   });
 

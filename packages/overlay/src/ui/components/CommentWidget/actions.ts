@@ -2,11 +2,11 @@ import type { CommentAction } from "@pilot/protocol";
 
 /**
  * What the comment box's `/` menu offers: the designer's skills (see
- * matchSkills), after Pilot's own two, listed as skills: Props, on a
- * component's instance (Pilot's name in the row's corner, where a skill's
- * author goes), then pilot-make-responsive, pilot-break-and-fix,
- * pilot-make-accessible and pilot-variants (named as skills): Pilot's own
- * tasks, each checked by Pilot on the page. The rest of Pilot's tasks
+ * matchSkills), after Pilot's own, listed as skills: pilot-variants first,
+ * then Props, on a component's instance (Pilot's name in the row's corner,
+ * where a skill's author goes), then pilot-make-responsive,
+ * pilot-break-and-fix and pilot-make-accessible (named as skills): Pilot's
+ * own tasks, each checked by Pilot on the page. The rest of Pilot's tasks
  * (Break and fix) and the previews of what was planned left the menu (the
  * owner's call, 2026-11-24): the designer's skills, their team's own
  * workflows, are what `/` is for. `/` at the start of any word opens it
@@ -34,6 +34,15 @@ export interface Action {
 export const PILOT_AUTHOR = "Pilot";
 
 export const ACTIONS: Action[] = [
+  {
+    // First of Pilot's (the owner's call, 2026-12-04). The agent proposes versions as plain CSS (no code); Pilot
+    // shows them on the page and checks each.
+    id: "variants",
+    command: "pilot-variants",
+    name: "pilot-variants",
+    description: "Three versions to try on the page, compared by Pilot's checks",
+    also: ["versions"],
+  },
   {
     id: "props",
     command: "props",
@@ -64,14 +73,6 @@ export const ACTIONS: Action[] = [
     name: "pilot-make-accessible",
     description: "Fix contrast, names, focus and tap targets, without changing the layout",
   },
-  {
-    // The agent proposes versions as plain CSS (no code); Pilot shows them on the page and checks each.
-    id: "variants",
-    command: "pilot-variants",
-    name: "pilot-variants",
-    description: "Three versions to try on the page, compared by Pilot's checks",
-    also: ["versions"],
-  },
 ];
 
 /** The `/` being typed right before the caret (at the start, or after a space), and what follows it; null otherwise. */
@@ -95,7 +96,7 @@ export function withoutQuery(text: string, at: { start: number; query: string })
 /** The actions for what's typed after `/`: by command or name, those that start with it first. */
 export function matchActions(typed: string, context: { component?: boolean } = {}): Action[] {
   const query = typed.toLowerCase();
-  // A component's (Props) only on a component's instance, and first there: it's what that selection is most likely for.
+  // A component's (Props) only on a component's instance, right after pilot-variants: it's what that selection is most likely for.
   const offered = ACTIONS.filter((a) => !a.forComponent || context.component);
   if (!query) return offered;
   // A word of its name or command finds it, as a skill's (`responsive`, `make`, `pilot`).

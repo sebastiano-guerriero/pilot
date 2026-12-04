@@ -474,12 +474,27 @@ export interface LookRequest {
   state?: LookState;
   /** A CSS selector for the element inside it that takes the state (a button in a card); the element itself when absent. */
   inside?: string;
+  /**
+   * Odd content put into it first, as Pilot's stress test does (Break and fix): its texts made long, a long word added,
+   * its lists given many more items, its images broken or of odd shapes. In Pilot's copy only; the usual content when absent.
+   */
+  content?: LookContent;
   /** A `variants` job: the version to show (1: the first of the versions it's proposing); the original when absent. */
   variant?: number;
 }
 
 export const LOOK_STATES = ["hover", "focus"] as const;
 export type LookState = (typeof LOOK_STATES)[number];
+/** The stress test's odd content a look can show (`content`), in words for the agent's labels. */
+export const LOOK_CONTENTS = {
+  "long-text": "long text",
+  "long-word": "a long word with no spaces (a URL)",
+  "many-items": "many more items",
+  "broken-images": "images that fail to load",
+  "wide-images": "very wide images",
+  "tall-images": "very tall images",
+} as const;
+export type LookContent = keyof typeof LOOK_CONTENTS;
 /** Pictures at most, per look (each version at two widths). */
 export const MAX_LOOKS = 6;
 /** Looks at most, per run: then the agent finishes with what it has. */
@@ -488,7 +503,7 @@ export const MAX_LOOK_ROUNDS = 3;
 export const LOOK_WIDTHS = { min: 280, max: 2560 } as const;
 
 /**
- * The agent's `look`, checked: an element's number, a width in range, a known state, a selector with nothing that
+ * The agent's `look`, checked: an element's number, a width in range, a known state and content, a selector with nothing that
  * isn't one (no braces, angle brackets or semicolons), up to MAX_LOOKS; the same look once.
  */
 export function looksOf(value: unknown): LookRequest[] | undefined {
@@ -505,6 +520,7 @@ export function looksOf(value: unknown): LookRequest[] | undefined {
     const width = l?.width;
     if (typeof width === "number" && Number.isFinite(width)) look.width = Math.round(Math.min(LOOK_WIDTHS.max, Math.max(LOOK_WIDTHS.min, width)));
     if (LOOK_STATES.includes(l?.state as LookState)) look.state = l?.state as LookState;
+    if (typeof l?.content === "string" && Object.hasOwn(LOOK_CONTENTS, l.content)) look.content = l.content as LookContent;
     if (Number.isInteger(l?.variant) && (l?.variant as number) >= 1 && (l?.variant as number) <= MAX_VARIANTS) look.variant = l?.variant as number;
     const inside = plainSelector(l?.inside);
     if (look.state && inside) look.inside = inside;
@@ -561,11 +577,11 @@ export function asksToMake(changeSet: ChangeSet): boolean {
 /**
  * Whether the agent may look at what it made during its run (LookRequest): a comment that asks it to make something
  * (asksToMake), a `variants` job, whose versions it sees on the page before it proposes them (`variant`, the draft
- * versions sent with the look), or Make responsive, which it sees at each width.
+ * versions sent with the look), or one of Pilot's tasks: Make responsive at each width, Make accessible focused, Break and
+ * fix with odd content (`content`).
  */
 export function canLook(changeSet: ChangeSet): boolean {
-  const kind = changeSet.request?.kind;
-  return asksToMake(changeSet) || kind === "variants" || kind === "responsive";
+  return asksToMake(changeSet) || ["variants", "responsive", "accessible", "break-and-fix"].includes(changeSet.request?.kind ?? "");
 }
 
 /**

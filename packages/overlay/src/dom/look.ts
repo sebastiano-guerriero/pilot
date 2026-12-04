@@ -1,4 +1,5 @@
 import type { LookRequest, LookState } from "@pilot/protocol";
+import { withContent } from "../checks/stress.ts";
 import { buildCheck, inFrame, type Measured, measure, pageCopy, problemLines } from "../checks/widths.ts";
 import { elementPicture } from "./picture.ts";
 
@@ -8,7 +9,8 @@ import { elementPicture } from "./picture.ts";
  * shows now (their edits in, `pageCopy({ live })`) in a hidden frame, laid out at the look's width (the designer's
  * when it has none), the state forced in the copy's stylesheets only: the page itself is never resized, hovered,
  * focused or moved, and the picture shows the page at rest, not what the mouse happens to be over (the live page
- * drew a `group-hover` the designer's mouse was on, 2026-12-04).
+ * drew a `group-hover` the designer's mouse was on, 2026-12-04). With `content`, the stress test's odd content is put
+ * into it first (Break and fix), in the copy only.
  */
 export interface DrawnLook {
   png: Blob | null;
@@ -34,6 +36,12 @@ export async function drawLook(selector: string, look: LookRequest, url: string,
     url,
     selector,
     async (doc, at) => {
+      // Odd content first (Break and fix), so what's measured at each width has it.
+      if (look.content) {
+        const first = doc.querySelector(selector);
+        if (!first) return { png: null, error: "It isn't in Pilot's copy of the page." };
+        if (!(await withContent(first, look.content))) return { png: null, error: "It has nothing that content changes (no text, list or images there)." };
+      }
       // The width check at the designer's width first: what spills there too isn't news.
       const measured = new Map<number, Measured>();
       if (width !== designer) {

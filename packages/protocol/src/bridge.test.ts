@@ -182,6 +182,9 @@ describe("looks (the agent seeing what it made)", () => {
     ).toEqual([{ element: 1 }, { element: 2, width: 280 }, { element: 1, width: 2560, state: "hover", inside: ".cta" }, { element: 1, state: "focus" }]);
     // What the agent made outside the job's elements, by a selector: the element's number isn't needed.
     expect(looksOf([{ selector: ".trust-points", width: 375 }, { selector: "a{}" }, { selector: "" }])).toEqual([{ selector: ".trust-points", width: 375 }]);
+    // The stress test's odd content, by its name.
+    expect(looksOf([{ content: "long-text", width: 375 }, { content: "lorem" }])).toEqual([{ element: 1, content: "long-text", width: 375 }, { element: 1 }]);
+    expect(looksOf([{ content: "toString" }])).toEqual([{ element: 1 }]);
     // A version of a variants job, by its number (1 to 3).
     expect(looksOf([{ variant: 2, width: 375 }, { variant: 4 }, { variant: 0 }])).toEqual([{ element: 1, variant: 2, width: 375 }, { element: 1 }]);
     // The same look once, up to six.
@@ -215,9 +218,9 @@ describe("looks (the agent seeing what it made)", () => {
     // pilot-variants: the versions are looked at too, but there's nothing in the code for the review to judge.
     const variants = { ...set([]), request: { kind: "variants", target, breakpoints: [] } } as unknown as ChangeSet;
     expect([canLook(variants), asksToMake(variants)]).toEqual([true, false]);
-    // Make responsive: the agent sees it at each width; the other tasks don't look.
+    // Pilot's tasks: Make responsive at each width, Make accessible focused, Break and fix with odd content.
     const task = (kind: string) => ({ ...set([]), request: { kind, target, breakpoints: [768] } }) as unknown as ChangeSet;
-    expect(["responsive", "accessible", "break-and-fix"].map((k) => canLook(task(k)))).toEqual([true, false, false]);
+    expect(["responsive", "accessible", "break-and-fix", "props"].map((k) => canLook(task(k)))).toEqual([true, true, true, false]);
     expect(asksToMake(task("responsive"))).toBe(false);
     expect(asksToMake(set([{ from: "designer", text: "Add a pricing table", at: "" }]))).toBe(true);
   });

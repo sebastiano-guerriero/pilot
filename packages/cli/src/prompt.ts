@@ -1,5 +1,8 @@
-import type { Job, LookRequest, LookResult, Variant } from "@pilot/protocol";
-import { canLook, formatPrompt, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
+import type { Job, LookContent, LookRequest, LookResult, TaskRequest, Variant } from "@pilot/protocol";
+import { canLook, formatPrompt, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
+
+/** One of Pilot's tasks (Make responsive, Make accessible, Break and fix). */
+type TaskKind = TaskRequest["kind"];
 
 /**
  * What the agent reads for a job Pilot runs it for (run.ts): the change
@@ -114,6 +117,33 @@ function lookAsk(job: Job, several: boolean): string[] {
       "",
     ];
   }
+  if (request?.kind === "accessible") {
+    const element = several ? '"element": 1, ' : "";
+    return [
+      `**See what you changed before you finish.** After your edits, end your turn with \`look\` in that block instead of your notes: Pilot shows you pictures of ${several ? "the elements" : "the element"} as the designer's page shows it (their data and edits in), focused when you ask, at the window width you ask. Look at them as a designer would, fix what's wrong, and look again or finish with your notes. Look at each control whose focus style you changed, focused, and at the designer's width when you changed colors. Up to ${MAX_LOOK_ROUNDS} looks, ${MAX_LOOKS} pictures each:`,
+      "",
+      "```pilot",
+      `{"look": [{${element.replace(/, $/, "")}}, {${element}"state": "focus", "inside": ".the-button"}, {${element}"state": "focus", "inside": "a.the-link"}]}`,
+      "```",
+      "",
+      `${several ? "`element`: the number of the element, as numbered above. " : ""}\`state\`: \`focus\` (as the keyboard focuses it, \`:focus-visible\` included), or \`hover\`, of the element or of \`inside\` (a CSS selector for the control inside it). \`width\`: the window's, in px; the designer's when you leave it out.`,
+      "",
+    ];
+  }
+  if (request?.kind === "break-and-fix") {
+    const element = several ? '"element": 1, ' : "";
+    const tried = contentsTried(request.tested);
+    return [
+      `**See it with odd content before you finish.** After your fixes, end your turn with \`look\` in that block instead of your notes: Pilot puts the odd content you name into its copy of the page, as its stress test does (the page itself never changes), and shows you pictures of ${several ? "the elements" : "the element"} with it, at the window width you ask, and what its width check measures there. Look at them as a designer would, fix what's wrong, and look again or finish with your notes. Look with each content that broke it, at the widths it broke at, and once with its usual content, to see its look is unchanged. Up to ${MAX_LOOK_ROUNDS} looks, ${MAX_LOOKS} pictures each:`,
+      "",
+      "```pilot",
+      `{"look": [{${element.replace(/, $/, "")}}, ${tried.map((c) => `{${element}"content": "${c}", "width": 375}`).join(", ")}]}`,
+      "```",
+      "",
+      `\`content\`: ${(Object.keys(LOOK_CONTENTS) as LookContent[]).map((c) => `\`${c}\` (${LOOK_CONTENTS[c]})`).join(", ")}; its usual content when you leave it out. ${several ? "`element`: the number of the element, as numbered above. " : ""}\`width\`: the window's, in px; the designer's when you leave it out.`,
+      "",
+    ];
+  }
   return [
     `**See what you made before you finish.** When you made or restyled something visible, end your turn after your edits with \`look\` in that block instead of your notes: Pilot shows you pictures of what you made as the designer's page shows it (their data and edits in), with the window at the width you ask, in the state you ask. Look at them as a designer would, fix what's wrong, and look again or finish with your notes. Look at the designer's width first, then a phone's (375) when it's laid out in rows or columns, then hovered or focused when it reacts. Up to ${MAX_LOOK_ROUNDS} looks, ${MAX_LOOKS} pictures each:`,
     "",
@@ -124,6 +154,13 @@ function lookAsk(job: Job, several: boolean): string[] {
     `\`element\`: ${several ? "the number of the element, as numbered above" : "1, the element above"}; or \`selector\` instead, a CSS selector for what you made when it isn't inside ${several ? "them" : "it"} (a row you added after it: its first match on the page), so the picture shows what you made. \`width\`: the window's, in px; the designer's when you leave it out. \`state\`: ${states}, of the element or of \`inside\` (a CSS selector for an element inside it).`,
     "",
   ];
+}
+
+/** Break and fix's example contents: the ones Pilot's stress test tried (BreakFixRequest.tested, by their words), long text first. */
+function contentsTried(tested?: string): LookContent[] {
+  const all = Object.keys(LOOK_CONTENTS) as LookContent[];
+  const tried = tested ? all.filter((c) => tested.includes(LOOK_CONTENTS[c])) : [];
+  return (tried.length ? tried : ["long-text" as const]).slice(0, MAX_LOOKS - 1);
 }
 
 /** A Make responsive look's example widths: a phone, the page's first breakpoints and 1px below each, a wide desktop. */
@@ -137,9 +174,10 @@ function lookWidths(breakpoints: number[]): number[] {
  * shown to the agent (its path; Codex gets them as images too), and what Pilot measured there. `left`: the looks it may
  * still ask for. `results` null: the designer's page didn't answer (closed, reloading), said so it finishes without.
  * `variants`: a `variants` job's versions as they stand (their names label the pictures, and the reply gives them again).
- * `responsive`: a Make responsive job, judged width by width.
+ * `task`: one of Pilot's tasks, judged its way (Make responsive width by width, Make accessible focused, Break and fix
+ * with odd content).
  */
-export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, left: number, { variants, responsive = false }: { variants?: Variant[]; responsive?: boolean } = {}): string {
+export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, left: number, { variants, task }: { variants?: Variant[]; task?: TaskKind } = {}): string {
   const finish = variants
     ? "reply as asked before: your notes for the designer and, in that block, your `variants` in full (changed or not)."
     : "reply as asked before: your notes for the designer, with the rest of that block if any.";
@@ -159,7 +197,11 @@ export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, l
   }
   lines.push(
     "",
-    responsive
+    task === "accessible"
+      ? "Open each picture and look at it as a designer would: is each focus style clearly visible against what's around it (not lost on its background, not clipped by its container), in the project's style, and does it fit the design? Do the colors you changed still look like the design, and read well? Is the look otherwise unchanged? Fix what's wrong in the code, the project's way."
+      : task === "break-and-fix"
+      ? "Open each picture and look at it as a designer would, with each odd content: does the layout hold (nothing sticking out, overlapping, squeezed or stretched, rows still aligned), is cut text cut cleanly (an ellipsis, a few clamped lines), do odd images keep their frame (cropped or contained, no broken-image box, no jump), and with its usual content does it look as it did? Fix what's wrong in the code, the project's way."
+      : task === "responsive"
       ? "Open each picture and look at it as a designer would, width by width: does the layout fit the width (nothing cramped, squeezed into a column too narrow to read, stretched too wide, cut off or overflowing), do text and images keep a size that reads well there, does the order still make sense when it stacks, are buttons and links easy to tap on a phone, and is it unchanged at the designer's width? Fix what's wrong in the code, the project's way."
       : variants
       ? "Open each picture and look at it as a designer would: does each version do what the brief asked, at its best, and differ from the others in a way worth choosing between? Does it belong to the page around it, and is it finished (nothing cramped, cut off, overflowing, stray or nearly aligned, the hierarchy clear)? Change the versions where they fall short."
@@ -175,10 +217,11 @@ export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, l
 /** A look in words: `Element 1, at 375px, \`.cta\` inside it hovered`; a version's by its name. */
 function lookLabel(look: LookRequest, variants?: Variant[]): string {
   const state = look.state ? `${look.inside ? `\`${look.inside}\` inside it ` : ""}${look.state === "hover" ? "hovered" : "focused"}` : "";
+  const content = look.content ? `with ${LOOK_CONTENTS[look.content]}` : "";
   const name = look.variant ? variants?.[look.variant - 1]?.name : undefined;
   const version = variants ? (look.variant ? `Version ${look.variant}${name ? ` (${name})` : ""}` : "The original") : "";
   const what = look.selector ? `\`${look.selector}\`` : version ? (look.element && look.element > 1 ? `element ${look.element}` : "") : `Element ${look.element ?? 1}`;
-  return [[version, what].filter(Boolean).join(", "), look.width ? `at ${look.width}px` : "at the designer's width", state].filter(Boolean).join(", ");
+  return [[version, what].filter(Boolean).join(", "), content, look.width ? `at ${look.width}px` : "at the designer's width", state].filter(Boolean).join(", ");
 }
 
 /**

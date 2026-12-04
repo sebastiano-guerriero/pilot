@@ -174,7 +174,7 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] Looks: during its run, a comment's agent asks to see what it made (an element at a window width, hovered or focused) and Pilot draws it on the designer's page, up to three times; no permission or setup
 - [x] Looks for pilot-variants: the agent sees each version drawn from Pilot's copy of the page before it replies
 - [x] Looks for Make responsive: the agent sees it at a phone, around the breakpoints it changed and on a wide desktop
-- [ ] Looks for Make accessible (focus rings) and Break and fix (Pilot's stressed copy of the page)
+- [x] Looks for Make accessible (its focus styles, focused) and Break and fix (Pilot's odd content put into its copy of the page)
 - [ ] Looks in dark or light, and at an animation's steps
 - [ ] Design notes the project keeps: after a version or comment is sent, the agent notes what the designer picked and corrected in the project's design doc, read by every later job
 - [ ] Variants: skills the designer picks for taste (several), with the prompt's brief and review
