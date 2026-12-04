@@ -208,6 +208,24 @@ describe("looks", () => {
     expect(lookPrompt([looks[0]!], [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }], 0)).toContain("No looks left");
   });
 
+  it("Make responsive: the agent is asked to see it at each width, from the page's breakpoints, and judges it width by width", () => {
+    const responsive = (breakpoints: number[], ...selectors: string[]) => {
+      const job = jobOf(...selectors);
+      const [first, ...others] = selectors.map(target);
+      (job.changeSet as { request?: unknown }).request = { kind: "responsive", target: first, ...(others.length ? { others } : {}), breakpoints };
+      return jobPrompt(job);
+    };
+    const prompt = responsive([640, 768, 1024, 1280], ".card");
+    expect(prompt).toContain("See it at each width before you finish");
+    expect(prompt).toContain('{"look": [{"width": 375}, {"width": 639}, {"width": 640}, {"width": 767}, {"width": 768}, {"width": 1440}]}');
+    expect(prompt).toContain("if this run lets you look");
+    expect(responsive([], ".a", ".b")).toContain('{"look": [{"element": 1, "width": 375}, {"element": 1, "width": 1440}]}');
+    const looks = [{ element: 1, width: 375 }];
+    const after = lookPrompt(looks, [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }], 2, { responsive: true });
+    expect(after).toContain("width by width");
+    expect(after).toContain("- Element 1, at 375px: `/p/a.png`");
+  });
+
   it("pilot-variants: the agent is asked to see its versions, named in what Pilot drew, and to give them back in full", () => {
     const job = jobOf(".card");
     (job.changeSet as { request?: unknown }).request = { kind: "variants", target: target(".card"), breakpoints: [] };
@@ -216,10 +234,10 @@ describe("looks", () => {
     expect(footer).toContain('"look": [{"variant": 1}, {"variant": 2}, {"variant": 3}, {"variant": 1, "width": 375}]');
     const variants = [{ name: "Airy", changes: [] }, { name: "Dense", changes: [] }];
     const looks = [{ element: 1, variant: 2, width: 375 }, { element: 1 }];
-    const prompt = lookPrompt(looks, [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }, { look: looks[1]!, picture: { id: "b.png", path: "/p/b.png" } }], 0, variants);
+    const prompt = lookPrompt(looks, [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }, { look: looks[1]!, picture: { id: "b.png", path: "/p/b.png" } }], 0, { variants });
     expect(prompt).toContain("- Version 2 (Dense), at 375px: `/p/a.png`");
     expect(prompt).toContain("- The original, at the designer's width: `/p/b.png`");
     expect(prompt).toContain("your `variants` in full");
-    expect(lookPrompt(looks, null, 1, variants)).toContain("your `variants` in full");
+    expect(lookPrompt(looks, null, 1, { variants })).toContain("your `variants` in full");
   });
 });

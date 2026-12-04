@@ -489,7 +489,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       const results = await whileActive(active, bridge.look(job.id, reply.look, draft).catch(() => null));
       if (stop.signal.aborted) break;
       const images = (results ?? []).flatMap((r) => (r.picture?.path ? [r.picture.path] : []));
-      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, draft), { resume: result.session, images, signal: stop.signal, onOutput: active });
+      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, { variants: draft, responsive: job.changeSet.request?.kind === "responsive" }), { resume: result.session, images, signal: stop.signal, onOutput: active });
       if (stop.signal.aborted || !next.reply) break;
       result = { ...next, session: next.session ?? result.session, refused: [...(result.refused ?? []), ...(next.refused ?? [])] };
       reply = replyOf(next.reply);

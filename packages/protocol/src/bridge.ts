@@ -560,11 +560,12 @@ export function asksToMake(changeSet: ChangeSet): boolean {
 
 /**
  * Whether the agent may look at what it made during its run (LookRequest): a comment that asks it to make something
- * (asksToMake), or a `variants` job, whose versions it sees on the page before it proposes them (`variant`, the draft
- * versions sent with the look).
+ * (asksToMake), a `variants` job, whose versions it sees on the page before it proposes them (`variant`, the draft
+ * versions sent with the look), or Make responsive, which it sees at each width.
  */
 export function canLook(changeSet: ChangeSet): boolean {
-  return asksToMake(changeSet) || changeSet.request?.kind === "variants";
+  const kind = changeSet.request?.kind;
+  return asksToMake(changeSet) || kind === "variants" || kind === "responsive";
 }
 
 /**

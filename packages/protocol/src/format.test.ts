@@ -255,7 +255,7 @@ describe("formatPrompt", () => {
     expect(text).toContain("- Selector: `section.hero > h1`");
     expect(text).toContain("breakpoints (the widths its media queries test): 640px, 768px, 1024px");
     expect(text).toContain("**Find similar components**");
-    expect(text).toContain("**Check every width from the code**");
+    expect(text).toContain("**Check every width**: work out from the code");
     expect(text).toContain("An advanced task");
     expect(text).not.toContain("| Property |");
     // No breakpoints in the page's CSS.
@@ -395,7 +395,7 @@ describe("formatPrompt", () => {
     ];
     for (const set of sets) expect(formatPrompt(set)).not.toMatch(/pilot_(done|check_widths|wait_for_edits)/);
     expect(formatPrompt(changeSet)).toContain("your reply's `pilot` block");
-    expect(formatPrompt(sets[1] as ChangeSet)).toMatch(/Check every width from the code/);
+    expect(formatPrompt(sets[1] as ChangeSet)).toMatch(/Check every width\*\*: work out from the code/);
     expect(formatPrompt(sets[1] as ChangeSet)).toContain("Pilot runs the width check once more");
     expect(formatPrompt(sets[3] as ChangeSet)).toContain("ask (the question in your reply's `pilot` block)");
     expect(formatPrompt(sets[4] as ChangeSet)).toContain("as `props` in your reply's `pilot` block");

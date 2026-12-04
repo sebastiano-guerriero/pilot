@@ -215,6 +215,10 @@ describe("looks (the agent seeing what it made)", () => {
     // pilot-variants: the versions are looked at too, but there's nothing in the code for the review to judge.
     const variants = { ...set([]), request: { kind: "variants", target, breakpoints: [] } } as unknown as ChangeSet;
     expect([canLook(variants), asksToMake(variants)]).toEqual([true, false]);
+    // Make responsive: the agent sees it at each width; the other tasks don't look.
+    const task = (kind: string) => ({ ...set([]), request: { kind, target, breakpoints: [768] } }) as unknown as ChangeSet;
+    expect(["responsive", "accessible", "break-and-fix"].map((k) => canLook(task(k)))).toEqual([true, false, false]);
+    expect(asksToMake(task("responsive"))).toBe(false);
     expect(asksToMake(set([{ from: "designer", text: "Add a pricing table", at: "" }]))).toBe(true);
   });
 });
