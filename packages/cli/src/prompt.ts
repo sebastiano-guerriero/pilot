@@ -1,4 +1,4 @@
-import type { Job, LookRequest, LookResult } from "@pilot/protocol";
+import type { Job, LookRequest, LookResult, Variant } from "@pilot/protocol";
 import { canLook, formatPrompt, LOOK_STATES, MAX_LOOK_ROUNDS, MAX_LOOKS, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
 
 /**
@@ -87,6 +87,18 @@ function runFooter(job: Job): string {
  */
 function lookAsk(job: Job, several: boolean): string[] {
   if (!canLook(job.changeSet)) return [];
+  const states = LOOK_STATES.map((s) => `\`${s}\``).join(" or ");
+  if (job.changeSet.request?.kind === "variants")
+    return [
+      `**See your versions before you finish.** Your versions aren't on the page yet: to see them as the designer would, end your turn with your \`variants\` as they stand and \`look\` in that block, instead of your notes. Pilot shows each version you name on the designer's page (their data and edits in), with the window at the width you ask, in the state you ask, and sends you the pictures. Look at them as a designer would, change the versions where they fall short (too alike, not what the brief asked, careless), and look again or finish with your notes and the versions. Look at each version at the designer's width first, then at a phone's (375) when its layout changes. Up to ${MAX_LOOK_ROUNDS} looks, ${MAX_LOOKS} pictures each:`,
+      "",
+      "```pilot",
+      '{"variants": [{"name": "…", "changes": []}, {"name": "…", "changes": []}, {"name": "…", "changes": []}], "look": [{"variant": 1}, {"variant": 2}, {"variant": 3}, {"variant": 1, "width": 375}]}',
+      "```",
+      "",
+      `\`variant\`: the version's number, in the order of your \`variants\` (the original as the page shows it now when you leave it out). \`element\`: the number of the element to draw, as numbered above (1 when you leave it out). \`width\`: the window's, in px; the designer's when you leave it out. \`state\`: ${states}, of the element or of \`inside\` (a CSS selector for an element inside it).`,
+      "",
+    ];
   return [
     `**See what you made before you finish.** When you made or restyled something visible, end your turn after your edits with \`look\` in that block instead of your notes: Pilot shows you pictures of what you made as the designer's page shows it (their data and edits in), with the window at the width you ask, in the state you ask. Look at them as a designer would, fix what's wrong, and look again or finish with your notes. Look at the designer's width first, then a phone's (375) when it's laid out in rows or columns, then hovered or focused when it reacts. Up to ${MAX_LOOK_ROUNDS} looks, ${MAX_LOOKS} pictures each:`,
     "",
@@ -94,7 +106,7 @@ function lookAsk(job: Job, several: boolean): string[] {
     '{"look": [{"element": 1}, {"element": 1, "width": 375}, {"selector": ".what-you-added"}, {"element": 1, "state": "hover", "inside": ".the-button"}]}',
     "```",
     "",
-    `\`element\`: ${several ? "the number of the element, as numbered above" : "1, the element above"}; or \`selector\` instead, a CSS selector for what you made when it isn't inside ${several ? "them" : "it"} (a row you added after it: its first match on the page), so the picture shows what you made. \`width\`: the window's, in px; the designer's when you leave it out. \`state\`: ${LOOK_STATES.map((s) => `\`${s}\``).join(" or ")}, of the element or of \`inside\` (a CSS selector for an element inside it).`,
+    `\`element\`: ${several ? "the number of the element, as numbered above" : "1, the element above"}; or \`selector\` instead, a CSS selector for what you made when it isn't inside ${several ? "them" : "it"} (a row you added after it: its first match on the page), so the picture shows what you made. \`width\`: the window's, in px; the designer's when you leave it out. \`state\`: ${states}, of the element or of \`inside\` (a CSS selector for an element inside it).`,
     "",
   ];
 }
@@ -103,9 +115,12 @@ function lookAsk(job: Job, several: boolean): string[] {
  * The run goes on after a look (`look` in the agent's reply): what Pilot drew on the designer's page, each picture
  * shown to the agent (its path; Codex gets them as images too), and what Pilot measured there. `left`: the looks it may
  * still ask for. `results` null: the designer's page didn't answer (closed, reloading), said so it finishes without.
+ * `variants`: a `variants` job's versions as they stand (their names label the pictures, and the reply gives them again).
  */
-export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, left: number): string {
-  const finish = "reply as asked before: your notes for the designer, with the rest of that block if any.";
+export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, left: number, variants?: Variant[]): string {
+  const finish = variants
+    ? "reply as asked before: your notes for the designer and, in that block, your `variants` in full (changed or not)."
+    : "reply as asked before: your notes for the designer, with the rest of that block if any.";
   if (!results?.length)
     return [
       "# Pilot: what you asked to see",
@@ -115,26 +130,31 @@ export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, l
   const lines = ["# Pilot: what you asked to see", "", "Pilot drew it on the designer's page, as they see it (their data and edits in):", ""];
   for (const look of looks) {
     const r = results.find((x) => JSON.stringify(x.look) === JSON.stringify(look));
-    const what = lookLabel(look);
+    const what = lookLabel(look, variants);
     if (r?.picture?.path) lines.push(`- ${what}: \`${r.picture.path}\``);
     else lines.push(`- ${what}: no picture. ${r?.error ?? "Pilot couldn't draw it."}`);
     for (const note of r?.notes ?? []) lines.push(`  - ${note}`);
   }
   lines.push(
     "",
-    "Open each picture and look at it as a designer would: does it belong to the page around it (type, spacing, colors, alignment), is it finished (nothing cramped, cut off, overflowing, stray or nearly aligned, the hierarchy clear), does it do what the comment asked, at its best? Fix what's wrong in the code, the project's way.",
+    variants
+      ? "Open each picture and look at it as a designer would: does each version do what the brief asked, at its best, and differ from the others in a way worth choosing between? Does it belong to the page around it, and is it finished (nothing cramped, cut off, overflowing, stray or nearly aligned, the hierarchy clear)? Change the versions where they fall short."
+      : "Open each picture and look at it as a designer would: does it belong to the page around it (type, spacing, colors, alignment), is it finished (nothing cramped, cut off, overflowing, stray or nearly aligned, the hierarchy clear), does it do what the comment asked, at its best? Fix what's wrong in the code, the project's way.",
     "",
     left > 0
-      ? `Then look again the same way (\`look\` in the block, ${left} more at most) if you changed something you want to see, or ${finish}`
+      ? `Then look again the same way (\`look\` in the block${variants ? ", with your `variants` as they stand" : ""}, ${left} more at most) if you changed something you want to see, or ${finish}`
       : `No looks left: ${finish}`,
   );
   return lines.join("\n");
 }
 
-/** A look in words: `Element 1 at 375px, \`.cta\` hovered`. */
-function lookLabel(look: LookRequest): string {
+/** A look in words: `Element 1, at 375px, \`.cta\` inside it hovered`; a version's by its name. */
+function lookLabel(look: LookRequest, variants?: Variant[]): string {
   const state = look.state ? `${look.inside ? `\`${look.inside}\` inside it ` : ""}${look.state === "hover" ? "hovered" : "focused"}` : "";
-  return [look.selector ? `\`${look.selector}\`` : `Element ${look.element ?? 1}`, look.width ? `at ${look.width}px` : "at the designer's width", state].filter(Boolean).join(", ");
+  const name = look.variant ? variants?.[look.variant - 1]?.name : undefined;
+  const version = variants ? (look.variant ? `Version ${look.variant}${name ? ` (${name})` : ""}` : "The original") : "";
+  const what = look.selector ? `\`${look.selector}\`` : version ? (look.element && look.element > 1 ? `element ${look.element}` : "") : `Element ${look.element ?? 1}`;
+  return [[version, what].filter(Boolean).join(", "), look.width ? `at ${look.width}px` : "at the designer's width", state].filter(Boolean).join(", ");
 }
 
 /**

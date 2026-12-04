@@ -130,8 +130,6 @@ interface CommentWidgetProps {
   variantOn?(jobId: string): number | null;
   /** Show a version of a `variants` job on the page (null: the original). */
   onVariant?(jobId: string, index: number | null): void;
-  /** Open a `variants` job's versions side by side. */
-  onCompareVariants?(jobId: string): void;
 }
 
 /** Resolve's shortcut, as the keyboard names it. */
@@ -246,7 +244,6 @@ export function CommentWidget({
   onStop,
   variantOn,
   onVariant,
-  onCompareVariants,
 }: CommentWidgetProps) {
   const ref = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -792,7 +789,6 @@ export function CommentWidget({
                                   reply={m.variants}
                                   on={variantOn?.(jobId) ?? null}
                                   onShow={(index) => onVariant?.(jobId, index)}
-                                  onCompare={onCompareVariants ? () => onCompareVariants(jobId) : undefined}
                                 />
                               </>
                             );

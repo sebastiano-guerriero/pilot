@@ -207,4 +207,19 @@ describe("looks", () => {
     expect(lookPrompt(looks, null, 2)).toContain("Don't ask again");
     expect(lookPrompt([looks[0]!], [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }], 0)).toContain("No looks left");
   });
+
+  it("pilot-variants: the agent is asked to see its versions, named in what Pilot drew, and to give them back in full", () => {
+    const job = jobOf(".card");
+    (job.changeSet as { request?: unknown }).request = { kind: "variants", target: target(".card"), breakpoints: [] };
+    const footer = jobPrompt(job);
+    expect(footer).toContain("See your versions before you finish");
+    expect(footer).toContain('"look": [{"variant": 1}, {"variant": 2}, {"variant": 3}, {"variant": 1, "width": 375}]');
+    const variants = [{ name: "Airy", changes: [] }, { name: "Dense", changes: [] }];
+    const looks = [{ element: 1, variant: 2, width: 375 }, { element: 1 }];
+    const prompt = lookPrompt(looks, [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }, { look: looks[1]!, picture: { id: "b.png", path: "/p/b.png" } }], 0, variants);
+    expect(prompt).toContain("- Version 2 (Dense), at 375px: `/p/a.png`");
+    expect(prompt).toContain("- The original, at the designer's width: `/p/b.png`");
+    expect(prompt).toContain("your `variants` in full");
+    expect(lookPrompt(looks, null, 1, variants)).toContain("your `variants` in full");
+  });
 });

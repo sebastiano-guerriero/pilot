@@ -1,4 +1,4 @@
-import type { AgentInfo, ChangeResult, CommentAttachment, FileToken, Job, LookRequest, LookResult, PageEvent, ProjectComponent, ProjectSkill, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, ChangeResult, CommentAttachment, FileToken, Job, LookRequest, LookResult, PageEvent, Variant, ProjectComponent, ProjectSkill, WidthCheck } from "@pilot/protocol";
 import { BRIDGE_VERSION, DEFAULT_BRIDGE_PORT } from "@pilot/protocol";
 
 /** Where the hub listens (see packages/cli: `npx usepilot`). */
@@ -58,7 +58,7 @@ export interface BridgeHandlers {
   /** An agent asks for a width check of a job's element (answered with postCheck). */
   onCheck?(requestId: string, jobId: string): void;
   /** A run's agent asks to see what it made (answered with postLook). */
-  onLook?(requestId: string, jobId: string, looks: LookRequest[]): void;
+  onLook?(requestId: string, jobId: string, looks: LookRequest[], variants?: Variant[]): void;
   /** The designer closed Pilot on this site, here or in another tab: close it. */
   onQuit?(): void;
 }
@@ -297,7 +297,7 @@ export class BridgeClient {
         this.handlers.onCheck?.(event.requestId, event.jobId);
         break;
       case "look":
-        this.handlers.onLook?.(event.requestId, event.jobId, event.looks);
+        this.handlers.onLook?.(event.requestId, event.jobId, event.looks, event.variants);
         break;
       case "quit":
         this.handlers.onQuit?.();

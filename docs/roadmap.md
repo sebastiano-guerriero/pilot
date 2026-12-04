@@ -172,10 +172,10 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] The review at other widths: what a comment makes holds up on a phone (said in the prompt), and Make responsive's width check measures it at a phone width and the page's breakpoints, only what it adds going back
 - [x] The review's picture: the result as the designer's page shows it goes with the follow-up, and something new a comment made is looked at once even with nothing measured wrong
 - [x] Looks: during its run, a comment's agent asks to see what it made (an element at a window width, hovered or focused) and Pilot draws it on the designer's page, up to three times; no permission or setup
-- [ ] Looks for pilot-variants (each version drawn from Pilot's copy of the page), in dark or light, and an animation's steps
+- [x] Looks for pilot-variants: the agent sees each version drawn from Pilot's copy of the page before it replies
+- [ ] Looks in dark or light, and at an animation's steps
 - [ ] Design notes the project keeps: after a version or comment is sent, the agent notes what the designer picked and corrected in the project's design doc, read by every later job
 - [ ] Variants: skills the designer picks for taste (several), with the prompt's brief and review
-- [x] Variants: a side-by-side strip of the original and each version, as live copies of the page at a phone width, the designer's and a wide desktop (plain look, for the design)
 - [ ] Variants that change structure (new elements, other markup), which CSS and texts can't say: the agent writing them as code on a branch, or a canvas, then switched like CSS ones
 - [ ] `pilot-use-tokens`: replace the element's hard-coded values (`#6d28d9`, `13px`) with the project's tokens, checked by Pilot as exactly: the element looks identical at every width (computed values unchanged), and its declared values now use the tokens. One of Pilot's own actions to add next (the owner, 2026-11-30: one to suggest if asked what to add next); for projects with a design system
 - [ ] Make accessible: the accessible name as screen readers compute it in full, and checks in the element's states (hover, open menus)

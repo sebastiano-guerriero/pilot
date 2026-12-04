@@ -484,13 +484,16 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     let reply = result.reply ? replyOf(result.reply) : undefined;
     for (let round = 1; reply?.look && result.session && round <= MAX_LOOK_ROUNDS && canLook(job.changeSet); round++) {
       out(`  ◦ Looking: ${describeLooks(reply.look)}`);
-      const results = await whileActive(active, bridge.look(job.id, reply.look).catch(() => null));
+      // A `variants` job's versions as they stand (the looks show them): kept if the next reply doesn't repeat them.
+      const draft = reply.variants;
+      const results = await whileActive(active, bridge.look(job.id, reply.look, draft).catch(() => null));
       if (stop.signal.aborted) break;
       const images = (results ?? []).flatMap((r) => (r.picture?.path ? [r.picture.path] : []));
-      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round), { resume: result.session, images, signal: stop.signal, onOutput: active });
+      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, draft), { resume: result.session, images, signal: stop.signal, onOutput: active });
       if (stop.signal.aborted || !next.reply) break;
       result = { ...next, session: next.session ?? result.session, refused: [...(result.refused ?? []), ...(next.refused ?? [])] };
       reply = replyOf(next.reply);
+      if (draft && !reply.variants) reply.variants = draft;
     }
     if (stop.signal.aborted) {
       ended = lease?.resume;
@@ -640,7 +643,7 @@ export function replyOf(reply: string): {
 /** A look, in a few words for the terminal: `1 at 375px, 1 hovered`. */
 export function describeLooks(looks: LookRequest[]): string {
   return looks
-    .map((l) => [l.selector ?? String(l.element ?? 1), l.width ? `at ${l.width}px` : "", l.state ? `${l.inside ? `\`${l.inside}\` ` : ""}${l.state === "hover" ? "hovered" : "focused"}` : ""].filter(Boolean).join(" "))
+    .map((l) => [l.variant ? `version ${l.variant}` : "", l.selector ?? (l.variant && (l.element ?? 1) === 1 ? "" : String(l.element ?? 1)), l.width ? `at ${l.width}px` : "", l.state ? `${l.inside ? `\`${l.inside}\` ` : ""}${l.state === "hover" ? "hovered" : "focused"}` : ""].filter(Boolean).join(" "))
     .join(", ");
 }
 

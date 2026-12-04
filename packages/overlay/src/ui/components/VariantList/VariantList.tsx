@@ -7,8 +7,6 @@ interface VariantListProps {
   on: number | null;
   /** Show a version on the page (null: the original). */
   onShow(index: number | null): void;
-  /** Open the side-by-side strip (VariantCompare). */
-  onCompare?(): void;
 }
 
 export { variantLetter };
@@ -77,7 +75,7 @@ export function fontLine(reply: VariantsReply, index: number | null): string | n
  * Under each, what Pilot's checks found (the original's, then each version's against it). A plain look, for the
  * owner to design.
  */
-export function VariantList({ reply, on, onShow, onCompare }: VariantListProps) {
+export function VariantList({ reply, on, onShow }: VariantListProps) {
   if (reply.used !== undefined) {
     const used = reply.list[reply.used];
     return <p class="variant-used">Sent {used ? `${variantLetter(reply.used)} · ${used.name}` : "it"} as edits.</p>;
@@ -112,18 +110,9 @@ export function VariantList({ reply, on, onShow, onCompare }: VariantListProps) 
     );
   };
   return (
-    <>
-      <ul class="variant-list" aria-label="Versions">
-        {row(null)}
-        {reply.list.map((_, i) => row(i))}
-      </ul>
-      {onCompare ? (
-        <div class="choices">
-          <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={onCompare}>
-            Compare side by side
-          </button>
-        </div>
-      ) : null}
-    </>
+    <ul class="variant-list" aria-label="Versions">
+      {row(null)}
+      {reply.list.map((_, i) => row(i))}
+    </ul>
   );
 }

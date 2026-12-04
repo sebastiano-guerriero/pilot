@@ -23,8 +23,11 @@ const STATE_ATTR = "data-pilot-look";
 
 const NOT_DRAWN = "Pilot couldn't draw it (an image from another site, or nothing showing).";
 
-/** `selector`: the element to draw, as it's found in the copy (its first match). */
-export async function drawLook(selector: string, look: LookRequest, url: string): Promise<DrawnLook> {
+/**
+ * `selector`: the element to draw, as it's found in the copy (its first match). `html`: the copy to draw it in (a
+ * version of a `variants` job, PilotSession.versionCopy); the page as it shows now by default.
+ */
+export async function drawLook(selector: string, look: LookRequest, url: string, html?: string): Promise<DrawnLook> {
   const designer = innerWidth;
   const width = look.width ?? designer;
   const drawn = await inFrame<DrawnLook>(
@@ -51,7 +54,7 @@ export async function drawLook(selector: string, look: LookRequest, url: string)
       const notes = width !== designer ? problemLines(buildCheck(selector, [designer, width], designer, measured)) : [];
       return { png, ...(notes.length ? { notes } : {}), ...(png ? {} : { error: NOT_DRAWN }) };
     },
-    pageCopy(document, { live: true }),
+    html ?? pageCopy(document, { live: true }),
   );
   return drawn ?? { png: null, error: "Pilot couldn't make a copy of the page to draw it in." };
 }

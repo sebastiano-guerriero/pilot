@@ -474,12 +474,14 @@ export interface LookRequest {
   state?: LookState;
   /** A CSS selector for the element inside it that takes the state (a button in a card); the element itself when absent. */
   inside?: string;
+  /** A `variants` job: the version to show (1: the first of the versions it's proposing); the original when absent. */
+  variant?: number;
 }
 
 export const LOOK_STATES = ["hover", "focus"] as const;
 export type LookState = (typeof LOOK_STATES)[number];
-/** Pictures at most, per look. */
-export const MAX_LOOKS = 4;
+/** Pictures at most, per look (each version at two widths). */
+export const MAX_LOOKS = 6;
 /** Looks at most, per run: then the agent finishes with what it has. */
 export const MAX_LOOK_ROUNDS = 3;
 /** The narrowest and widest window a look takes. */
@@ -503,6 +505,7 @@ export function looksOf(value: unknown): LookRequest[] | undefined {
     const width = l?.width;
     if (typeof width === "number" && Number.isFinite(width)) look.width = Math.round(Math.min(LOOK_WIDTHS.max, Math.max(LOOK_WIDTHS.min, width)));
     if (LOOK_STATES.includes(l?.state as LookState)) look.state = l?.state as LookState;
+    if (Number.isInteger(l?.variant) && (l?.variant as number) >= 1 && (l?.variant as number) <= MAX_VARIANTS) look.variant = l?.variant as number;
     const inside = plainSelector(l?.inside);
     if (look.state && inside) look.inside = inside;
     if (out.some((o) => JSON.stringify(o) === JSON.stringify(look))) continue;
@@ -544,15 +547,24 @@ export function lookResultsOf(value: unknown): LookResult[] | undefined {
 }
 
 /**
- * Whether the agent may look at what it made during the run: a comment with words (not a skill alone, not props set
- * from the thread), the work Pilot reviews. Edits sent alone and a picked version are the designer's decisions,
- * checked by Pilot as they are.
+ * Whether a comment asks the agent to make something (its latest message has words, not a skill alone or props set
+ * from the thread): Pilot reviews what it made, and the agent may look at it during its run. Edits sent alone and a
+ * picked version are the designer's decisions, checked by Pilot as they are.
  */
-export function canLook(changeSet: ChangeSet): boolean {
+export function asksToMake(changeSet: ChangeSet): boolean {
   const request = changeSet.request;
   if (request?.kind !== "comment") return false;
   const latest = [...request.thread].reverse().find((m) => m.from === "designer");
   return !!latest?.text.trim() && !latest.props;
+}
+
+/**
+ * Whether the agent may look at what it made during its run (LookRequest): a comment that asks it to make something
+ * (asksToMake), or a `variants` job, whose versions it sees on the page before it proposes them (`variant`, the draft
+ * versions sent with the look).
+ */
+export function canLook(changeSet: ChangeSet): boolean {
+  return asksToMake(changeSet) || changeSet.request?.kind === "variants";
 }
 
 /**
@@ -694,7 +706,7 @@ export type PageEvent =
   /** An agent asks for a width check of a job's element: the page that has the job posts it to `/checks/:requestId`. */
   | { type: "check"; requestId: string; jobId: string }
   /** A run's agent asks to see what it made (LookRequest): the page that has the job draws it and posts to `/looks/:requestId`. */
-  | { type: "look"; requestId: string; jobId: string; looks: LookRequest[] }
+  | { type: "look"; requestId: string; jobId: string; looks: LookRequest[]; variants?: Variant[] }
   /** The designer closed Pilot on this site (in this tab or another): close it here too. */
   | { type: "quit" };
 

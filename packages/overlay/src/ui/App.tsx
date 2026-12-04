@@ -30,7 +30,6 @@ import { actionsBox, type Busy, SelectionActions } from "./components/SelectionA
 import { type CommentOutcome, CommentWidget } from "./components/CommentWidget/CommentWidget.tsx";
 import { type MentionOption, mentionOptions } from "./components/CommentWidget/mentions.ts";
 import { Confetti } from "./components/Confetti/Confetti.tsx";
-import { VariantCompare } from "./components/VariantCompare/VariantCompare.tsx";
 import { thumbnail } from "../dom/thumbnail.ts";
 import { type Tool, Toolbar } from "./components/Toolbar/Toolbar.tsx";
 import { ViewportWidth } from "./components/ViewportWidth/ViewportWidth.tsx";
@@ -260,8 +259,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const [, setSessionTick] = useState(0);
   // Confetti bursts in flight (Mark as solved), each gone once it's over.
   const [bursts, setBursts] = useState<{ key: number; from: DOMRect }[]>([]);
-  // pilot-variants side by side: the job, and its copies of the page.
-  const [compare, setCompare] = useState<{ jobId: string; copies: Array<{ index: number | null; html: string | null }> } | null>(null);
   const burstKey = useRef(0);
   useEffect(() => session?.subscribe(() => setSessionTick((n) => n + 1)), [session]);
   useEffect(() => history.subscribe(() => setSessionTick((n) => n + 1)), [history]);
@@ -729,22 +726,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           />
         ),
       )}
-      {/* pilot-variants side by side: the copies made when it opened (open it again for later tweaks). */}
-      {compare && session
-        ? (() => {
-            const reply = session.variantsOf(compare.jobId);
-            return reply && reply.used === undefined ? (
-              <VariantCompare
-                reply={reply}
-                copies={compare.copies}
-                on={session.variantOn(compare.jobId)}
-                designerWidth={viewportWidth}
-                onShow={(index) => session.showVariant(compare.jobId, index)}
-                onClose={() => setCompare(null)}
-              />
-            ) : null;
-          })()
-        : null}
       {bursts.map((burst) => (
         <Confetti key={burst.key} from={burst.from} onDone={() => setBursts((all) => all.filter((b) => b !== burst))} />
       ))}
@@ -838,10 +819,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               autoFocus={selected.from !== "dom"}
               variantOn={(jobId) => session?.variantOn(jobId) ?? null}
               onVariant={(jobId, index) => session?.showVariant(jobId, index)}
-              onCompareVariants={(jobId) => {
-                const copies = session?.variantCopies(jobId);
-                if (copies) setCompare({ jobId, copies });
-              }}
             />
           ) : (
             <PropertyDialog

@@ -270,7 +270,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     case "look": {
       const looks = looksOf(d.looks);
       if (!d.jobId || !looks) return json(res, 400, { error: "jobId and looks needed" });
-      const results = await hub.look(d.jobId, looks, Math.min(d.timeoutMs ?? LOOK_TIMEOUT, 2 * 60_000));
+      const results = await hub.look(d.jobId, looks, Math.min(d.timeoutMs ?? LOOK_TIMEOUT, 2 * 60_000), variantsOf(d.variants));
       return json(res, 200, { results });
     }
     case "setup":

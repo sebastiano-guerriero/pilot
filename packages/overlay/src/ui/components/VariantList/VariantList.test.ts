@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { VariantsReply } from "../../../bridge/session.ts";
-import { compareWidths } from "../VariantCompare/VariantCompare.tsx";
 import { checkLine, fontLine, systemLine, variantLetter } from "./VariantList.tsx";
 
 const reply = (checks: VariantsReply["checks"]): VariantsReply => ({
@@ -64,12 +63,5 @@ describe("checkLine", () => {
 
   it("letters", () => {
     expect([0, 1, 2].map(variantLetter)).toEqual(["A", "B", "C"]);
-  });
-});
-
-describe("compareWidths", () => {
-  it("a phone, the designer's, a wide desktop; the designer's once when it's one of them", () => {
-    expect(compareWidths(1180).map((w) => w.width)).toEqual([375, 1180, 1440]);
-    expect(compareWidths(1440).map((w) => w.label)).toEqual(["Phone", "Yours"]);
   });
 });

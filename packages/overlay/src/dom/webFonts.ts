@@ -6,7 +6,7 @@ import type { Variant, WebFont } from "@pilot/protocol";
  * page or anything in its code, and taken out when no version shown uses them. Only the version the designer sends
  * reaches the code, where the agent adds its typeface the project's way.
  *
- * Copies of the page (Pilot's checks, the compare strip) get the same faces as `@font-face` rules (`css`).
+ * Copies of the page (Pilot's checks, the agent's looks) get the same faces as `@font-face` rules (`css`).
  */
 
 /** Google Fonts' stylesheet API: one family, its weights and styles, the font files for this browser. */
@@ -190,11 +190,6 @@ export class WebFonts {
   /** The `@font-face` rules of these typefaces, for a copy of the page (loaded first). */
   async css(fonts: readonly WebFont[]): Promise<string> {
     await Promise.all(fonts.map((f) => this.load(f)));
-    return this.cssNow(fonts);
-  }
-
-  /** The same, from what's loaded already (the compare strip, after the checks have loaded them). */
-  cssNow(fonts: readonly WebFont[]): string {
     return fonts
       .map((f) => this.loaded.get(fontKey(f)))
       .flatMap((r) => (r && "css" in r ? [r.css] : []))

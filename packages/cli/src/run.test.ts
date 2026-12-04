@@ -24,7 +24,8 @@ const changeSet = (id: string, extra: Partial<ChangeSet> = {}): ChangeSet => ({
  * A stand-in for Claude Code's command-line tool: logs each run (its
  * arguments and the prompt from stdin) and prints a stream like the real one.
  * The prompt steers it: FAIL fails every run, FAIL_ONCE the first, SLOW never
- * ends, NOT_SIGNED_IN says so, ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown).
+ * ends, NOT_SIGNED_IN says so, ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown),
+ * LOOK_VERSIONS proposes a version and asks to see it.
  */
 const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -44,7 +45,8 @@ process.stdin.on("end", () => {
   say({ type: "assistant", message: { content: [{ type: "text", text: "Looking." }] } });
   const ask = prompt.includes("ASK") ? '\\n\\n\`\`\`pilot\\n{"question": {"text": "All cards, or only this one?", "choices": ["All of them", "Only this"]}}\\n\`\`\`' : "";
   const looked = prompt.includes("# Pilot: what you asked to see");
-  const look = prompt.includes("LOOK_ME") || (looked && fs.readFileSync(process.env.FAKE_LOG, "utf8").includes("LOOK_AGAIN")) ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1, "width": 375}]}\\n\`\`\`' : "";
+  const look = prompt.includes("LOOK_ME") || (looked && fs.readFileSync(process.env.FAKE_LOG, "utf8").includes("LOOK_AGAIN")) ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1, "width": 375}]}\\n\`\`\`'
+    : prompt.includes("LOOK_VERSIONS") ? '\\n\\n\`\`\`pilot\\n{"variants": [{"name": "Airy", "changes": [{"element": 1, "property": "padding", "value": "32px"}]}], "look": [{"variant": 1}]}\\n\`\`\`' : "";
   say({ type: "assistant", message: { content: [{ type: "text", text: (looked && !look ? "Fixed after looking." : "Done, run " + runs + ".") + ask + look }] } });
   say({ type: "result", is_error: false, result: "Done." });
 });
@@ -267,6 +269,31 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     expect(page.job("l1")?.notes).toBe("Fixed after looking.");
     expect(page.job("l1")?.looked).toBe(1);
     expect(lines.some((l) => l.includes("Looking: 1 at 375px"))).toBe(true);
+  });
+
+  it("pilot-variants: the agent sees its versions, drawn from the ones it proposed; a last reply without them keeps them", async () => {
+    const { page, runs, lines } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    let answered = 0;
+    const answer = setInterval(() => {
+      const looks = page.events.filter((e): e is Extract<PageEvent, { type: "look" }> => e.type === "look");
+      for (const e of looks.slice(answered)) {
+        answered++;
+        void page.post(`/looks/${e.requestId}`, { results: e.looks.map((look) => ({ look, error: "It isn't on the page now." })) });
+      }
+    }, 20);
+    cleanup.push(() => clearInterval(answer));
+    await page.post("/jobs", { id: "v1", changeSet: changeSet("v1", { edits: [], note: "LOOK_VERSIONS more premium", request: { kind: "variants", target, breakpoints: [] } }) });
+    await until(() => page.job("v1")?.status === "done");
+    expect(runs()[0]?.prompt).toContain("See your versions before you finish");
+    // The page is sent the versions to draw them in its copy.
+    const event = page.events.find((e): e is Extract<PageEvent, { type: "look" }> => e.type === "look");
+    expect(event?.looks).toEqual([{ element: 1, variant: 1 }]);
+    expect(event?.variants?.map((v) => v.name)).toEqual(["Airy"]);
+    expect(runs()[1]?.prompt).toContain("Version 1 (Airy), at the designer's width: no picture.");
+    expect(page.job("v1")?.notes).toBe("Fixed after looking.");
+    expect(page.job("v1")?.variants?.map((v) => v.name)).toEqual(["Airy"]);
+    expect(lines.some((l) => l.includes("Looking: version 1") && !l.includes("version 1 1"))).toBe(true);
   });
 
   it("looks at most three times, then the agent finishes; edits sent alone get no look", async () => {

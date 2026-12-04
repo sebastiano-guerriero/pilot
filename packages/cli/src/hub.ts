@@ -339,7 +339,7 @@ export class Hub {
    * dev server reloaded it after the agent's edit) gets it too. Null when the hub doesn't know the job, or no answer
    * comes in `timeoutMs`: the run goes on without, and says so to the agent.
    */
-  look(jobId: string, looks: LookRequest[], timeoutMs: number): Promise<LookResult[] | null> {
+  look(jobId: string, looks: LookRequest[], timeoutMs: number, variants?: Variant[]): Promise<LookResult[] | null> {
     const job = this.jobs.get(jobId);
     if (!job) return Promise.resolve(null);
     const requestId = randomUUID();
@@ -351,7 +351,8 @@ export class Hub {
         this.looks.delete(requestId);
         resolve(results);
       };
-      const event: PageEvent = { type: "look", requestId, jobId, looks };
+      // A `variants` job's draft versions: the page shows the ones the looks name (LookRequest.variant).
+      const event: PageEvent = { type: "look", requestId, jobId, looks, ...(variants?.length ? { variants } : {}) };
       this.looks.set(requestId, { origin: job.origin, event, resolve: finish });
       this.sendTo(job.origin, event);
     });

@@ -1,5 +1,5 @@
 import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
-import { attachmentType, canLook, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
+import { asksToMake, attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
@@ -334,7 +334,7 @@ export class PilotSession {
           onConnect: () => this.repost(),
           onAgentsArrived: options.onAgentsArrived,
           onCheck: (requestId, jobId) => void this.answerCheck(requestId, jobId),
-          onLook: (requestId, jobId, looks) => void this.answerLook(requestId, jobId, looks),
+          onLook: (requestId, jobId, looks, variants) => void this.answerLook(requestId, jobId, looks, variants),
           onQuit: options.onQuit,
         }, undefined, options.project)
       : null;
@@ -888,7 +888,7 @@ export class PilotSession {
     if (request?.kind === "variants") {
       if (job.variants?.length) {
         // Numbered as the prompt numbers them: the selected ones, then the ones inside.
-        const targets = [...requestTargets(request), ...[...(request.inside ?? [])].sort((a, b) => a.n - b.n).map((e) => e.target)];
+        const targets = variantTargets(request);
         reply.variants = { list: job.variants, targets, breakpoints: request.breakpoints, url: job.changeSet.page.url, level: request.level ?? "stretch" };
         // Their values against the project's design system: at once, it's quick (the checks come after).
         let off: Record<string, string[]> = {};
@@ -1046,19 +1046,6 @@ export class PilotSession {
       if (jobId && index !== undefined) sent.set(jobId, Number(index));
     }
     for (const [jobId, index] of sent) if (this.variantsOf(jobId)?.used === undefined) this.patchVariants(jobId, { used: index });
-  }
-
-  /**
-   * The page as it would be with the original and each version of `variants` job `jobId` (versionCopy), as HTML:
-   * the compare strip's copies. Null when the versions are gone; a copy that can't be made is null.
-   */
-  variantCopies(jobId: string): Array<{ index: number | null; html: string | null }> | null {
-    const reply = this.variantsReply(jobId)?.message.variants;
-    if (!reply) return null;
-    return [null, ...reply.list.map((_, i) => i)].map((index) => ({
-      index,
-      html: this.versionCopy(jobId, reply, index, index === null ? "" : this.webFonts.cssNow(fontsAt(reply, index))),
-    }));
   }
 
   /** `variants` jobs whose versions Pilot is checking now. */
@@ -1235,8 +1222,8 @@ export class PilotSession {
     // A thread's job (a comment, a task): how its elements look now, for its reply (see watchLook).
     if (changeSet.request) job.look = looksOf(this.history, requestTargets(changeSet.request).map((t) => findTarget(t)));
     // It asks the agent to make something: what the page has now, for the review (the designer's choices aren't sent back).
-    // A comment that asks the agent to make something: Pilot reviews what it made (and the agent may look at it: canLook).
-    if (canLook(changeSet)) {
+    // A comment that asks the agent to make something: Pilot reviews what it made.
+    if (asksToMake(changeSet)) {
       job.craft = this.craftOf(changeSet) ?? undefined;
       job.shape = shapeOf(changeSet);
       // At other widths too, in a copy of the page: in the background, while the agent works.
@@ -1656,16 +1643,22 @@ export class PilotSession {
   /**
    * The agent of one of this page's jobs asks to see what it made (LookRequest; other tabs' jobs are theirs): once the
    * page has taken the agent's edit (hot reload: pageSettled), each look is drawn (dom/look.ts), uploaded as an
-   * attachment is, and sent back with what Pilot measured there. A look that can't be drawn says why.
+   * attachment is, and sent back with what Pilot measured there. A look that can't be drawn says why. A `variants`
+   * job's look at a version (LookRequest.variant) is drawn in a copy of the page with that version of `variants` (the
+   * agent's draft, versionCopy, as Pilot checks them), its elements numbered as the prompt numbers them.
    */
-  private async answerLook(requestId: string, jobId: string, looks: LookRequest[]): Promise<void> {
+  private async answerLook(requestId: string, jobId: string, looks: LookRequest[], variants?: Variant[]): Promise<void> {
     const job = this.jobs.find((j) => j.id === jobId);
     const request = job?.changeSet.request;
     if (!job || !request || !this.bridge || this.drawing.has(requestId)) return;
     this.drawing.add(requestId);
     try {
       await pageSettled();
-      const targets = requestTargets(request);
+      const targets = request.kind === "variants" ? variantTargets(request) : requestTargets(request);
+      const draft: VariantsReply | null =
+        request.kind === "variants" && variants?.length
+          ? { list: variants, targets, breakpoints: request.breakpoints, url: job.changeSet.page.url, level: request.level ?? "stretch" }
+          : null;
       const results: LookResult[] = [];
       for (const look of looks) {
         // A numbered element is found where it is now (findTarget); a selector, as the agent gave it, outside Pilot.
@@ -1683,7 +1676,20 @@ export class PilotSession {
           });
           continue;
         }
-        const drawn = await drawLook(selector, look, job.changeSet.page.url).catch(() => null);
+        let html: string | undefined;
+        if (look.variant) {
+          const index = look.variant - 1;
+          const copy = draft && index < draft.list.length ? this.versionCopy(jobId, draft, index, await this.webFonts.css(fontsAt(draft, index))) : null;
+          if (!copy) {
+            results.push({
+              look,
+              error: !draft || index >= draft.list.length ? `There's no version ${look.variant}: ${draft ? `you proposed ${draft.list.length}` : "no versions came with the look"}.` : "Pilot couldn't make a copy of the page with it.",
+            });
+            continue;
+          }
+          html = copy;
+        }
+        const drawn = await drawLook(selector, look, job.changeSet.page.url, html).catch(() => null);
         const id = drawn?.png ? await this.bridge.upload(drawn.png, "image/png") : null;
         results.push({
           look,
@@ -2351,6 +2357,11 @@ function fontsAt(reply: VariantsReply, index: number): WebFont[] {
  * Whether the agent made something new in a comment's elements: more elements in one than when the comment went
  * (JobRecord.shape). A restyle or new words aren't: the measured checks cover those.
  */
+/** A `variants` job's elements, numbered as its prompt numbers them: the selected ones, then the ones inside. */
+function variantTargets(request: Extract<AgentRequest, { kind: "variants" }>): ElementTarget[] {
+  return [...requestTargets(request), ...[...(request.inside ?? [])].sort((a, b) => a.n - b.n).map((e) => e.target)];
+}
+
 /** The first of the page's own elements `selector` matches (Pilot's left out), or null (none, or not a selector). */
 function pageQuery(selector: string): Element | null {
   try {

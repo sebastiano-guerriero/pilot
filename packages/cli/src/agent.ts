@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentQuestion, Job, LookRequest, LookResult, OpenPage, PropSpec, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, Job, LookRequest, LookResult, OpenPage, PropSpec, Variant, WidthCheck } from "@pilot/protocol";
 import type { DoneExtra } from "./hub.ts";
 import { BRIDGE_VERSION } from "@pilot/protocol";
 import type { Hub, WaitResult } from "./hub.ts";
@@ -25,7 +25,7 @@ export interface HubApi {
   activity(agent: AgentInfo, jobId: string): Promise<void>;
   check(agent: AgentInfo, jobId: string, timeoutMs: number): Promise<WidthCheck | null>;
   /** The page's pictures of what a run's agent asked to see (null: no page answered). */
-  look(agent: AgentInfo, jobId: string, looks: LookRequest[], timeoutMs: number): Promise<LookResult[] | null>;
+  look(agent: AgentInfo, jobId: string, looks: LookRequest[], timeoutMs: number, variants?: Variant[]): Promise<LookResult[] | null>;
   /** Whether the designer asked, from the page, to sign the agent in (taken: true once per ask). */
   setup(agent: AgentInfo): Promise<{ signIn: boolean }>;
   leave(agent: AgentInfo): Promise<void>;
@@ -61,8 +61,8 @@ class LocalApi implements HubApi {
   check(_agent: AgentInfo, jobId: string, timeoutMs: number) {
     return this.hub.check(jobId, timeoutMs);
   }
-  look(_agent: AgentInfo, jobId: string, looks: LookRequest[], timeoutMs: number) {
-    return this.hub.look(jobId, looks, timeoutMs);
+  look(_agent: AgentInfo, jobId: string, looks: LookRequest[], timeoutMs: number, variants?: Variant[]) {
+    return this.hub.look(jobId, looks, timeoutMs, variants);
   }
   async setup(agent: AgentInfo) {
     return { signIn: this.hub.takeSignIn(agent.id) };
@@ -121,8 +121,8 @@ class RemoteApi implements HubApi {
   async check(agent: AgentInfo, jobId: string, timeoutMs: number) {
     return (await this.post<{ check: WidthCheck | null }>("check", { agent, jobId, timeoutMs })).check;
   }
-  async look(agent: AgentInfo, jobId: string, looks: LookRequest[], timeoutMs: number) {
-    return (await this.post<{ results: LookResult[] | null }>("look", { agent, jobId, looks, timeoutMs })).results;
+  async look(agent: AgentInfo, jobId: string, looks: LookRequest[], timeoutMs: number, variants?: Variant[]) {
+    return (await this.post<{ results: LookResult[] | null }>("look", { agent, jobId, looks, timeoutMs, variants })).results;
   }
   async setup(agent: AgentInfo) {
     return { signIn: !!(await this.post<{ signIn?: boolean }>("setup", { agent })).signIn };
@@ -212,9 +212,9 @@ export class Bridge {
     return this.call((api) => api.check(this.agent, jobId, timeoutMs));
   }
 
-  /** The page's pictures of what the run's agent asked to see (LookRequest); null: no page answered in time. */
-  look(jobId: string, looks: LookRequest[], timeoutMs = LOOK_TIMEOUT): Promise<LookResult[] | null> {
-    return this.call((api) => api.look(this.agent, jobId, looks, timeoutMs));
+  /** The page's pictures of what the run's agent asked to see (LookRequest), a `variants` job's draft `variants` shown; null: no page answered in time. */
+  look(jobId: string, looks: LookRequest[], variants?: Variant[], timeoutMs = LOOK_TIMEOUT): Promise<LookResult[] | null> {
+    return this.call((api) => api.look(this.agent, jobId, looks, timeoutMs, variants));
   }
 
   async close(): Promise<void> {

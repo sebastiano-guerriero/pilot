@@ -63,10 +63,10 @@ vi.mock("../checks/craft.ts", () => ({
 
 // The test DOM can't draw: no picture, unless a test gives one (pictureOf).
 vi.mock("../dom/picture.ts", () => ({ elementPicture: async () => null }));
-const drawn: Array<{ selector: string; look: unknown }> = [];
+const drawn: Array<{ selector: string; look: unknown; html?: string }> = [];
 vi.mock("../dom/look.ts", () => ({
-  drawLook: async (selector: string, look: { width?: number }) => {
-    drawn.push({ selector, look });
+  drawLook: async (selector: string, look: { width?: number }, _url: string, html?: string) => {
+    drawn.push({ selector, look, ...(html ? { html } : {}) });
     return { png: new Blob(["png"]), ...(look.width ? { notes: [`${look.width}px: \`ul\` sticks out of the viewport 12px on the right.`] } : {}) };
   },
 }));
@@ -402,12 +402,6 @@ describe("PilotSession", () => {
     expect(checks.original?.length).toBe(1);
     expect(checks["0"]).toEqual([]);
     expect(checks["1"]?.map((p) => p.key)).toEqual(["widths:#px: `div` sticks out of the viewport by #px.", "audit:contrast::."]);
-    // Side by side: a copy of the page for the original and each version.
-    expect(s.variantCopies(posted.id)?.map((c) => [c.index, typeof c.html])).toEqual([
-      [null, "string"],
-      [0, "string"],
-      [1, "string"],
-    ]);
     // Picked, then sent from the reply box with no words: its changes go as the comment's edits, named; the versions are done.
     s.showVariant(posted.id, 0);
     s.comment(el, "", [], undefined, [], [], true);
@@ -564,6 +558,7 @@ describe("PilotSession", () => {
     expect(document.querySelector(drawn[0]?.selector as string)).toBe(el);
     // What the agent made outside the job's elements, by its selector.
     expect(drawn[1]).toEqual({ selector: "body > .card", look: { selector: "body > .card" } });
+    expect(drawn[0]?.html).toBeUndefined();
     expect(upload).toHaveBeenCalledTimes(2);
     expect(posts.find((p) => p.url.endsWith("/looks/r1"))?.body).toEqual({
       results: [
@@ -577,6 +572,36 @@ describe("PilotSession", () => {
     hub().emit({ type: "look", requestId: "r2", jobId: "elsewhere", looks: [{ element: 1 }] });
     await vi.advanceTimersByTimeAsync(6_000);
     expect(posts.some((p) => p.url.endsWith("/looks/r2"))).toBe(false);
+    s.destroy();
+  });
+
+  it("pilot-variants: a look at a version is drawn in a copy of the page with that version of the agent's draft; the original as it is", async () => {
+    vi.useFakeTimers();
+    drawn.length = 0;
+    const s = session();
+    vi.spyOn((s as unknown as { bridge: { upload(): Promise<string> } }).bridge, "upload").mockResolvedValue("p1.png");
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: sent } = s.comment(el, "more premium", [], "variants", [], [], false, undefined, undefined, undefined, undefined, "explore");
+    const id = sent?.id as string;
+    const variants = [{ name: "Airy", changes: [{ element: 1, property: "padding-top", value: "32px" }] }];
+    hub().emit({ type: "look", requestId: "v1", jobId: id, looks: [{ element: 1, variant: 1 }, { element: 1 }, { element: 1, variant: 3 }], variants });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]?.html).toContain("padding-top: 32px");
+    expect(drawn[1]?.html).toBeUndefined();
+    // Nothing shown on the page: the version is only in the copy.
+    expect(el.style.paddingTop).toBe("");
+    expect((posts.find((p) => p.url.endsWith("/looks/v1"))?.body as { results: unknown[] }).results[2]).toEqual({
+      look: { element: 1, variant: 3 },
+      error: "There's no version 3: you proposed 1.",
+    });
+    // No versions with the look: nothing to draw them from.
+    hub().emit({ type: "look", requestId: "v2", jobId: id, looks: [{ element: 1, variant: 1 }] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((posts.find((p) => p.url.endsWith("/looks/v2"))?.body as { results: unknown[] }).results[0]).toEqual({
+      look: { element: 1, variant: 1 },
+      error: "There's no version 1: no versions came with the look.",
+    });
     s.destroy();
   });
 

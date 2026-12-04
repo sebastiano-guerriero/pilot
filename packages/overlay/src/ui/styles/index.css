@@ -38,7 +38,6 @@
 @import "../components/PropsList/PropsList.css" layer(components);
 @import "../components/VariantList/VariantList.css" layer(components);
 @import "../components/VariantSwitch/VariantSwitch.css" layer(components);
-@import "../components/VariantCompare/VariantCompare.css" layer(components);
 @import "../components/Confetti/Confetti.css" layer(components);
 @import "../components/ViewportWidth/ViewportWidth.css" layer(components);
 @import "../components/LayerList/LayerList.css" layer(components);

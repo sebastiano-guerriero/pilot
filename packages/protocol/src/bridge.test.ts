@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChangeSet } from "./types.ts";
-import { allowOf, canLook, fontsOf, isLocalHost, lookResultsOf, looksOf, originKey, originOf, propsOf, questionOf, sameOrigin, themeOf, variantsOf } from "./bridge.ts";
+import { allowOf, asksToMake, canLook, fontsOf, isLocalHost, lookResultsOf, looksOf, originKey, originOf, propsOf, questionOf, sameOrigin, themeOf, variantsOf } from "./bridge.ts";
 
 describe("origins", () => {
   it("takes the origin of a URL, with or without a scheme", () => {
@@ -182,9 +182,11 @@ describe("looks (the agent seeing what it made)", () => {
     ).toEqual([{ element: 1 }, { element: 2, width: 280 }, { element: 1, width: 2560, state: "hover", inside: ".cta" }, { element: 1, state: "focus" }]);
     // What the agent made outside the job's elements, by a selector: the element's number isn't needed.
     expect(looksOf([{ selector: ".trust-points", width: 375 }, { selector: "a{}" }, { selector: "" }])).toEqual([{ selector: ".trust-points", width: 375 }]);
-    // The same look once, up to four.
+    // A version of a variants job, by its number (1 to 3).
+    expect(looksOf([{ variant: 2, width: 375 }, { variant: 4 }, { variant: 0 }])).toEqual([{ element: 1, variant: 2, width: 375 }, { element: 1 }]);
+    // The same look once, up to six.
     expect(looksOf([{ element: 1 }, { element: 1 }])).toEqual([{ element: 1 }]);
-    expect(looksOf([1, 2, 3, 4, 5].map((n) => ({ element: n })))).toHaveLength(4);
+    expect(looksOf([1, 2, 3, 4, 5, 6, 7].map((n) => ({ element: n })))).toHaveLength(6);
     expect(looksOf("look")).toBeUndefined();
     expect(looksOf([{ element: -1 }])).toBeUndefined();
   });
@@ -210,5 +212,9 @@ describe("looks (the agent seeing what it made)", () => {
     expect(canLook(set([{ from: "designer", text: "", at: "", skill: "polish" }]))).toBe(false);
     expect(canLook(set([{ from: "designer", text: "these", at: "", props: [] }]))).toBe(false);
     expect(canLook({ ...set([]), request: undefined })).toBe(false);
+    // pilot-variants: the versions are looked at too, but there's nothing in the code for the review to judge.
+    const variants = { ...set([]), request: { kind: "variants", target, breakpoints: [] } } as unknown as ChangeSet;
+    expect([canLook(variants), asksToMake(variants)]).toEqual([true, false]);
+    expect(asksToMake(set([{ from: "designer", text: "Add a pricing table", at: "" }]))).toBe(true);
   });
 });
