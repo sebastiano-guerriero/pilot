@@ -24,7 +24,7 @@ const changeSet = (id: string, extra: Partial<ChangeSet> = {}): ChangeSet => ({
  * A stand-in for Claude Code's command-line tool: logs each run (its
  * arguments and the prompt from stdin) and prints a stream like the real one.
  * The prompt steers it: FAIL fails every run, FAIL_ONCE the first, SLOW never
- * ends, NOT_SIGNED_IN says so, ASK ends with a question block.
+ * ends, NOT_SIGNED_IN says so, ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown).
  */
 const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -43,7 +43,9 @@ process.stdin.on("end", () => {
   say({ type: "system", subtype: "init" });
   say({ type: "assistant", message: { content: [{ type: "text", text: "Looking." }] } });
   const ask = prompt.includes("ASK") ? '\\n\\n\`\`\`pilot\\n{"question": {"text": "All cards, or only this one?", "choices": ["All of them", "Only this"]}}\\n\`\`\`' : "";
-  say({ type: "assistant", message: { content: [{ type: "text", text: "Done, run " + runs + "." + ask }] } });
+  const looked = prompt.includes("# Pilot: what you asked to see");
+  const look = prompt.includes("LOOK_ME") || (looked && fs.readFileSync(process.env.FAKE_LOG, "utf8").includes("LOOK_AGAIN")) ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1, "width": 375}]}\\n\`\`\`' : "";
+  say({ type: "assistant", message: { content: [{ type: "text", text: (looked && !look ? "Fixed after looking." : "Done, run " + runs + ".") + ask + look }] } });
   say({ type: "result", is_error: false, result: "Done." });
 });
 `;
@@ -232,6 +234,63 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     await until(() => page.job("q1")?.status === "done");
     expect(page.job("q1")?.question).toEqual({ text: "All cards, or only this one?", choices: ["All of them", "Only this"] });
     expect(page.job("q1")?.notes).toBe("Done, run 1.");
+  });
+
+  it("a comment's agent looks at what it made: the page draws it, the run goes on in its session with the pictures", async () => {
+    const { page, runs, lines, port } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    // The page answers each look: a picture it uploaded, and what it measured.
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    const upload = await fetch(`http://127.0.0.1:${port}/attachments`, { method: "POST", headers: { origin: APP, "content-type": "image/png" }, body: png });
+    const { id } = (await upload.json()) as { id: string };
+    let answered = 0;
+    const answer = setInterval(() => {
+      const looks = page.events.filter((e): e is Extract<PageEvent, { type: "look" }> => e.type === "look");
+      for (const e of looks.slice(answered)) {
+        answered++;
+        void page.post(`/looks/${e.requestId}`, { results: e.looks.map((look) => ({ look, picture: { id }, notes: ["375px: `span` sticks out of the viewport 12px on the right."] })) });
+      }
+    }, 20);
+    cleanup.push(() => clearInterval(answer));
+    const comment = (id: string, text: string) =>
+      changeSet(id, { edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text, at: "" }] } });
+    await page.post("/jobs", { id: "l1", changeSet: comment("l1", "LOOK_ME make it a pricing table") });
+    await until(() => page.job("l1")?.status === "done");
+    const [first, second] = runs();
+    expect(first?.prompt).toContain("See what you made before you finish");
+    // The look's pictures, in the same session.
+    expect(second?.args.join(" ")).toContain(`--resume ${page.job("l1")?.session?.id}`);
+    expect(second?.prompt).toContain("Element 1, at 375px:");
+    expect(second?.prompt).toMatch(/pilot-attachments[\\/]/);
+    expect(second?.prompt).toContain("sticks out of the viewport");
+    // The last reply is the job's.
+    expect(page.job("l1")?.notes).toBe("Fixed after looking.");
+    expect(page.job("l1")?.looked).toBe(1);
+    expect(lines.some((l) => l.includes("Looking: 1 at 375px"))).toBe(true);
+  });
+
+  it("looks at most three times, then the agent finishes; edits sent alone get no look", async () => {
+    const { page, runs } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    let answered = 0;
+    const answer = setInterval(() => {
+      const looks = page.events.filter((e): e is Extract<PageEvent, { type: "look" }> => e.type === "look");
+      for (const e of looks.slice(answered)) {
+        answered++;
+        void page.post(`/looks/${e.requestId}`, { results: e.looks.map((look) => ({ look, error: "It isn't on the page now." })) });
+      }
+    }, 20);
+    cleanup.push(() => clearInterval(answer));
+    await page.post("/jobs", { id: "l2", changeSet: changeSet("l2", { edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "LOOK_AGAIN LOOK_ME", at: "" }] } }) });
+    await until(() => page.job("l2")?.status === "done");
+    expect(runs()).toHaveLength(4);
+    expect(runs()[3]?.prompt).toContain("No looks left");
+    expect(runs()[1]?.prompt).toContain("no picture. It isn't on the page now.");
+    // Edits alone: the agent isn't told it can look, and a look it asks for anyway isn't taken.
+    await page.post("/jobs", { id: "l3", changeSet: changeSet("l3", { note: "LOOK_ME" }) });
+    await until(() => page.job("l3")?.status === "done");
+    expect(runs()).toHaveLength(5);
+    expect(runs()[4]?.prompt).not.toContain("See what you made");
   });
 
   it("tries a failed run once more, then says what went wrong", async () => {

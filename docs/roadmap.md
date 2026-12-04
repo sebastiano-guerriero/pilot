@@ -171,6 +171,8 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] Pilot's review of what a comment asks the agent to make: craft checks measured in the browser (long lines, a lonely last word, near-aligned edges, weak headings, too many font sizes, cramped text, contrast), only what the agent added, one follow-up; versions get them too. Never for the designer's own edits
 - [x] The review at other widths: what a comment makes holds up on a phone (said in the prompt), and Make responsive's width check measures it at a phone width and the page's breakpoints, only what it adds going back
 - [x] The review's picture: the result as the designer's page shows it goes with the follow-up, and something new a comment made is looked at once even with nothing measured wrong
+- [x] Looks: during its run, a comment's agent asks to see what it made (an element at a window width, hovered or focused) and Pilot draws it on the designer's page, up to three times; no permission or setup
+- [ ] Looks for pilot-variants (each version drawn from Pilot's copy of the page), in dark or light, and an animation's steps
 - [ ] Design notes the project keeps: after a version or comment is sent, the agent notes what the designer picked and corrected in the project's design doc, read by every later job
 - [ ] Variants: skills the designer picks for taste (several), with the prompt's brief and review
 - [x] Variants: a side-by-side strip of the original and each version, as live copies of the page at a phone width, the designer's and a wide desktop (plain look, for the design)

@@ -11,8 +11,8 @@
 import type { AgentSession, ChangeSet, CommentAttachment, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
 import { STATES } from "./types.ts";
 
-/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). */
-export const BRIDGE_VERSION = 11;
+/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). 12: looks, the agent seeing what it made during its run (`/agents/look`, the `look` event, `/looks/:requestId`). */
+export const BRIDGE_VERSION = 12;
 
 /**
  * The hub's port: one per bridge version (4747 + the version, so 4750 for
@@ -158,6 +158,11 @@ export interface Job {
    * element's number and the words: asked for once, since a condition Pilot keeps must translate to CSS.
    */
   unnamed?: Array<{ element: number; words: string }>;
+  /**
+   * How many times the agent looked at what it made during its run (`look` in its reply, LookRequest): Pilot's review
+   * then doesn't send a picture alone for it to judge, it has judged it already.
+   */
+  looked?: number;
   /** ISO timestamps. */
   createdAt: string;
   updatedAt: string;
@@ -449,6 +454,108 @@ export function variantsOf(value: unknown): Variant[] | undefined {
 }
 
 /**
+ * What the agent asks to see of what it made, during its run (`look` in its reply's `pilot` block): an element of the
+ * job as the designer's page shows it, at a window width, in a state. Pilot draws it in the page (never a browser of
+ * the agent's own: the designer's data, edits and sign-in are there) and resumes the run with the pictures, so the
+ * agent sees its result and fixes it, as it would checking in a browser. No permission to ask: the agent only writes
+ * its reply. For a comment that asks it to make something (`canLook`).
+ */
+export interface LookRequest {
+  /** The element's number, as the job numbers them (1: the first); with no `selector`, 1 when absent. */
+  element?: number;
+  /**
+   * Instead of a numbered element, a CSS selector for what to draw (its first match on the page): what the agent made
+   * outside the job's elements (a row added after the one the comment is on), or one around them.
+   */
+  selector?: string;
+  /** The window's width, in px, as on a phone (375) or a breakpoint; the designer's when absent. */
+  width?: number;
+  /** A state to show it in. */
+  state?: LookState;
+  /** A CSS selector for the element inside it that takes the state (a button in a card); the element itself when absent. */
+  inside?: string;
+}
+
+export const LOOK_STATES = ["hover", "focus"] as const;
+export type LookState = (typeof LOOK_STATES)[number];
+/** Pictures at most, per look. */
+export const MAX_LOOKS = 4;
+/** Looks at most, per run: then the agent finishes with what it has. */
+export const MAX_LOOK_ROUNDS = 3;
+/** The narrowest and widest window a look takes. */
+export const LOOK_WIDTHS = { min: 280, max: 2560 } as const;
+
+/**
+ * The agent's `look`, checked: an element's number, a width in range, a known state, a selector with nothing that
+ * isn't one (no braces, angle brackets or semicolons), up to MAX_LOOKS; the same look once.
+ */
+export function looksOf(value: unknown): LookRequest[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: LookRequest[] = [];
+  for (const raw of value) {
+    const l = raw as Record<string, unknown> | null;
+    const selector = plainSelector(l?.selector);
+    // A selector that isn't one: not a look at the first element instead.
+    if (l?.selector !== undefined && !selector) continue;
+    const element = l?.element === undefined ? 1 : l.element;
+    if (!selector && (!Number.isInteger(element) || (element as number) < 1 || (element as number) > 1000)) continue;
+    const look: LookRequest = selector ? { selector } : { element: element as number };
+    const width = l?.width;
+    if (typeof width === "number" && Number.isFinite(width)) look.width = Math.round(Math.min(LOOK_WIDTHS.max, Math.max(LOOK_WIDTHS.min, width)));
+    if (LOOK_STATES.includes(l?.state as LookState)) look.state = l?.state as LookState;
+    const inside = plainSelector(l?.inside);
+    if (look.state && inside) look.inside = inside;
+    if (out.some((o) => JSON.stringify(o) === JSON.stringify(look))) continue;
+    out.push(look);
+    if (out.length === MAX_LOOKS) break;
+  }
+  return out.length ? out : undefined;
+}
+
+/** A selector as the agent gives one: a string of at most 200 characters with nothing that ends a rule or a tag. */
+function plainSelector(value: unknown): string | undefined {
+  const s = typeof value === "string" ? value.trim() : "";
+  return s && s.length <= 200 && !/[{}<>;]/.test(s) ? s : undefined;
+}
+
+/** One look, as the page answers it: the picture (an attachment it uploaded), what Pilot measured there, or why it couldn't. */
+export interface LookResult {
+  look: LookRequest;
+  picture?: CommentAttachment;
+  /** What Pilot measured at that width (what spills from its box or the window). */
+  notes?: string[];
+  /** Why there's no picture ("No element 3", "Nothing matches `.cta` inside it"). */
+  error?: string;
+}
+
+/** A page's looks, checked (the pictures' paths are the hub's to add: attachmentAt). */
+export function lookResultsOf(value: unknown): LookResult[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value.slice(0, MAX_LOOKS).flatMap((raw): LookResult[] => {
+    const r = raw as Record<string, unknown> | null;
+    const look = looksOf([r?.look])?.[0];
+    if (!look) return [];
+    const picture = r?.picture as CommentAttachment | undefined;
+    const notes = Array.isArray(r?.notes) ? (r.notes as unknown[]).filter((n): n is string => typeof n === "string").slice(0, 20).map((n) => n.slice(0, 500)) : [];
+    const error = typeof r?.error === "string" ? r.error.slice(0, 300) : undefined;
+    return [{ look, ...(typeof picture?.id === "string" ? { picture: { id: picture.id } } : {}), ...(notes.length ? { notes } : {}), ...(error ? { error } : {}) }];
+  });
+  return out;
+}
+
+/**
+ * Whether the agent may look at what it made during the run: a comment with words (not a skill alone, not props set
+ * from the thread), the work Pilot reviews. Edits sent alone and a picked version are the designer's decisions,
+ * checked by Pilot as they are.
+ */
+export function canLook(changeSet: ChangeSet): boolean {
+  const request = changeSet.request;
+  if (request?.kind !== "comment") return false;
+  const latest = [...request.thread].reverse().find((m) => m.from === "designer");
+  return !!latest?.text.trim() && !latest.props;
+}
+
+/**
  * A version's `fonts`, checked: a family is a Google Fonts name (letters, digits, spaces), weights are 100–900 (a
  * variable font's in-between ones too), each family once, up to MAX_FONTS.
  */
@@ -586,6 +693,8 @@ export type PageEvent =
   | { type: "job"; job: Job }
   /** An agent asks for a width check of a job's element: the page that has the job posts it to `/checks/:requestId`. */
   | { type: "check"; requestId: string; jobId: string }
+  /** A run's agent asks to see what it made (LookRequest): the page that has the job draws it and posts to `/looks/:requestId`. */
+  | { type: "look"; requestId: string; jobId: string; looks: LookRequest[] }
   /** The designer closed Pilot on this site (in this tab or another): close it here too. */
   | { type: "quit" };
 

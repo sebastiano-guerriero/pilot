@@ -316,6 +316,41 @@ describe("Hub", () => {
     expect(hub.checkResult(APP, requestId, check)).toBe(false);
   });
 
+  it("a look: the job's pages are asked to draw it, the page's pictures go to the run, and a page reloaded meanwhile is asked again", async () => {
+    const hub = new Hub();
+    hub.register(a, APP);
+    const p = page(hub);
+    const other = page(hub, "http://localhost:3000");
+    hub.postJob(APP, { id: "j1", changeSet: changeSet("j1") });
+    const looks = [{ element: 1, width: 375 }];
+    const asked = hub.look("j1", looks, 5_000);
+    const event = p.events.find((e) => e.type === "look");
+    expect(event).toEqual(expect.objectContaining({ type: "look", jobId: "j1", looks }));
+    expect(other.events.some((e) => e.type === "look")).toBe(false);
+    // The job says the agent looked (the page's review then sends no picture alone).
+    expect(hub.job("j1")?.looked).toBe(1);
+    // The dev server reloaded the page: connected again, it's asked again.
+    p.remove();
+    const again = page(hub);
+    expect(again.events.find((e) => e.type === "look")).toEqual(event);
+    const requestId = (event as { requestId: string }).requestId;
+    const results = [{ look: looks[0] as (typeof looks)[number], notes: ["375px: sticks out"] }];
+    expect(hub.lookResult("http://localhost:3000", requestId, results)).toBe(false);
+    expect(hub.lookResult(APP, requestId, results)).toBe(true);
+    expect(await asked).toEqual(results);
+    expect(hub.lookResult(APP, requestId, results)).toBe(false);
+    // Answered: a page connecting now isn't asked.
+    expect(page(hub).events.some((e) => e.type === "look")).toBe(false);
+  });
+
+  it("a look no page answers is null, after its time; for an unknown job, at once", async () => {
+    const hub = new Hub();
+    hub.register(a, APP);
+    hub.postJob(APP, { id: "j1", changeSet: changeSet("j1") });
+    expect(await hub.look("j1", [{ element: 1 }], 20)).toBeNull();
+    expect(await hub.look("nope", [{ element: 1 }], 5_000)).toBeNull();
+  });
+
   it("a width check with no page open, or for an unknown job, is null at once", async () => {
     const hub = new Hub();
     hub.register(a, APP);

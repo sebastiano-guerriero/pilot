@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, CommentAttachment, ConditionResult, Job, JobError, OpenPage, PageEvent, PropSpec, ProjectTheme, Variant, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, CommentAttachment, ConditionResult, Job, JobError, LookRequest, LookResult, OpenPage, PageEvent, PropSpec, ProjectTheme, Variant, WidthCheck } from "@pilot/protocol";
 import { originKey, setupOf } from "@pilot/protocol";
 import { AGENTS, type AgentKind, isAgentKind } from "./agents.ts";
 import { skillFolders } from "./skills.ts";
@@ -89,12 +89,20 @@ interface PendingCheck {
   resolve(check: WidthCheck | null): void;
 }
 
+/** A look a run asked for, waiting for the page's pictures: sent again to a page of its origin that connects meanwhile (a reload). */
+interface PendingLook {
+  origin: string;
+  event: PageEvent;
+  resolve(results: LookResult[] | null): void;
+}
+
 export class Hub {
   private agents = new Map<string, Agent>();
   private pages = new Set<PageConnection>();
   private jobs = new Map<string, Job>();
   private waiters: Waiter[] = [];
   private checks = new Map<string, PendingCheck>();
+  private looks = new Map<string, PendingLook>();
 
   constructor(private now: () => number = Date.now) {}
 
@@ -325,6 +333,38 @@ export class Hub {
     return true;
   }
 
+  /**
+   * A run's agent asks to see what it made (LookRequest): the open pages of the job's origin get a `look` event, and
+   * the one that has the job draws it and posts the pictures (lookResult). A page that connects while it waits (the
+   * dev server reloaded it after the agent's edit) gets it too. Null when the hub doesn't know the job, or no answer
+   * comes in `timeoutMs`: the run goes on without, and says so to the agent.
+   */
+  look(jobId: string, looks: LookRequest[], timeoutMs: number): Promise<LookResult[] | null> {
+    const job = this.jobs.get(jobId);
+    if (!job) return Promise.resolve(null);
+    const requestId = randomUUID();
+    this.update(job, { looked: (job.looked ?? 0) + 1 });
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(null), timeoutMs);
+      const finish = (results: LookResult[] | null) => {
+        clearTimeout(timer);
+        this.looks.delete(requestId);
+        resolve(results);
+      };
+      const event: PageEvent = { type: "look", requestId, jobId, looks };
+      this.looks.set(requestId, { origin: job.origin, event, resolve: finish });
+      this.sendTo(job.origin, event);
+    });
+  }
+
+  /** A page's pictures for a look: false when nothing waits for it from that origin. */
+  lookResult(origin: string, requestId: string, results: LookResult[]): boolean {
+    const pending = this.looks.get(requestId);
+    if (!pending || pending.origin !== originKey(origin)) return false;
+    pending.resolve(results);
+    return true;
+  }
+
   // Pages
 
   addPage(page: PageConnection): () => void {
@@ -334,6 +374,7 @@ export class Hub {
     for (const job of this.jobs.values()) {
       if (job.origin === conn.origin) conn.send({ type: "job", job: structuredClone(job) });
     }
+    for (const look of this.looks.values()) if (look.origin === conn.origin) conn.send(look.event);
     return () => this.pages.delete(conn);
   }
 

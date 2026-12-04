@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AgentInfo, ChangeResult, PageEvent, WidthCheck } from "@pilot/protocol";
-import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
+import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, lookResultsOf, looksOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
 import { attachmentAt, attachmentsDir, extensionOf, MAX_ATTACHMENT_BYTES, saveAttachment, sweepAttachments, withAttachmentPaths } from "./attachments.ts";
 import { projectComponents } from "./components.ts";
 import { findSkills } from "./skills.ts";
@@ -17,6 +17,7 @@ import { Hub, type JobPost } from "./hub.ts";
  * - POST /jobs/:id/retry        a done job's changes that didn't come out right (or a task's problems): one follow-up
  * - POST /jobs/:id/answer       the designer's answer to the agent's question about a done job: back to the agent with it
  * - POST /checks/:requestId     the answer to a width check an agent asked for (`check` event)
+ * - POST /looks/:requestId      the pictures of a look a run's agent asked for (`look` event): uploaded attachments, by id
  * - POST /quit                  the designer closed Pilot on the page's site: its other pages close it too
  * - POST /attachments           a file for a comment: an image, text file or PDF (the raw bytes, its type as Content-Type): saved in
  *                               the OS temp folder (attachments.ts), answers its id. Jobs name files by id only.
@@ -27,7 +28,7 @@ import { Hub, type JobPost } from "./hub.ts";
  * website can't hand prompts to the agent.
  *
  * Pilot's processes (`npx usepilot` ones that aren't the hub, see agent.ts):
- * - POST /agents/register | /agents/launch | /agents/wait | /agents/done | /agents/activity | /agents/check | /agents/leave
+ * - POST /agents/register | /agents/launch | /agents/wait | /agents/done | /agents/activity | /agents/check | /agents/look | /agents/leave
  * - POST /agents/setup          whether the designer asked to sign in (taken: once per click)
  * - POST /agents/job            a job as the hub has it (a run polls it, to stop when it's cancelled)
  * - POST /agents/pages          the pages with Pilot open: each site and the project its loader names, but sites Pilot runs for
@@ -171,6 +172,19 @@ async function handle(hub: Hub, req: IncomingMessage, res: ServerResponse, attac
       ? json(res, 200, { ok: true })
       : json(res, 409, { error: "no check waits for this" });
   }
+  const lookRoute = path.match(/^\/looks\/([^/]+)$/);
+  if (lookRoute) {
+    const results = lookResultsOf((data as { results?: unknown }).results);
+    if (!results) return json(res, 400, { error: "results needed" });
+    // A picture is one of the hub's own files, or none: the page names it by id only.
+    const kept = results.map(({ picture, ...r }) => {
+      const file = attachmentAt(picture, attachments);
+      return file ? { ...r, picture: file } : r;
+    });
+    return hub.lookResult(origin, decodeURIComponent(lookRoute[1] as string), kept)
+      ? json(res, 200, { ok: true })
+      : json(res, 409, { error: "no look waits for this" });
+  }
   return json(res, 404, { error: "not found" });
 }
 
@@ -206,6 +220,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     conditions?: unknown;
     variants?: unknown;
     theme?: unknown;
+    looks?: unknown;
     timeoutMs?: number;
   };
   if (!d?.agent?.id) return json(res, 400, { error: "agent needed" });
@@ -252,6 +267,12 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
       const check = await hub.check(d.jobId, Math.min(d.timeoutMs ?? CHECK_TIMEOUT, 2 * 60_000));
       return json(res, 200, { check });
     }
+    case "look": {
+      const looks = looksOf(d.looks);
+      if (!d.jobId || !looks) return json(res, 400, { error: "jobId and looks needed" });
+      const results = await hub.look(d.jobId, looks, Math.min(d.timeoutMs ?? LOOK_TIMEOUT, 2 * 60_000));
+      return json(res, 200, { results });
+    }
     case "setup":
       // A runner whose agent isn't ready asks whether the designer wants to sign in (Hub.requestSignIn).
       return json(res, 200, { signIn: hub.takeSignIn(d.agent.id) });
@@ -265,6 +286,9 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
 
 /** How long a width check may take: frames loading the page at each width. */
 export const CHECK_TIMEOUT = 60_000;
+
+/** How long a look may take: the dev server's reload after the agent's edit, then a copy of the page per width. */
+export const LOOK_TIMEOUT = 45_000;
 
 /** Up to 100 strings of at most 2000 characters, from a page's post; undefined for anything else. */
 /** The conditions to ask the agent to name again (Job.unnamed), checked: an element's number and the words. */

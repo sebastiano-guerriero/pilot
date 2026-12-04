@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { allowOf, fontsOf, isLocalHost, originKey, originOf, propsOf, questionOf, sameOrigin, themeOf, variantsOf } from "./bridge.ts";
+import type { ChangeSet } from "./types.ts";
+import { allowOf, canLook, fontsOf, isLocalHost, lookResultsOf, looksOf, originKey, originOf, propsOf, questionOf, sameOrigin, themeOf, variantsOf } from "./bridge.ts";
 
 describe("origins", () => {
   it("takes the origin of a URL, with or without a scheme", () => {
@@ -162,5 +163,52 @@ describe("variantsOf", () => {
     ]);
     expect(variantsOf("nope")).toBeUndefined();
     expect(variantsOf([])).toBeUndefined();
+  });
+});
+
+describe("looks (the agent seeing what it made)", () => {
+  it("checks what the agent asks to see: element 1 by default, a width in range, a known state, a selector only with a state", () => {
+    expect(
+      looksOf([
+        {},
+        { element: 2, width: 100 },
+        { element: 1, width: 9999, state: "hover", inside: ".cta" },
+        { element: 1, state: "active" },
+        { element: 1, inside: ".cta" },
+        { element: 1, state: "focus", inside: "a{color:red}" },
+        { element: 0 },
+        { element: 1.5 },
+      ]),
+    ).toEqual([{ element: 1 }, { element: 2, width: 280 }, { element: 1, width: 2560, state: "hover", inside: ".cta" }, { element: 1, state: "focus" }]);
+    // What the agent made outside the job's elements, by a selector: the element's number isn't needed.
+    expect(looksOf([{ selector: ".trust-points", width: 375 }, { selector: "a{}" }, { selector: "" }])).toEqual([{ selector: ".trust-points", width: 375 }]);
+    // The same look once, up to four.
+    expect(looksOf([{ element: 1 }, { element: 1 }])).toEqual([{ element: 1 }]);
+    expect(looksOf([1, 2, 3, 4, 5].map((n) => ({ element: n })))).toHaveLength(4);
+    expect(looksOf("look")).toBeUndefined();
+    expect(looksOf([{ element: -1 }])).toBeUndefined();
+  });
+
+  it("a page's answer keeps a picture by id only (the hub adds its path), notes and why it couldn't", () => {
+    expect(
+      lookResultsOf([
+        { look: { element: 1, width: 375 }, picture: { id: "abc.png", path: "/etc/passwd" }, notes: ["375px: sticks out", 3] },
+        { look: { element: 2 }, error: "It isn't on the page now." },
+        { look: { element: "x" } },
+      ]),
+    ).toEqual([
+      { look: { element: 1, width: 375 }, picture: { id: "abc.png" }, notes: ["375px: sticks out"] },
+      { look: { element: 2 }, error: "It isn't on the page now." },
+    ]);
+  });
+
+  it("only a comment with words lets the agent look: not edits alone, a skill alone or props set from the thread", () => {
+    const target = { selector: ".card", path: "main > .card", tag: "div", classes: [] };
+    const set = (thread: Array<{ from: "designer" | "agent"; text: string; at: string; skill?: string; props?: [] }>): ChangeSet =>
+      ({ id: "c", createdAt: "", page: { url: "", title: "", viewport: { width: 1200, height: 800 } }, edits: [], request: { kind: "comment", target, breakpoints: [], thread } }) as unknown as ChangeSet;
+    expect(canLook(set([{ from: "designer", text: "Add a pricing table", at: "" }]))).toBe(true);
+    expect(canLook(set([{ from: "designer", text: "", at: "", skill: "polish" }]))).toBe(false);
+    expect(canLook(set([{ from: "designer", text: "these", at: "", props: [] }]))).toBe(false);
+    expect(canLook({ ...set([]), request: undefined })).toBe(false);
   });
 });

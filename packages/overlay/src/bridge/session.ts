@@ -1,5 +1,5 @@
-import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
-import { attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
+import { attachmentType, canLook, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
@@ -13,6 +13,7 @@ import { buildChangeSet, buildRequest } from "../edits/changeSet.ts";
 import { EditHistory, type RecordedChange } from "../edits/history.ts";
 import { offSystem } from "../dom/designSystem.ts";
 import { elementPicture } from "../dom/picture.ts";
+import { drawLook } from "../dom/look.ts";
 import { type FontProblem, fontKey, versionFonts, WebFonts } from "../dom/webFonts.ts";
 import { type CheckProblem, compareProblems, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
 import { domTextPreview, textRunOf } from "../dom/text.ts";
@@ -73,6 +74,8 @@ export interface JobRecord {
   issues?: string[];
   /** A review's follow-up: Pilot's picture of the result, for the agent (Job.picture). */
   picture?: CommentAttachment;
+  /** The agent looked at what it made during its run (Job.looked): the review sends no picture alone. */
+  looked?: number;
   /**
    * A comment that asks for something (words, not only edits): the craft problems in its elements as the designer
    * left them when it went (their edits shown), so Pilot's review sends back only what the agent added (reviewOf).
@@ -331,6 +334,7 @@ export class PilotSession {
           onConnect: () => this.repost(),
           onAgentsArrived: options.onAgentsArrived,
           onCheck: (requestId, jobId) => void this.answerCheck(requestId, jobId),
+          onLook: (requestId, jobId, looks) => void this.answerLook(requestId, jobId, looks),
           onQuit: options.onQuit,
         }, undefined, options.project)
       : null;
@@ -1231,7 +1235,8 @@ export class PilotSession {
     // A thread's job (a comment, a task): how its elements look now, for its reply (see watchLook).
     if (changeSet.request) job.look = looksOf(this.history, requestTargets(changeSet.request).map((t) => findTarget(t)));
     // It asks the agent to make something: what the page has now, for the review (the designer's choices aren't sent back).
-    if (asksToMake(changeSet)) {
+    // A comment that asks the agent to make something: Pilot reviews what it made (and the agent may look at it: canLook).
+    if (canLook(changeSet)) {
       job.craft = this.craftOf(changeSet) ?? undefined;
       job.shape = shapeOf(changeSet);
       // At other widths too, in a copy of the page: in the background, while the agent works.
@@ -1341,6 +1346,7 @@ export class PilotSession {
       session: job.session ?? mine.session,
       error: job.error,
       ...(job.allow ? { allow: job.allow } : {}),
+      ...(job.looked ? { looked: job.looked } : {}),
     });
     if (job.status === "cancelled") {
       this.unhold(mine);
@@ -1644,6 +1650,54 @@ export class PilotSession {
     void this.bridge?.postCheck(requestId, check);
   }
 
+  /** Looks being drawn (a reload has the hub send one again: drawn once). */
+  private drawing = new Set<string>();
+
+  /**
+   * The agent of one of this page's jobs asks to see what it made (LookRequest; other tabs' jobs are theirs): once the
+   * page has taken the agent's edit (hot reload: pageSettled), each look is drawn (dom/look.ts), uploaded as an
+   * attachment is, and sent back with what Pilot measured there. A look that can't be drawn says why.
+   */
+  private async answerLook(requestId: string, jobId: string, looks: LookRequest[]): Promise<void> {
+    const job = this.jobs.find((j) => j.id === jobId);
+    const request = job?.changeSet.request;
+    if (!job || !request || !this.bridge || this.drawing.has(requestId)) return;
+    this.drawing.add(requestId);
+    try {
+      await pageSettled();
+      const targets = requestTargets(request);
+      const results: LookResult[] = [];
+      for (const look of looks) {
+        // A numbered element is found where it is now (findTarget); a selector, as the agent gave it, outside Pilot.
+        const target = look.selector ? undefined : targets[(look.element ?? 1) - 1];
+        const selector = look.selector ?? target?.selector;
+        const element = target ? findTarget(target) : look.selector ? pageQuery(look.selector) : null;
+        if (!selector || !element?.isConnected) {
+          results.push({
+            look,
+            error: look.selector
+              ? `Nothing on the page matches \`${look.selector}\`.`
+              : target
+                ? "It isn't on the page now."
+                : `There's no element ${look.element}: the job has ${targets.length}.`,
+          });
+          continue;
+        }
+        const drawn = await drawLook(selector, look, job.changeSet.page.url).catch(() => null);
+        const id = drawn?.png ? await this.bridge.upload(drawn.png, "image/png") : null;
+        results.push({
+          look,
+          ...(id ? { picture: { id, name: "pilot-look.png" } } : {}),
+          ...(drawn?.notes?.length ? { notes: drawn.notes } : {}),
+          ...(id ? {} : { error: drawn?.error ?? "Pilot couldn't draw it." }),
+        });
+      }
+      await this.bridge.postLook(requestId, results);
+    } finally {
+      this.drawing.delete(requestId);
+    }
+  }
+
   /** Connected (again): post the jobs the hub may not know (a new hub after a takeover). */
   private repost(): void {
     for (const job of this.jobs) {
@@ -1784,7 +1838,8 @@ export class PilotSession {
     const root = request ? findTarget(requestTargets(request)[0] as ElementTarget) : null;
     // Something new made: measured at a phone width and the page's breakpoints too, what it adds there going back.
     const [picture, spills] = await Promise.all([
-      root?.isConnected ? this.pictureOf(root).catch(() => null) : null,
+      // The agent looked at what it made during its run (Job.looked): it asks for its own pictures, in the follow-up too.
+      root?.isConnected && !job.looked ? this.pictureOf(root).catch(() => null) : null,
       madeSomething(job) ? this.spillsAdded(job).catch(() => []) : [],
     ]);
     issues = [...issues, ...spills];
@@ -2296,6 +2351,41 @@ function fontsAt(reply: VariantsReply, index: number): WebFont[] {
  * Whether the agent made something new in a comment's elements: more elements in one than when the comment went
  * (JobRecord.shape). A restyle or new words aren't: the measured checks cover those.
  */
+/** The first of the page's own elements `selector` matches (Pilot's left out), or null (none, or not a selector). */
+function pageQuery(selector: string): Element | null {
+  try {
+    return [...document.querySelectorAll(selector)].find((el) => !el.closest("pilot-root")) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Once the page has taken the agent's latest edit: no change to the page (its styles, its elements, its text) for a
+ * moment, as after a hot reload, at most PAGE_SETTLE_MAX. Pilot's own elements don't count.
+ */
+function pageSettled(quiet = 500): Promise<void> {
+  return new Promise((resolve) => {
+    let timer = setTimeout(done, quiet);
+    const cap = setTimeout(done, PAGE_SETTLE_MAX);
+    const observer = new MutationObserver((records) => {
+      if (records.every((r) => (r.target as Element).closest?.("pilot-root") || r.target.nodeName === "PILOT-ROOT")) return;
+      clearTimeout(timer);
+      timer = setTimeout(done, quiet);
+    });
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    function done() {
+      clearTimeout(timer);
+      clearTimeout(cap);
+      observer.disconnect();
+      resolve();
+    }
+  });
+}
+
+/** The longest Pilot waits for the page to take the agent's edit before drawing a look. */
+const PAGE_SETTLE_MAX = 5_000;
+
 function madeSomething(job: JobRecord): boolean {
   if (!job.shape) return false;
   const before = job.shape.split("|");
@@ -2325,13 +2415,3 @@ function shapeOf(changeSet: ChangeSet): string {
     .join("|");
 }
 
-/**
- * Whether a comment asks the agent to make something (its latest message has words): then Pilot reviews what it
- * made. Edits sent alone, or a version picked and sent with no words, are the designer's decisions: never reviewed.
- */
-function asksToMake(changeSet: ChangeSet): boolean {
-  const request = changeSet.request;
-  if (request?.kind !== "comment") return false;
-  const latest = [...request.thread].reverse().find((m) => m.from === "designer");
-  return !!latest?.text.trim() && !latest.props;
-}

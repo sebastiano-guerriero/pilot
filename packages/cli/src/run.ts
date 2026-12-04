@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, ProjectTheme, PromptOptions } from "@pilot/protocol";
-import { DEFAULT_BRIDGE_PORT, MAX_THEME, conditionResultsOf, isLocalHost, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions } from "@pilot/protocol";
+import { DEFAULT_BRIDGE_PORT, MAX_LOOK_ROUNDS, MAX_THEME, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
 import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
@@ -10,7 +10,7 @@ import { markSetUp, projectName, saveAgent, savedAgent } from "./config.ts";
 import { factsSection, tailwindOf } from "./facts.ts";
 import { jobLocations, searchable, whereSection, withComponentFiles } from "./locate.ts";
 import { type Lease, SessionPool } from "./pool.ts";
-import { jobPrompt, skillOf } from "./prompt.ts";
+import { jobPrompt, lookPrompt, skillOf } from "./prompt.ts";
 import { warmSources } from "./sources.ts";
 import { warmStyles } from "./styles.ts";
 
@@ -479,6 +479,24 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       out(`■ Stopped: ${describeJob(job)}`);
       return;
     }
+    // The agent asked to see what it made (`look`): the page draws it, and the run goes on in the same session with the
+    // pictures, up to MAX_LOOK_ROUNDS; its last reply is the job's.
+    let reply = result.reply ? replyOf(result.reply) : undefined;
+    for (let round = 1; reply?.look && result.session && round <= MAX_LOOK_ROUNDS && canLook(job.changeSet); round++) {
+      out(`  ◦ Looking: ${describeLooks(reply.look)}`);
+      const results = await whileActive(active, bridge.look(job.id, reply.look).catch(() => null));
+      if (stop.signal.aborted) break;
+      const images = (results ?? []).flatMap((r) => (r.picture?.path ? [r.picture.path] : []));
+      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round), { resume: result.session, images, signal: stop.signal, onOutput: active });
+      if (stop.signal.aborted || !next.reply) break;
+      result = { ...next, session: next.session ?? result.session, refused: [...(result.refused ?? []), ...(next.refused ?? [])] };
+      reply = replyOf(next.reply);
+    }
+    if (stop.signal.aborted) {
+      ended = lease?.resume;
+      out(`■ Stopped: ${describeJob(job)}`);
+      return;
+    }
     if (result.reply) ended = result.session;
     const seconds = Math.round((Date.now() - started) / 1000);
     if (!result.reply) {
@@ -489,7 +507,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       out(`✗ ${error.title}. ${error.detail}${said.length && !signInProblem(result.error) ? `\n${said.map((l) => `  ${l}`).join("\n")}` : ""}`);
       return;
     }
-    const reply = replyOf(result.reply);
+    reply ??= replyOf(result.reply);
     const session: AgentSession | undefined = result.session ? { agent: cli.kind, id: result.session } : undefined;
     // What it was refused: said after its reply; what can be allowed safely, a request the thread copies with a button.
     const refused = refusedNote(cli, [...(result.refused ?? []), ...(reply.refused ?? [])]);
@@ -582,11 +600,19 @@ export function sessionToResume(job: Job, agent: AgentKind): string | undefined 
  * The agent's reply, read: its notes, and a question or props from the
  * `pilot` block at its end (see prompt.ts), which isn't part of the notes.
  */
-export function replyOf(reply: string): { notes?: string; question?: Job["question"]; props?: Job["props"]; refused?: Refused[]; conditions?: Job["conditions"]; variants?: Job["variants"] } {
+export function replyOf(reply: string): {
+  notes?: string;
+  question?: Job["question"];
+  props?: Job["props"];
+  refused?: Refused[];
+  conditions?: Job["conditions"];
+  variants?: Job["variants"];
+  look?: LookRequest[];
+} {
   const blocks = [...reply.matchAll(/```pilot\s*\n([\s\S]*?)```/g)];
   const last = blocks.at(-1);
   let notes = reply;
-  let data: { question?: unknown; props?: unknown; refused?: unknown; conditions?: unknown; variants?: unknown } = {};
+  let data: { question?: unknown; props?: unknown; refused?: unknown; conditions?: unknown; variants?: unknown; look?: unknown } = {};
   if (last) {
     notes = reply.replace(last[0], "");
     try {
@@ -599,6 +625,7 @@ export function replyOf(reply: string): { notes?: string; question?: Job["questi
   const refused = refusedOf(data.refused);
   const conditions = conditionResultsOf(data.conditions);
   const variants = variantsOf(data.variants);
+  const look = looksOf(data.look);
   return {
     notes: notes || undefined,
     question: questionOf(data.question),
@@ -606,7 +633,26 @@ export function replyOf(reply: string): { notes?: string; question?: Job["questi
     ...(refused.length ? { refused } : {}),
     ...(conditions ? { conditions } : {}),
     ...(variants ? { variants } : {}),
+    ...(look ? { look } : {}),
   };
+}
+
+/** A look, in a few words for the terminal: `1 at 375px, 1 hovered`. */
+export function describeLooks(looks: LookRequest[]): string {
+  return looks
+    .map((l) => [l.selector ?? String(l.element ?? 1), l.width ? `at ${l.width}px` : "", l.state ? `${l.inside ? `\`${l.inside}\` ` : ""}${l.state === "hover" ? "hovered" : "focused"}` : ""].filter(Boolean).join(" "))
+    .join(", ");
+}
+
+/** `promise`, saying the run is at work meanwhile (the page draws a look: the job isn't quiet). */
+async function whileActive<T>(active: () => void, promise: Promise<T>): Promise<T> {
+  active();
+  const timer = setInterval(active, ACTIVITY_EVERY_MS);
+  try {
+    return await promise;
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 function signInProblem(error: string | undefined): boolean {

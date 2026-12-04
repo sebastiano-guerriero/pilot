@@ -1,5 +1,5 @@
-import type { Job } from "@pilot/protocol";
-import { formatPrompt, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
+import type { Job, LookRequest, LookResult } from "@pilot/protocol";
+import { canLook, formatPrompt, LOOK_STATES, MAX_LOOK_ROUNDS, MAX_LOOKS, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
 
 /**
  * What the agent reads for a job Pilot runs it for (run.ts): the change
@@ -66,6 +66,7 @@ function runFooter(job: Job): string {
       : []),
     ...(!props && !variants && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
     "",
+    ...lookAsk(job, several),
     ...conditionsAsk(job),
     // What runs were refused most, for nothing (a skill's checks): reading with `cat`, fetching the page with `curl`.
     "Read and search files with your own file tools, not shell commands (`cat`, `cd`, `grep`), and don't fetch or open the page (`curl`, a browser): Pilot checks it itself.",
@@ -77,6 +78,63 @@ function runFooter(job: Job): string {
     '{"refused": [{"mcp": "the MCP server\'s name"}, {"command": "the command, as you ran it"}, {"web": "the site\'s domain"}, {"tool": "any other tool\'s name"}]}',
     "```",
   ].join("\n");
+}
+
+/**
+ * A comment that asks the agent to make something (`canLook`): it can see what it made, as the designer's page shows
+ * it, before it finishes, as it would checking in a browser (`look` in the block; LookRequest). Pilot draws it in the
+ * designer's tab and resumes the run with the pictures (lookPrompt), up to MAX_LOOK_ROUNDS.
+ */
+function lookAsk(job: Job, several: boolean): string[] {
+  if (!canLook(job.changeSet)) return [];
+  return [
+    `**See what you made before you finish.** When you made or restyled something visible, end your turn after your edits with \`look\` in that block instead of your notes: Pilot shows you pictures of what you made as the designer's page shows it (their data and edits in), with the window at the width you ask, in the state you ask. Look at them as a designer would, fix what's wrong, and look again or finish with your notes. Look at the designer's width first, then a phone's (375) when it's laid out in rows or columns, then hovered or focused when it reacts. Up to ${MAX_LOOK_ROUNDS} looks, ${MAX_LOOKS} pictures each:`,
+    "",
+    "```pilot",
+    '{"look": [{"element": 1}, {"element": 1, "width": 375}, {"selector": ".what-you-added"}, {"element": 1, "state": "hover", "inside": ".the-button"}]}',
+    "```",
+    "",
+    `\`element\`: ${several ? "the number of the element, as numbered above" : "1, the element above"}; or \`selector\` instead, a CSS selector for what you made when it isn't inside ${several ? "them" : "it"} (a row you added after it: its first match on the page), so the picture shows what you made. \`width\`: the window's, in px; the designer's when you leave it out. \`state\`: ${LOOK_STATES.map((s) => `\`${s}\``).join(" or ")}, of the element or of \`inside\` (a CSS selector for an element inside it).`,
+    "",
+  ];
+}
+
+/**
+ * The run goes on after a look (`look` in the agent's reply): what Pilot drew on the designer's page, each picture
+ * shown to the agent (its path; Codex gets them as images too), and what Pilot measured there. `left`: the looks it may
+ * still ask for. `results` null: the designer's page didn't answer (closed, reloading), said so it finishes without.
+ */
+export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, left: number): string {
+  const finish = "reply as asked before: your notes for the designer, with the rest of that block if any.";
+  if (!results?.length)
+    return [
+      "# Pilot: what you asked to see",
+      "",
+      "Pilot couldn't draw it: the designer's page didn't answer (it's closed, or still reloading). Don't ask again: finish as you would without it, and " + finish + " Say in your notes what you couldn't see.",
+    ].join("\n");
+  const lines = ["# Pilot: what you asked to see", "", "Pilot drew it on the designer's page, as they see it (their data and edits in):", ""];
+  for (const look of looks) {
+    const r = results.find((x) => JSON.stringify(x.look) === JSON.stringify(look));
+    const what = lookLabel(look);
+    if (r?.picture?.path) lines.push(`- ${what}: \`${r.picture.path}\``);
+    else lines.push(`- ${what}: no picture. ${r?.error ?? "Pilot couldn't draw it."}`);
+    for (const note of r?.notes ?? []) lines.push(`  - ${note}`);
+  }
+  lines.push(
+    "",
+    "Open each picture and look at it as a designer would: does it belong to the page around it (type, spacing, colors, alignment), is it finished (nothing cramped, cut off, overflowing, stray or nearly aligned, the hierarchy clear), does it do what the comment asked, at its best? Fix what's wrong in the code, the project's way.",
+    "",
+    left > 0
+      ? `Then look again the same way (\`look\` in the block, ${left} more at most) if you changed something you want to see, or ${finish}`
+      : `No looks left: ${finish}`,
+  );
+  return lines.join("\n");
+}
+
+/** A look in words: `Element 1 at 375px, \`.cta\` hovered`. */
+function lookLabel(look: LookRequest): string {
+  const state = look.state ? `${look.inside ? `\`${look.inside}\` inside it ` : ""}${look.state === "hover" ? "hovered" : "focused"}` : "";
+  return [look.selector ? `\`${look.selector}\`` : `Element ${look.element ?? 1}`, look.width ? `at ${look.width}px` : "at the designer's width", state].filter(Boolean).join(", ");
 }
 
 /**

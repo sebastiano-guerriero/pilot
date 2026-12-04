@@ -21,6 +21,10 @@ const SKIP_PROPERTY = /^(transition|animation|will-change|cursor|pointer-events|
 /** Inherited: said only where it differs from the parent's (the copy inherits it as the page does). */
 const INHERITED = /^(color|font|letter-spacing|line-height|text-(align|indent|transform|shadow|rendering|wrap)|white-space|word-|overflow-wrap|hyphens|tab-size|direction|visibility|quotes|list-style|-webkit-text|-webkit-font-smoothing|writing-mode)/;
 
+/**
+ * `element` may be in a copy of the page in a frame (a look at another width, dom/look.ts): its styles, sheets and
+ * nodes are read from its own document, and nothing is checked with `instanceof` (the frame's classes aren't the page's).
+ */
 export async function elementPicture(element: Element): Promise<Blob | null> {
   if (typeof document === "undefined" || !element.isConnected) return null;
   const box = element.getBoundingClientRect();
@@ -75,7 +79,7 @@ class Copy {
 
   element(source: Element, parent: CSSStyleDeclaration | null): Element | null {
     if (SKIP.has(source.localName)) return null;
-    const style = getComputedStyle(source);
+    const style = styleOf(source);
     if (style.display === "none") return null;
     const copy = source.cloneNode(false) as Element;
     copy.removeAttribute("id");
@@ -84,21 +88,22 @@ class Copy {
     copy.setAttribute("style", this.styleText(style, parent));
     for (const family of style.fontFamily.split(",")) this.families.add(unquote(family).toLowerCase());
     for (const at of ["::before", "::after"] as const) {
-      const ps = getComputedStyle(source, at);
+      const ps = styleOf(source, at);
       if (!ps.content || ps.content === "none" || ps.content === "normal") continue;
       const id = String(this.pseudo.length);
       copy.setAttribute("data-pilot-pseudo", id);
       this.pseudo.push(`[data-pilot-pseudo="${id}"]${at}{${this.styleText(ps, null)}}`);
     }
-    if (source instanceof HTMLImageElement && source.currentSrc) {
-      copy.setAttribute("src", source.currentSrc);
-      this.urls.add(source.currentSrc);
+    const image = source.localName === "img" ? (source as HTMLImageElement) : null;
+    if (image?.currentSrc) {
+      copy.setAttribute("src", image.currentSrc);
+      this.urls.add(image.currentSrc);
     }
-    if (source instanceof HTMLInputElement) copy.setAttribute("value", source.value);
-    if (source instanceof HTMLCanvasElement) {
+    if (source.localName === "input") copy.setAttribute("value", (source as HTMLInputElement).value);
+    if (source.localName === "canvas") {
       try {
         const img = document.createElementNS("http://www.w3.org/1999/xhtml", "img");
-        img.setAttribute("src", source.toDataURL());
+        img.setAttribute("src", (source as HTMLCanvasElement).toDataURL());
         img.setAttribute("style", copy.getAttribute("style") ?? "");
         return img;
       } catch {
@@ -109,12 +114,12 @@ class Copy {
       if (node.nodeType === Node.TEXT_NODE) {
         copy.append(node.cloneNode());
         this.text += node.textContent ?? "";
-      } else if (node instanceof Element) {
-        const child = this.element(node, style);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const child = this.element(node as Element, style);
         if (child) copy.append(child);
       }
     }
-    if (source instanceof HTMLTextAreaElement) copy.textContent = source.value;
+    if (source.localName === "textarea") copy.textContent = (source as HTMLTextAreaElement).value;
     return copy;
   }
 
@@ -141,6 +146,11 @@ class Copy {
       if (src && urls.has(src)) el.setAttribute("src", urls.get(src) as string);
     }
   }
+}
+
+/** An element's computed style, from its own document's window (a frame's, for a copy of the page). */
+function styleOf(element: Element, pseudo?: string): CSSStyleDeclaration {
+  return (element.ownerDocument.defaultView ?? window).getComputedStyle(element, pseudo);
 }
 
 function replaceUrls(css: string, urls: Map<string, string>): string {
@@ -192,24 +202,25 @@ async function fetchData(url: string): Promise<string | null> {
  */
 async function fontFaces(element: Element, copy: Copy): Promise<string[]> {
   const weights = new Set<number>();
-  for (const el of [element, ...element.querySelectorAll("*")]) weights.add(Number(getComputedStyle(el).fontWeight) || 400);
+  for (const el of [element, ...element.querySelectorAll("*")]) weights.add(Number(styleOf(el).fontWeight) || 400);
   const codes = [...new Set([...copy.text].map((c) => c.codePointAt(0) ?? 0))];
   const faces: Array<{ rule: CSSFontFaceRule; url: string; base: string }> = [];
   const visit = (rules: CSSRuleList, base: string) => {
     for (const rule of rules) {
-      if (rule instanceof CSSFontFaceRule) {
-        const style = rule.style;
+      if (rule.type === 5 /* CSSRule.FONT_FACE_RULE, from any frame */) {
+        const style = (rule as CSSFontFaceRule).style;
         if (!copy.families.has(unquote(style.getPropertyValue("font-family")).toLowerCase())) continue;
         if (!inRange(style.getPropertyValue("unicode-range"), codes) || !inWeight(style.getPropertyValue("font-weight"), weights)) continue;
         const sources = [...style.getPropertyValue("src").matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1] as string);
         const url = sources.find((u) => /\.woff2(\?|#|$)/.test(u)) ?? sources[0];
-        if (url) faces.push({ rule, url, base });
+        if (url) faces.push({ rule: rule as CSSFontFaceRule, url, base });
       } else if ("cssRules" in rule) visit((rule as CSSGroupingRule).cssRules, base);
     }
   };
-  for (const sheet of document.styleSheets) {
+  const doc = element.ownerDocument;
+  for (const sheet of doc.styleSheets) {
     try {
-      visit(sheet.cssRules, sheet.href ?? document.baseURI);
+      visit(sheet.cssRules, sheet.href ?? doc.baseURI);
     } catch {
       // Another origin's sheet: its fonts aren't read.
     }
@@ -251,7 +262,7 @@ export function inWeight(weight: string, used: Set<number>): boolean {
 /** The first background color behind the element that isn't see-through; the page's white otherwise. */
 function backdrop(element: Element): string {
   for (let el: Element | null = element; el; el = el.parentElement) {
-    const color = getComputedStyle(el).backgroundColor;
+    const color = styleOf(el).backgroundColor;
     if (color && !/^(transparent|rgba\(.*,\s*0\))$/.test(color.replace(/\s+/g, " "))) return color;
   }
   return "#fff";

@@ -1,6 +1,6 @@
 import type { Job } from "@pilot/protocol";
 import { describe, expect, it } from "vitest";
-import { jobPrompt } from "./prompt.ts";
+import { jobPrompt, lookPrompt } from "./prompt.ts";
 
 const target = (selector: string) => ({ selector, path: selector, tag: "div", classes: [] });
 const edit = (selector: string) => ({ target: target(selector), changes: [{ property: "color", from: "", to: "red" }] });
@@ -168,5 +168,43 @@ describe("the run's footer", () => {
     const prompt = jobPrompt(jobOf(".card"));
     expect(prompt).toContain("Read and search files with your own file tools, not shell commands");
     expect(prompt).toContain("don't fetch or open the page");
+  });
+});
+
+describe("looks", () => {
+  const comment = (text: string, ...selectors: string[]) => {
+    const base = jobOf();
+    const [first, ...others] = selectors.map(target);
+    return { ...base, changeSet: { ...base.changeSet, request: { kind: "comment", target: first, ...(others.length ? { others } : {}), thread: [{ from: "designer", text, at: "" }], breakpoints: [] } } } as unknown as Job;
+  };
+
+  it("a comment that asks for something says the agent can look at it, with how to ask; edits alone don't", () => {
+    const prompt = jobPrompt(comment("Add a pricing table", ".pricing"));
+    expect(prompt).toContain("See what you made before you finish");
+    expect(prompt).toContain('{"look": [{"element": 1}, {"element": 1, "width": 375}, {"selector": ".what-you-added"}, {"element": 1, "state": "hover", "inside": ".the-button"}]}');
+    expect(prompt).toContain("`element`: 1, the element above");
+    expect(jobPrompt(comment("Line them up", ".a", ".b"))).toContain("`element`: the number of the element, as numbered above");
+    expect(jobPrompt(jobOf(".card"))).not.toContain('"look"');
+  });
+
+  it("the run goes on with what Pilot drew: each picture's path, what it measured, why one is missing, the looks left", () => {
+    const looks = [{ element: 1 }, { element: 1, width: 375 }, { element: 2, state: "hover" as const, inside: ".cta" }];
+    const prompt = lookPrompt(
+      looks,
+      [
+        { look: looks[0]!, picture: { id: "a.png", path: "/tmp/pilot-attachments/a.png" } },
+        { look: looks[1]!, picture: { id: "b.png", path: "/tmp/pilot-attachments/b.png" }, notes: ["375px: `span` sticks out of the viewport 12px on the right."] },
+        { look: looks[2]!, error: "Nothing matches `.cta` inside it." },
+      ],
+      2,
+    );
+    expect(prompt).toContain("- Element 1, at the designer's width: `/tmp/pilot-attachments/a.png`");
+    expect(prompt).toContain("- Element 1, at 375px: `/tmp/pilot-attachments/b.png`\n  - 375px: `span` sticks out");
+    expect(prompt).toContain("- Element 2, at the designer's width, `.cta` inside it hovered: no picture. Nothing matches `.cta` inside it.");
+    expect(prompt).toContain("2 more at most");
+    expect(lookPrompt([{ selector: ".trust" }], [{ look: { selector: ".trust" }, picture: { id: "t.png", path: "/p/t.png" } }], 1)).toContain("- `.trust`, at the designer's width: `/p/t.png`");
+    expect(lookPrompt(looks, [], 0)).toContain("the designer's page didn't answer");
+    expect(lookPrompt(looks, null, 2)).toContain("Don't ask again");
+    expect(lookPrompt([looks[0]!], [{ look: looks[0]!, picture: { id: "a.png", path: "/p/a.png" } }], 0)).toContain("No looks left");
   });
 });

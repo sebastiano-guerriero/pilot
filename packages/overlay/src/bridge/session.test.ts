@@ -63,6 +63,13 @@ vi.mock("../checks/craft.ts", () => ({
 
 // The test DOM can't draw: no picture, unless a test gives one (pictureOf).
 vi.mock("../dom/picture.ts", () => ({ elementPicture: async () => null }));
+const drawn: Array<{ selector: string; look: unknown }> = [];
+vi.mock("../dom/look.ts", () => ({
+  drawLook: async (selector: string, look: { width?: number }) => {
+    drawn.push({ selector, look });
+    return { png: new Blob(["png"]), ...(look.width ? { notes: [`${look.width}px: \`ul\` sticks out of the viewport 12px on the right.`] } : {}) };
+  },
+}));
 
 /** A stand-in for the browser's EventSource: the test plays the hub. */
 class FakeEventSource {
@@ -536,6 +543,58 @@ describe("PilotSession", () => {
     expect(posts.some((p) => p.url.endsWith(`/jobs/${otherId}/retry`))).toBe(false);
     expect(pictureOf).toHaveBeenCalledTimes(1);
     t.destroy();
+  });
+
+  it("the agent's looks: once the page took its edit, each is drawn (a numbered element, or what a selector names), uploaded and sent back; one that can't be says why", async () => {
+    vi.useFakeTimers();
+    drawn.length = 0;
+    const s = session();
+    const upload = vi.spyOn((s as unknown as { bridge: { upload(): Promise<string> } }).bridge, "upload").mockResolvedValue("p1.png");
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: sent } = s.comment(el, "Add a row of plan badges");
+    const id = sent?.id as string;
+    hub().emit({ type: "look", requestId: "r1", jobId: id, looks: [{ element: 1, width: 375 }, { element: 2 }, { selector: ".nope" }, { selector: "body > .card" }] });
+    // Hot reload brings the agent's edit: drawn once the page is still.
+    await vi.advanceTimersByTimeAsync(300);
+    el.append(document.createElement("ul"));
+    expect(posts.some((p) => p.url.endsWith("/looks/r1"))).toBe(false);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]?.look).toEqual({ element: 1, width: 375 });
+    expect(document.querySelector(drawn[0]?.selector as string)).toBe(el);
+    // What the agent made outside the job's elements, by its selector.
+    expect(drawn[1]).toEqual({ selector: "body > .card", look: { selector: "body > .card" } });
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(posts.find((p) => p.url.endsWith("/looks/r1"))?.body).toEqual({
+      results: [
+        { look: { element: 1, width: 375 }, picture: { id: "p1.png", name: "pilot-look.png" }, notes: ["375px: `ul` sticks out of the viewport 12px on the right."] },
+        { look: { element: 2 }, error: "There's no element 2: the job has 1." },
+        { look: { selector: ".nope" }, error: "Nothing on the page matches `.nope`." },
+        { look: { selector: "body > .card" }, picture: { id: "p1.png", name: "pilot-look.png" } },
+      ],
+    });
+    // Another tab's job: not this page's to draw.
+    hub().emit({ type: "look", requestId: "r2", jobId: "elsewhere", looks: [{ element: 1 }] });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(posts.some((p) => p.url.endsWith("/looks/r2"))).toBe(false);
+    s.destroy();
+  });
+
+  it("the review: the agent looked at what it made during its run, so no picture goes alone; what's measured still does", async () => {
+    vi.useFakeTimers();
+    craft.results = [];
+    const s = session();
+    const pictureOf = vi.spyOn(s, "pictureOf").mockResolvedValue({ id: "a1b2.png", name: "pilot-picture.png" });
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { job: sent } = s.comment(el, "Add a row of plan badges");
+    const id = sent?.id as string;
+    el.append(document.createElement("ul"));
+    hub().emit({ type: "job", job: job({ id, status: "done", agent, notes: "Added the badges.", looked: 2 }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.jobs.find((j) => j.id === id)?.checked).toBe(true);
+    expect(posts.some((p) => p.url.endsWith(`/jobs/${id}/retry`))).toBe(false);
+    expect(pictureOf).not.toHaveBeenCalled();
+    s.destroy();
   });
 
   it("the review: something new made is measured at a phone width too, only what it spills there going back", async () => {
