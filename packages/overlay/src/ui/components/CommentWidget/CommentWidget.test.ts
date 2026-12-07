@@ -83,12 +83,12 @@ describe("CommentWidget's send", () => {
 });
 
 describe("CommentWidget's / menu", () => {
-  it("on a component, / lists Props among the skills; Enter picks it as a chip, and Send sends it with the words", async () => {
+  it("on a component, / lists pilot-props among the skills; Enter picks it as a chip, and Send sends it with the words", async () => {
     const onSend = draw(undefined, undefined, "Button");
     await type("/prop");
-    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["Props"]);
+    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["pilot-props"]);
     await press("Enter");
-    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("Props");
+    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("pilot-props");
     expect(field().value).toBe("");
     expect(field().placeholder).toBe("Add details (optional)");
     await type("Only the tone");
@@ -96,11 +96,11 @@ describe("CommentWidget's / menu", () => {
     expect(onSend).toHaveBeenCalledWith("Only the tone", [], "props", [], false, []);
   });
 
-  it("Props says Pilot in the corner; Pilot's three tasks are named as skills, no corner; the previews aren't there any more", async () => {
+  it("Pilot's own are named as skills, no corner (pilot-props on a component); the previews aren't there any more", async () => {
     draw(undefined, undefined, "Button");
     await type("/");
     expect([...container.querySelectorAll(".action-option")].map((o) => [o.querySelector(".action-name")?.textContent, o.querySelector(".action-author")?.textContent])).toEqual([
-      ["Props", "Pilot"],
+      ["pilot-props", undefined],
       ["pilot-make-responsive", undefined],
       ["pilot-break-and-fix", undefined],
       ["pilot-make-accessible", undefined],
@@ -202,10 +202,10 @@ describe("CommentWidget's / anywhere", () => {
   it("/ at the start of any word opens the list; the pick leaves the text, the words stay as its note", async () => {
     const onSend = draw(undefined, undefined, "Button");
     await type("Only the tone /prop");
-    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["Props"]);
+    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["pilot-props"]);
     expect(container.querySelector(".buttons")?.hasAttribute("hidden")).toBe(true);
     await press("Enter");
-    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("Props");
+    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("pilot-props");
     expect(field().value).toBe("Only the tone ");
     await press("Enter");
     expect(onSend).toHaveBeenCalledWith("Only the tone", [], "props", [], false, []);
@@ -270,7 +270,7 @@ describe("CommentWidget's edits chip", () => {
     await type("/prop");
     await press("Enter");
     expect(chip()?.textContent).toBe("2 style changes");
-    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["2 style changes", "Props"]);
+    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["2 style changes", "pilot-props"]);
     await press("Enter");
     expect(withAction).toHaveBeenCalledWith("", [], "props", [], true, []);
   });
@@ -443,7 +443,7 @@ describe("CommentWidget's @ mentions", () => {
     );
     expect([...container.querySelectorAll(".message p")].map((p) => p.innerHTML)).toEqual([
       '<span class="mention">/pilot-make-responsive</span> Two columns on tablet',
-      '<span class="mention">/props</span>',
+      '<span class="mention">/pilot-props</span>',
       '<span class="mention">2 style changes</span> Like this',
     ]);
     expect(container.querySelector(".messages .action-chip")).toBeNull();

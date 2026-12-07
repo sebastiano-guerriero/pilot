@@ -86,6 +86,19 @@ describe("mentions", () => {
     expect(matchMentions(options, "--color-s").map((o) => o.label)).toEqual(["--color-surface"]);
   });
 
+  it("a query naming a group lists all of it, after the names that match: @com every component, @ele every element, @var every variable", () => {
+    const element = (name: string): MentionOption => ({ group: "Elements", label: name, insert: `@${name}` });
+    const breakpoint: MentionOption = { group: "Tokens", label: "768px", insert: "@768px", detail: "breakpoint", breakpoint: 768 };
+    const options = [token("--brand", "#1cf69e"), breakpoint, component("Button"), component("Compose"), element("Hero")];
+    expect(matchMentions(options, "com").map((o) => o.label)).toEqual(["Compose", "Button"]);
+    expect(matchMentions(options, "compo").map((o) => o.label)).toEqual(["Compose", "Button"]);
+    expect(matchMentions(options, "components").map((o) => o.label)).toEqual(["Button", "Compose"]);
+    expect(matchMentions(options, "elements").map((o) => o.label)).toEqual(["Hero"]);
+    // The variables, not the breakpoints.
+    expect(matchMentions(options, "var").map((o) => o.label)).toEqual(["--brand"]);
+    expect(matchMentions(options, "co").map((o) => o.label)).toEqual(["Compose"]);
+  });
+
   it("names a kind from three letters, by one of its words or its plural", () => {
     expect(kindsNamed("co")).toEqual([]);
     expect(kindsNamed("col")).toEqual(["color"]);

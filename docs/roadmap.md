@@ -111,6 +111,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [ ] Designer note field
 - [x] `@` in the comment box: the page's tokens (its CSS variables), components and named elements, sent as exact references ([handoff.md](handoff.md), *Mentions*)
 - [x] `@` lists the project's components too (read by Pilot's process in the project, kept current), and typed `@names` count; each mention tells the agent where it is
+- [ ] `@` component preview (2026-12-04): a still image of a component's first instance on the page beside its highlighted row, so the designer sees what they're naming. Taken when the row is first highlighted and kept, with the picture code on the variants branch (`dom/picture.ts`, the review's picture: computed styles, fonts and images inlined), once it's on main. A still: no hover states, and an instance that's empty or hidden now shows as such. Only for components on the page: one that isn't has no instance, and rendering it outside the app was rejected (*`/variants`*, below). Where it goes and its size: the owner's call. Possibly with the instance outlined on the page too.
 - [x] `/props`: the agent lists a component's props (a light list in its reply), the designer replies with `name: value` lines, the agent sets them on that instance, Pilot checks them on the page
 - [x] Props: each component's list remembered (shown at once, refreshed by the agent behind)
 - [ ] Props: several instances at once

@@ -62,6 +62,27 @@ export function kindsNamed(q: string): TokenKind[] {
     .map(([kind]) => kind);
 }
 
+/**
+ * The words that list a whole group, whatever the names: `com` (or
+ * `components`) lists every component, `ele` every element, `tok` or `var`
+ * every variable. Typed from three letters, or plural, as KIND_WORDS. Not the
+ * breakpoints: they're listed with the tokens, but aren't variables.
+ */
+export const GROUP_WORDS: Record<"Tokens" | "Components" | "Elements", string[]> = {
+  Tokens: ["token", "variable"],
+  Components: ["component"],
+  Elements: ["element"],
+};
+
+/** The groups `q` (already bare, lowercase) names, as a word in GROUP_WORDS or its start. */
+export function groupsNamed(q: string): Array<keyof typeof GROUP_WORDS> {
+  if (q.length < 3) return [];
+  const word = q.replace(/s$/, "");
+  return (Object.entries(GROUP_WORDS) as Array<[keyof typeof GROUP_WORDS, string[]]>)
+    .filter(([, words]) => words.some((w) => w.startsWith(q) || w === word))
+    .map(([group]) => group);
+}
+
 /** The page's mentionables as the list's options, by group. */
 export function mentionOptions({ tokens, breakpoints = [], components, elements }: Mentionables): MentionOption[] {
   return [
@@ -94,9 +115,10 @@ export function mentionAt(text: string, caret: number): { start: number; query: 
  * The options matching `query`, by group in their order (Tokens,
  * Components, Elements). Matched without case and without the names' own
  * prefixes (`--`, `@`); a token's value matches too (`#1cf69e`), and so does
- * its kind when the query names one (`color`, `font`: kindsNamed). Ranked:
- * the names starting with it, then the ones containing it, then the tokens
- * matched only by value or kind. With nothing typed, at most PER_GROUP each;
+ * its kind when the query names one (`color`, `font`: kindsNamed), and a
+ * whole group when it names one (`com`, `elements`: groupsNamed). Ranked:
+ * the names starting with it, then the ones containing it, then those
+ * matched only by value, kind or group. With nothing typed, at most PER_GROUP each;
  * once something is, every match (the list scrolls), so none is out of reach
  * when many share the start the designer typed.
  */
@@ -104,6 +126,7 @@ export function matchMentions(options: readonly MentionOption[], query: string):
   const bare = (s: string) => s.toLowerCase().replace(/^(--|@)/, "");
   const q = bare(query);
   const kinds = kindsNamed(q);
+  const groups = groupsNamed(q);
   // A kind in the plural (`colors`) matches names by the word too (`--color-surface`).
   const words = kinds.length && q.endsWith("s") ? [q, q.slice(0, -1)] : [q];
   /** 0 a name starting with it, 1 containing it, 2 the value or the kind; -1 no match. */
@@ -112,6 +135,7 @@ export function matchMentions(options: readonly MentionOption[], query: string):
     if (words.some((w) => name.startsWith(w))) return 0;
     if (words.some((w) => name.includes(w))) return 1;
     if ((o.detail ?? "").toLowerCase().includes(q) || (o.kind && kinds.includes(o.kind))) return 2;
+    if (o.group !== "Unlisted" && groups.includes(o.group) && o.breakpoint === undefined) return 2;
     return -1;
   };
   const cap = (list: MentionOption[]) => (q ? list : list.slice(0, PER_GROUP));
