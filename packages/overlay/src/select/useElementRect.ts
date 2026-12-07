@@ -52,15 +52,16 @@ function measure(element: Element | null, pseudo?: "::before" | "::after"): Plac
 
 /**
  * The box Pilot draws for an element: its own, but the window's for a body
- * shorter than the window (an empty page is a 0px-tall body, a line at the
- * top), so the highlight reads as the page itself. The owner's call, 2026-12-03.
+ * with no height (an empty page, or all its content positioned: a line at the
+ * top), so the highlight reads as the page itself. The owner's call, 2026-12-03;
+ * a body with a height shows it, short of the window or not (2026-12-07).
  */
 export function shownRect(element: Element): DOMRect {
   const rect = element.getBoundingClientRect();
   const doc = element.ownerDocument;
   if (element !== doc.body) return rect;
   const view = doc.documentElement;
-  return rect.height >= view.clientHeight ? rect : new DOMRect(0, 0, view.clientWidth, view.clientHeight);
+  return rect.height > 0 ? rect : new DOMRect(0, 0, view.clientWidth, view.clientHeight);
 }
 
 function sameRect(a: PlacedRect | null, b: PlacedRect | null): boolean {

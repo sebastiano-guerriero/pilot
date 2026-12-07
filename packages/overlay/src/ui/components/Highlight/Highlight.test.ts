@@ -2,7 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Highlight } from "./Highlight.tsx";
+import { atWindowEdge, Highlight, touchesWindow } from "./Highlight.tsx";
 
 let container: HTMLElement;
 let el: HTMLElement;
@@ -77,5 +77,38 @@ describe("Highlight", () => {
     act(() => render(h(Highlight, { element: el, rect: new DOMRect(10, window.innerHeight - 30, 40, 28), variant: "hover", labelRoom: 10 }), container));
     expect(label().hasAttribute("data-below")).toBe(false);
     expect(label().hasAttribute("data-inside-bottom")).toBe(true);
+  });
+});
+
+describe("atWindowEdge", () => {
+  it("leaves out the dots on the window's edges (the body, a full-width element), not elsewhere", () => {
+    const window = { left: 0, top: 0, right: 1200, bottom: 800 };
+    for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"] as const) expect(atWindowEdge(corner, window, 1200, 800), corner).toBe(true);
+    const fullWidth = { left: 0, top: 200, right: 1200, bottom: 300 };
+    expect(atWindowEdge("bottom-right", fullWidth, 1200, 800)).toBe(true);
+    const card = { left: 40, top: 60, right: 400, bottom: 300 };
+    for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"] as const) expect(atWindowEdge(corner, card, 1200, 800), corner).toBe(false);
+    // Scrolled far past the top: its top corners are off screen either way, the others drawn.
+    expect(atWindowEdge("top-left", { ...card, top: -500 }, 1200, 800)).toBe(false);
+  });
+});
+
+describe("touchesWindow", () => {
+  it("is true for a box on any of the window's edges (its line then drawn inside), not one within it", () => {
+    expect(touchesWindow({ left: 0, top: 200, right: 300, bottom: 300 }, 1200, 800)).toBe(true);
+    expect(touchesWindow({ left: 40, top: 0, right: 300, bottom: 300 }, 1200, 800)).toBe(true);
+    expect(touchesWindow({ left: 40, top: 200, right: 1200, bottom: 300 }, 1200, 800)).toBe(true);
+    expect(touchesWindow({ left: 40, top: 200, right: 300, bottom: 800 }, 1200, 800)).toBe(true);
+    expect(touchesWindow({ left: 40, top: 60, right: 400, bottom: 300 }, 1200, 800)).toBe(false);
+  });
+
+  it("marks the selection drawn inside on the window's edge", () => {
+    const el = document.createElement("div");
+    const at = (left: number) => {
+      act(() => render(h(Highlight, { element: el, rect: new DOMRect(left, 100, 200, 30), variant: "selected", label: false }), container));
+      return container.querySelector(".highlight")?.hasAttribute("data-line-inside");
+    };
+    expect(at(0)).toBe(true);
+    expect(at(40)).toBe(false);
   });
 });

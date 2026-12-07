@@ -49,6 +49,28 @@ const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as cons
  */
 export const MIN_DOTS_SIZE = 8;
 
+/** How close to the window's edge a corner is on it, in px: a dot's half (4px), less than which shows. */
+const EDGE_REACH = 4;
+
+/**
+ * Whether a corner is on the window's edge, across or down: its dot, centered on the line, would be mostly off
+ * screen, so it isn't drawn (the body, a full-width element). Not one scrolled far past it: its corner is off
+ * screen either way, and the dots on screen stay.
+ */
+export function atWindowEdge(corner: (typeof CORNERS)[number], rect: { left: number; top: number; right: number; bottom: number }, vw: number, vh: number): boolean {
+  const near = (at: number, edge: number) => Math.abs(at - edge) < EDGE_REACH;
+  return near(corner.endsWith("left") ? rect.left : rect.right, corner.endsWith("left") ? 0 : vw) || near(corner.startsWith("top") ? rect.top : rect.bottom, corner.startsWith("top") ? 0 : vh);
+}
+
+/**
+ * Whether a box touches the window's edge on any side: the selection's line, half outside the box, would be
+ * cut to half there, so it's drawn inside instead, the same on every side.
+ */
+export function touchesWindow(rect: { left: number; top: number; right: number; bottom: number }, vw: number, vh: number): boolean {
+  const on = (at: number, edge: number) => Math.abs(at - edge) < 1;
+  return on(rect.left, 0) || on(rect.top, 0) || on(rect.right, vw) || on(rect.bottom, vh);
+}
+
 /**
  * Outline + label drawn over an element; `selected`, the selection's
  * outline, and `dots`, its round handle on each corner, a layer of their own
@@ -107,6 +129,7 @@ export function Highlight({
         class="highlight"
         data-variant={variant}
         data-working={working || undefined}
+        data-line-inside={((variant === "selected" || variant === "dots") && touchesWindow(rect, vw, vh)) || undefined}
         style={{ left: px(rect.left), top: px(rect.top), width: px(rect.width), height: px(rect.height) }}
         aria-hidden="true"
       >
@@ -132,7 +155,10 @@ export function Highlight({
             </span>
           </span>
         )}
-        {variant === "dots" && rect.width >= MIN_DOTS_SIZE && rect.height >= MIN_DOTS_SIZE && CORNERS.map((corner) => <span key={corner} class="handle" data-corner={corner} />)}
+        {variant === "dots" &&
+          rect.width >= MIN_DOTS_SIZE &&
+          rect.height >= MIN_DOTS_SIZE &&
+          CORNERS.map((corner) => !atWindowEdge(corner, rect, vw, vh) && <span key={corner} class="handle" data-corner={corner} />)}
       </div>
     </PageAnchor>
   );
