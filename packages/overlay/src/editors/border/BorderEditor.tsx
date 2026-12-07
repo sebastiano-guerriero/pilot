@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { colorText, joinColor, splitColor } from "../../css/colors.ts";
 import { ColorPicker, pickerPlace } from "../../ui/components/ColorPicker/ColorPicker.tsx";
 import { BORDER_STYLE_VALUES } from "../../css/properties.ts";
@@ -78,6 +78,17 @@ function BorderEditor(props: PropertyEditorProps) {
   const same = (["width", "style", "color"] as Part[]).every(sidesMatch);
   const [view, setView] = useState<"all" | "sides">(same ? "all" : "sides");
 
+  // Jumped in from the search (Tab or Enter), or tabbed in from the editor before: the first width, selected; from
+  // the editor after (Shift+Tab), the last of its fields. It didn't take the focus at all before (2026-12-07).
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!props.focusRequest) return;
+    const fields = [...(root.current?.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])") ?? [])];
+    const target = props.focusRequest.edge === "last" ? fields.at(-1) : fields[0];
+    target?.focus();
+    if (target instanceof HTMLInputElement) target.select();
+  }, [props.focusRequest]);
+
   const toggle = (
     <Tooltip text={view === "all" ? "Split" : "One value"}>
       <button
@@ -96,7 +107,7 @@ function BorderEditor(props: PropertyEditorProps) {
   );
 
   return (
-    <div class="split-editor border-editor" data-view={view}>
+    <div class="split-editor border-editor" data-view={view} ref={root}>
       {view === "all" ? (
         <PropertyRow label="border" action={toggle}>
           <BorderLine {...props} where="all" read={read} sidesMatch={sidesMatch} />

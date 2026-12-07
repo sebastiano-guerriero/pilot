@@ -84,6 +84,21 @@ describe("border", () => {
     expect(container.querySelector(".border-line .scrub-handle, .border-line [data-scrub]")).toBeNull();
   });
 
+  it("takes the focus from the search: the width, selected; from the editor after, its last field", () => {
+    declared = { "border-width": "2px" };
+    const focusTo = (focusRequest: object) =>
+      act(() => {
+        render(h(borderEditor.component, { element, values: {}, declared: { ...declared }, reset, onChange: () => {}, focusRequest } as never), container);
+      });
+    focusTo({ query: "border" });
+    const width = container.querySelector('input[aria-label="border width"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(width);
+    expect(width.selectionEnd! - width.selectionStart!).toBe(width.value.length);
+    focusTo({ query: "", edge: "last" });
+    expect(document.activeElement).not.toBe(width);
+    expect(container.contains(document.activeElement)).toBe(true);
+  });
+
   it("a width with no style comes with solid, one undo step, on every side", () => {
     mount();
     typeAndEnter("border width", "2");
