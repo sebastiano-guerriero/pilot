@@ -126,7 +126,7 @@ The change set carries it (`StyleChange.condition`; its From and source the proj
 - a readable path like `main > section.hero > h1` (classes help the agent find it);
 - a trimmed text snippet the agent can grep for.
 
-**The prompt.** `formatPrompt()` ([protocol/src/format.ts](../packages/protocol/src/format.ts)) turns it into a Markdown brief that tells the agent to map the values to the project's conventions (no inline styles), prefer existing tokens and utilities and report any value it had to approximate, and ask before changing a shared component everywhere. It's the prompt of the job Pilot runs the agent for ([handoff.md](handoff.md), *Agent runs*): a question or props go in the reply's `pilot` block, and Pilot checks the result after. (Copy prompt, which pasted the same text into any chat, is gone: it handed over edits only.)
+**The prompt.** `formatPrompt()` ([protocol/src/format.ts](../packages/protocol/src/format.ts)) turns it into a Markdown brief that tells the agent to map the values to the project's conventions (no inline styles), prefer existing tokens and utilities and report any value it had to approximate, keep the designer's units where no token matches (`200px` stays `200px` in a project written in rem: the unit is the designer's choice, tokens are the project's; the owner's call, 2026-12-07, after a rem lab turned every px edit into rem), and ask before changing a shared component everywhere. It's the prompt of the job Pilot runs the agent for ([handoff.md](handoff.md), *Agent runs*): a question or props go in the reply's `pilot` block, and Pilot checks the result after. (Copy prompt, which pasted the same text into any chat, is gone: it handed over edits only.)
 
 ## Edits survive reloads
 

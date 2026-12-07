@@ -75,6 +75,12 @@ describe("formatPrompt", () => {
     );
   });
 
+  it("the designer's units are kept unless a token matches: a unit is their choice, not the project's convention", () => {
+    const prompt = formatPrompt(changeSet);
+    expect(prompt).toContain("A value no token matches keeps the designer's unit (`200px` stays `200px`, not `12.5rem`)");
+    expect(prompt).toContain("Prefer an existing token or utility when it matches the value");
+  });
+
   it("what already gives a new value on the page: its tokens and classes, a fluid token's caveat", () => {
     const prompt = formatPrompt({
       ...changeSet,

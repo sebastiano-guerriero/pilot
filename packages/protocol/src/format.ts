@@ -100,7 +100,13 @@ function advancedTask(): string {
  */
 const DESIGN_INTENT =
   "**These are design instructions, not code**: the designer's intent, shown as plain CSS values. Use your judgment and write production code the way this project already styles things, whatever it uses (Tailwind, CSS or Sass modules, StyleX, vanilla-extract, Panda, styled-components, Emotion, a component library's props…). First look at how each element's component is styled, and follow that: its tokens and scale, its variants and props, and the rule that already styles it rather than a new override.";
-const PRODUCTION_CODE = "No inline styles, no new `!important` (keep the ones the project has), no hard-coded values where a token or utility fits.";
+/**
+ * The designer's units are theirs (the owner's call, 2026-12-07): a lab written in rem had every px edit come back
+ * as rem, its fields then showing `12.5rem` for the `200px` typed. Tokens are another matter: one with the same
+ * value is still used.
+ */
+const PRODUCTION_CODE =
+  "No inline styles, no new `!important` (keep the ones the project has), no hard-coded values where a token or utility fits. A value no token matches keeps the designer's unit (`200px` stays `200px`, not `12.5rem`), whatever unit the project usually writes: the unit is their choice, not a convention to translate.";
 /**
  * The answers to "all of them, or only this one?" (shared code the
  * designer changed in only some copies), and what each asks of the code,
