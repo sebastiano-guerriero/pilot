@@ -1,6 +1,6 @@
 # Pilot guide
 
-How to use Pilot, task by task. This guide is for **usepilot 0.25.0**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
+How to use Pilot, task by task. This guide is for **usepilot 0.26.0**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
 
 **Agents:** when someone asks how to do something with Pilot, answer from this file. If it isn't here, Pilot doesn't do it yet: say so rather than guessing.
 
@@ -71,7 +71,7 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 ## Selecting elements
 
 - **Select** (Option+V), then **hover** an element to see its name and size, and **click** to select it. The click doesn't reach the page, so links and buttons don't fire.
-- **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it's shorter. With **Comment**, that's how you ask your agent to build something on an empty page.
+- **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it has no height of its own. With **Comment**, that's how you ask your agent to build something on an empty page.
 - **Several elements:** Shift+click adds an element or takes it out. A plain click selects just one again.
 - **Select similar** (a button above the selection's corner) adds every element like the selected one: in a React or Vue app, the same part of every instance of its component (every card's title, not every heading); elsewhere, the same part of every repeated copy.
 - **Show in DOM** (`< >` on the selection's corner) opens the [DOM tree](#the-dom-tree) on it.
@@ -86,6 +86,7 @@ Select an element and its **property dialog** opens beside it.
 - **With nothing typed**, it lists every property the element sets, grouped (Image, for an image; Content, for a `::before` or `::after`; Layout, Position, Appearance, Effects, Transform, Transition, Typography, Interactivity, SVG, Visibility).
 - **Search** by CSS name or Tailwind class: `p`, `pt`, `px`, `w`, `min-w`, `gap`, `display`, `items`, `aspect`, `bg`, `font`, `text`, `rounded`, `shadow`… Abbreviations work too (`mxw` is max-width). The search finds properties only: type values in the editor (`pt-4` in the search isn't a value).
 - **Tab** or **Enter** goes into the editor, **Enter** applies and goes back to the search for the next property: `pt` Tab `24` Enter.
+- **Everything works from the keyboard:** a search that names a part lands on it (`py` on padding's top and bottom, `border-t` on the top border, `border-dashed` on its style). **Tab** moves through the editor's fields and buttons. **Enter** on a button (a +, a chip, the border's color) opens its panel with the focus inside; Tab stays in the panel, and **Esc** closes it and brings you back.
 - **Values:** type a number (`12` is 12px), any CSS unit, a keyword (`auto`), math (`100% - 20px`), or a [variable](#variables-and-tokens). **↑/↓** step by 1, **Shift** by 10; the scroll wheel does the same on a field being edited. Some fields have a **drag handle** to scrub the value. The handle moves `em` and `rem` by 0.1. Letter spacing steps finer, with the handle and the arrows alike: 0.1px, or 0.01em.
 - **Colors** show as hex in capitals, without the `#` (`0F172A`); type them with or without it. One digit is repeated: `f` is white (`FFFFFF`), `0` black. Click the swatch for the color picker.
 - **Linked sides** work like Tailwind: `p` sets all four sides, `px` left and right, `py` top and bottom. The button beside padding, margin, inset, gap and radius switches between one value and each side.
