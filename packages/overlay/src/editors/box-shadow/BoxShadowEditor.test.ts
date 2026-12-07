@@ -85,6 +85,20 @@ describe("box-shadow", () => {
     expect(panel()?.querySelector(".footer")?.textContent).toMatch(/^Cast outside/);
   });
 
+  it("the panel's first field has the focus on every +, also with another shadow's panel open", () => {
+    mount();
+    const plus = () => container.querySelector(".layer-add") as HTMLButtonElement;
+    const first = () => panel()?.querySelector(".panel-rows button, .panel-rows input");
+    plus().focus();
+    add();
+    expect(document.activeElement).toBe(first());
+    // The first shadow's panel still open: the + switches it to the new one, the focus with it.
+    plus().focus();
+    add();
+    expect(chips()).toHaveLength(2);
+    expect(document.activeElement).toBe(first());
+  });
+
   it("each part writes the shadow; inset keeps the parts", () => {
     mount();
     add();

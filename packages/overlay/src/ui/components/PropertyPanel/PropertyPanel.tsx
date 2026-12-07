@@ -18,6 +18,11 @@ interface PropertyPanelProps {
   onClose(replaced?: boolean): void;
   /** The rows (PropertyRow), first focused when it opens. */
   children: ComponentChildren;
+  /**
+   * What the panel is showing (a list's item: LayerList's open one). Changed while it's open (the + pressed with
+   * another item's panel open, or another chip picked), its first field has the focus again, as when it opened.
+   */
+  item?: unknown;
   /** A line of help under the rows, in the property dialog's footer (a dotted line above, dimmed text). */
   footer?: ComponentChildren;
   /** The title with × (default). Without (the color picker): the title is only its accessible name; the drag strip stays. */
@@ -57,7 +62,7 @@ const FOCUSABLE = 'button:not([tabindex="-1"]):not(:disabled), input:not(:disabl
  * so the page's scroll), and can be dragged by the strip along its top edge.
  * Esc closes it (only it), Tab stays in it.
  */
-export function PropertyPanel({ title, beside, anchor, onClose, children, footer, header = true, top: above }: PropertyPanelProps) {
+export function PropertyPanel({ title, beside, anchor, onClose, children, footer, header = true, top: above, item }: PropertyPanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   // One panel at a time (the owner's call): opening, it closes the others, but not the one it was
   // opened from, nor that one's (a color picker in a shadow's panel keeps the shadow's open).
@@ -114,7 +119,8 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     };
   }, [layer]);
   // Open: the first field has the focus, unless one in it took it already (Transform's panel, opened on the row a
-  // search named: translate's Y for `translate-y`).
+  // search named: translate's Y for `translate-y`). Again for another item: the panel stays, its rows change, and the
+  // focus was left on the + or the chip that switched it (2026-12-07).
   useEffect(() => {
     if (layer === undefined) return;
     const active = (ref.current?.getRootNode() as ShadowRoot | Document | undefined)?.activeElement;
@@ -122,7 +128,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     // Without scrolling: the panel keeps itself on screen, and on its first frame (its height not measured yet) it
     // may still reach past the window's bottom, which the browser scrolled the page to show (2026-11-28).
     ref.current?.querySelector<HTMLElement>(`.panel-rows ${FOCUSABLE}`)?.focus({ preventScroll: true });
-  }, [layer]);
+  }, [layer, item]);
 
   const box = beside();
   const vw = window.innerWidth;

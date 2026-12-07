@@ -148,6 +148,7 @@ export function LayerList({
           }}
           onClose={close}
           footer={footer}
+          item={open}
         >
           {children}
         </PropertyPanel>
