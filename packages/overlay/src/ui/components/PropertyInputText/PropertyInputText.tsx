@@ -139,6 +139,8 @@ export function PropertyInputText({
 }: PropertyInputTextProps) {
   const ownRef = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? ownRef;
+  /** The variables button: a Tab stop after the field (2026-12-07), Enter or Space opening the list from the keyboard. */
+  const tokenRef = useRef<HTMLButtonElement>(null);
   // What's being typed; null when the field isn't being edited.
   const [draft, setDraft] = useState<string | null>(null);
   // Enter commits right away; the blur that follows must not commit again.
@@ -427,6 +429,10 @@ export function PropertyInputText({
       skipBlurCommit.current = true;
       onSubmit?.();
       ref.current?.blur(); // no-op if focus already moved
+    } else if (e.key === "Tab" && !e.shiftKey && tokenRef.current) {
+      // On to the variables button first, then on from there (tokenKeyDown).
+      e.preventDefault();
+      tokenRef.current.focus();
     } else if (e.key === "Tab" && onTab) {
       e.preventDefault();
       onTab(e.shiftKey ? -1 : 1); // focus moves; the value commits on blur
@@ -491,6 +497,18 @@ export function PropertyInputText({
   // there's nothing to draw: the focused look (data-mirror-focus) shows it.
   const drawnSelection = !!mirror?.selected && !!shown;
   const withTokens = !!tokens?.kinds.length || images;
+  // Tab on the variables button: on as the field's Tab goes (the editor's next field); Shift+Tab, back to the field.
+  // Enter or Space click it: the list opens with the field focused, where ↑/↓, Enter and typing work.
+  const tokenKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    if (e.shiftKey) {
+      e.preventDefault();
+      ref.current?.focus();
+    } else if (onTab) {
+      e.preventDefault();
+      onTab(1);
+    }
+  };
   const needsWrap = !!onScrub || !!icon || drawnSelection || withTokens;
 
   // An angle (`200deg`): the scrub handle is a dial, turned to it.
@@ -529,9 +547,10 @@ export function PropertyInputText({
         <button
           type="button"
           class="token-button"
-          tabIndex={-1}
+          ref={tokenRef}
+          onKeyDown={tokenKeyDown}
           aria-label={`${images ? "Images" : "Variables"} for ${label}`}
-          // Not taking focus: a field being edited keeps its caret, for the token to go there.
+          // Clicked, not taking focus: a field being edited keeps its caret, for the token to go there.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => (menu ? setMenu(null) : openFromButton())}
         >

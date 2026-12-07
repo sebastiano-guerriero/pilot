@@ -18,6 +18,7 @@ pnpm dev
 | `pnpm typecheck` | `tsc` in every workspace package |
 | `pnpm dev:experiments` | The overlay's source on :5199 and the CLI rebuilt on change, for linked projects (below) |
 | `pnpm link-experiment <folder>` | Links another project to this checkout (below) |
+| `node scripts/keyboard-audit.mjs` | Checks that every property can be edited from the keyboard alone, in the playground (`pnpm dev` first): *Keyboard audit*, below |
 | `node scripts/agent-runs-check.mjs` | Checks that Pilot can run each agent's command-line tool here: a job, a resumed follow-up, what its chat would ask about (a file written outside the project) refused without the run hanging, and a skill picked from the `/` list used; the internet and shell commands shown, as the agent's settings say. `--agents claude,codex,cursor` picks them. The **Agent runs** workflow (`.github/workflows/agent-runs.yml`) runs it on Windows and Linux, with the repo secrets `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY`, each run billed to them: on branch pushes that change how agents are run, or by hand. Never on tags (`branches` set): GitHub ignores `paths` for a tag push, so every release tag ran it, with real Codex runs billed to the OpenAI key (found 2026-12-03) |
 
 Before finishing a change, run `pnpm typecheck` and `pnpm test`.
@@ -114,6 +115,17 @@ Pilot runs other people's command-line tools, and an update of one can change ho
 6. Stop a job from its loader: the terminal says it stopped.
 7. Sign the agent out (or pass an agent that isn't installed): the toolbar says what to run.
 8. With Pilot started by the dev server (the Vite plugin, `withPilot` or `usepilot dev`) and the agent signed out: Pilot opens anyway, Send opens the agent's sign-in page, and the job runs once you've signed in.
+
+## Keyboard audit
+
+Adding styles in Pilot should feel as fast as writing Tailwind classes, from the keyboard alone. `node scripts/keyboard-audit.mjs` checks it on the playground (`pnpm dev`, :5180; `--page` for another address or page), in a headless Chrome driven over the DevTools protocol, so its key presses are real ones and Tab moves the focus as it does for the designer (Chrome is found where it's installed; `--chrome <path>` otherwise). For every editor in the registry:
+
+- **landing**: each search term (its label, CSS properties, Tailwind's class names: `py`, `rounded-tl`, `border-t`), then Tab, and Enter: the focus must land in that editor, or a panel it opened.
+- **walk**: Tab from its first control on, until the focus leaves it: never stuck, never out of Pilot to the page.
+- **popovers**: Enter on each control that isn't a text field: a select opens on its trigger, a panel takes the focus; Esc closes it and gives the focus back.
+- **panels**: in each panel a control opens (a +, a color), Tab stays in it, and Enter on its controls likewise.
+
+`all` runs them all (about 20 minutes: it reloads the page for each popover), or name one. It prints each problem on a line and exits with 1 if there's any; everything it saw goes to a JSON file (`--out`). Editors shown only for some elements need one selected: `/keyboard.html?select=.kbd-image` (an image's), `.kbd-circle` (SVG), `.kbd-item` (a list's). Not in `pnpm test`: it needs the dev server and Chrome. Run it after changing how an editor takes or hands on the focus. The first run (2026-12-07) found a + whose Tab left Pilot for the page, selects that kept Tab, border queries that all landed on its width, the transition's rows taking no focus, and panels closing with the focus nowhere.
 
 ## Measuring the code search
 

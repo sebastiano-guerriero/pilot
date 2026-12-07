@@ -16,6 +16,7 @@ import { editors as allEditors, matchEditors } from "../../../editors/registry.t
 import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
 import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
+import { focusablesIn } from "../../focusable.ts";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
 import { px } from "../../px.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
@@ -257,6 +258,43 @@ export function PropertyDialog({
     const next = index + direction;
     if (next < 0 || next >= matches.length) return returnToSearch();
     setFocus({ index: next, request: { query: query.trim().toLowerCase(), edge: direction === 1 ? "first" : "last" } });
+  };
+  // An editor asked to take the focus (from the search, or tabbed into) that didn't: its first control has it (its last,
+  // Shift+Tabbed into), so the focus never stays behind in the search. Once the editor had its turn: some focus a
+  // field a render later (the split editors). The timing rows took none (the keyboard audit, 2026-12-07).
+  useEffect(() => {
+    if (!focus) return;
+    const id = matches[focus.index]?.id;
+    const frame = requestAnimationFrame(() => {
+      const block = id ? listRef.current?.querySelector<HTMLElement>(`.editor[data-editor="${CSS.escape(id)}"]`) : null;
+      if (!block) return;
+      const active = (block.getRootNode() as ShadowRoot | Document).activeElement;
+      if (active && (block.contains(active) || active.closest(".property-panel"))) return;
+      const controls = focusablesIn(block);
+      const target = focus.request.edge === "last" ? controls.at(-1) : controls[0];
+      target?.focus();
+      if (target instanceof HTMLInputElement) target.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus]);
+
+  // Tab no editor handled (most fields hand it on themselves, `onTab`): to the editor's next control, in order, or on
+  // past its last (tabOut). Never out of the dialog to the page, nor stuck: a + or a select that didn't hand it on
+  // left the focus on the page, or where it was (the keyboard audit, 2026-12-07).
+  const tabWithin = (e: KeyboardEvent) => {
+    if (e.key !== "Tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement;
+    const block = target.closest<HTMLElement>(".editor[data-editor]");
+    const index = block ? matches.findIndex((m) => m.id === block.dataset.editor) : -1;
+    if (!block || index < 0) return;
+    e.preventDefault();
+    const direction = e.shiftKey ? -1 : 1;
+    const controls = focusablesIn(block);
+    const at = controls.findIndex((c) => c === target || c.contains(target));
+    const next = at >= 0 ? controls[at + direction] : undefined;
+    if (!next) return tabOut(index, direction);
+    next.focus();
+    if (next instanceof HTMLInputElement) next.select();
   };
 
   // Where focus is, for the footer's hint: the search field or the editor.
@@ -607,7 +645,7 @@ export function PropertyDialog({
             {/* The list scrolls inside the frame; the frame draws the line under the
                 search and the fades at the list's top and bottom edges. */}
             <div class="properties-frame">
-              <div class="properties" ref={listRef}>
+              <div class="properties" ref={listRef} onKeyDown={tabWithin}>
                 {/* Editors own everything inside `.editor` (see the @scope boundary in the CSS). */}
                 {(() => {
                   const liveId = live.current && performance.now() - live.current.at < LIVE_MS ? live.current.id : null;

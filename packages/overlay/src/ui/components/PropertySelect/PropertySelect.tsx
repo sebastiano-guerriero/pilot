@@ -179,9 +179,11 @@ export function PropertySelect({
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Tab") {
-      e.preventDefault();
       close();
-      onTab?.(e.shiftKey ? -1 : 1);
+      // Without onTab, Tab goes on as the dialog does it (to the editor's next control): kept, it stuck here.
+      if (!onTab) return;
+      e.preventDefault();
+      onTab(e.shiftKey ? -1 : 1);
       return;
     }
     if (!open) {

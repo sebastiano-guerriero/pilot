@@ -1,4 +1,5 @@
 import { BACKGROUND_CLIP_VALUES, BACKGROUND_REPEAT_VALUES, BACKGROUND_SIZE_VALUES, OBJECT_POSITION_VALUES } from "../../css/properties.ts";
+import { tabInPanel } from "../../ui/focusable.ts";
 import { keywordEditor, KeywordEditor } from "../keyword/KeywordEditor.tsx";
 import { type PresetConfig, PresetEditor } from "../preset/PresetEditor.tsx";
 import type { PropertyEditorProps } from "../types.ts";
@@ -93,8 +94,9 @@ export function LayerOptionRows({
     <>
       {OPTION_NAMES.map((option) => {
         const { property } = OPTIONS[option];
-        // Several selected whose values differ: the field says Mixed (the dialog's `mixed`).
-        const props = { element, values, mixed, declared: { [property]: entry[option] }, onChange: (_: string, value: string) => onOption(option, value) };
+        // Several selected whose values differ: the field says Mixed (the dialog's `mixed`). Tab past the last
+        // goes on in the panel they sit in.
+        const props = { element, values, mixed, declared: { [property]: entry[option] }, onChange: (_: string, value: string) => onOption(option, value), onTabOut: tabInPanel };
         if (option === "repeat") return <KeywordEditor key={option} {...props} property={property} config={{ options: BACKGROUND_REPEAT_VALUES, name: option }} />;
         return <PresetEditor key={option} {...props} config={option === "size" ? SIZE : POSITION} />;
       })}

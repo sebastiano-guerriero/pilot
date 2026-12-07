@@ -1,4 +1,5 @@
 import { type ComponentChildren, createContext } from "preact";
+import { FOCUSABLE, focusablesIn } from "../../focusable.ts";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
@@ -51,7 +52,6 @@ const openPanels = new Set<OpenPanel>();
 /** The panel the rows are in, for a panel opened from them. */
 const ParentPanel = createContext<OpenPanel | null>(null);
 
-const FOCUSABLE = 'button:not([tabindex="-1"]):not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
 /**
  * A property too rich for one row (a mask; later filters, shadows) is edited
@@ -163,14 +163,22 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
       return;
     }
     if (e.key !== "Tab") return;
-    // Tab stays in the panel: from the last field to the first, and back.
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-    const at = all.indexOf(e.composedPath()[0] as HTMLElement);
-    const wrap = e.shiftKey ? at <= 0 : at === all.length - 1;
-    if (!all.length || !wrap) return;
-    e.preventDefault();
+    // Tab stays in the panel, going round: from the last field to the first, and back. A field that moved
+    // the focus itself (to its next part) is kept; one that sent it out of the panel (a field's "next
+    // editor", meant for the dialog's rows) or that left Tab alone, the panel moves it to its next control.
+    const panel = ref.current;
+    if (!panel) return;
     e.stopPropagation();
-    (e.shiftKey ? all.at(-1) : all[0])?.focus({ preventScroll: true });
+    const all = focusablesIn(panel);
+    const at = all.indexOf(e.composedPath()[0] as HTMLElement);
+    const step = e.shiftKey ? -1 : 1;
+    const wraps = at >= 0 && (at + step < 0 || at + step >= all.length);
+    const root = panel.getRootNode() as ShadowRoot | Document;
+    if (!wraps && e.defaultPrevented && panel.contains(root.activeElement)) return;
+    e.preventDefault();
+    if (!all.length) return;
+    const next = at < 0 ? (e.shiftKey ? all.length - 1 : 0) : (at + step + all.length) % all.length;
+    all[next]?.focus({ preventScroll: true });
   };
 
   // Focus gone nowhere (Enter in a field blurs it): the panel keeps it, so

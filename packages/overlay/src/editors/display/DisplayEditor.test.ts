@@ -242,6 +242,8 @@ describe("keyboard", () => {
     key(field("row count") as HTMLInputElement, "Tab");
     expect(focused()).toBe("gap");
     key(field("gap") as HTMLInputElement, "Tab");
+    // Through gap's variables button, a Tab stop of its own.
+    key(document.activeElement as HTMLElement, "Tab");
     expect(focused()).toBe("justify-content");
     key(select("justify-content"), "Tab");
     expect(focused()).toBe("justify-items");

@@ -106,7 +106,7 @@ Select an element and its **property dialog** opens beside it.
 Use your project's tokens anywhere a value goes:
 
 - **Type `--`** in a field to list the page's CSS variables that fit (spacing for a padding, colors for a color…), filtered as you type, by name or value. It works inside math too: `calc(--sp`…
-- **The variable button** on the right edge of a hovered field opens the same list to browse; type to narrow it (`brand`), and Enter picks the first match.
+- **The variable button** on the right edge of a hovered field opens the same list to browse; type to narrow it (`brand`), and Enter picks the first match. From the keyboard, **Tab** from the field reaches it, and **Enter** opens the list.
 - **↑/↓** on a field holding a token move along its scale (`--space-3` → `--space-4`); Shift+drag on the handle does the same.
 - Tokens kept in files rather than CSS (a W3C or Style Dictionary `tokens.json`, Sass `$variables`) are listed too while Pilot runs for the project. Tailwind v3 configs aren't read.
 

@@ -193,6 +193,20 @@ describe("PropertySelect", () => {
     expect(changes).toEqual([]);
   });
 
+  it("without onTab, Tab closes the menu and goes on as the dialog does it: not kept here", () => {
+    let prevented: boolean | undefined;
+    act(() =>
+      render(
+        h("div", { onKeyDown: (e: KeyboardEvent) => e.key === "Tab" && (prevented = e.defaultPrevented) }, h(PropertySelect, { value: "", options: ["solid", "dashed"], label: "style", onChange: () => {} })),
+        container,
+      ),
+    );
+    key("Enter");
+    key("Tab");
+    expect(menu()).toBeNull();
+    expect(prevented).toBe(false);
+  });
+
   it("Backspace removes the value; picking the same value changes nothing", () => {
     mount("grid");
     key("Enter");

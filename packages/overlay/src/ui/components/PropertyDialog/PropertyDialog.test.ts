@@ -203,6 +203,31 @@ describe("PropertyDialog", () => {
       expect([search().selectionStart, search().selectionEnd]).toEqual([0, "opacity".length]);
     });
 
+    it("an editor that takes no focus when asked: its first control has it (its last, Shift+Tabbed into)", async () => {
+      mount();
+      type("padding");
+      key(search(), "Tab");
+      await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+      expect(document.activeElement).toBe(container.querySelector('.editor[data-editor="padding"] .stub'));
+    });
+
+    it("Tab no editor handled goes through the editor's controls, then on to the next editor; never out to the page", () => {
+      mount();
+      type("p");
+      const ids = editorIds();
+      const first = container.querySelector(`.editor[data-editor="${ids[0]}"]`) as HTMLElement;
+      const controls = [...first.querySelectorAll("button")];
+      act(() => controls[0]!.focus());
+      key(controls[0]!, "Tab");
+      expect(document.activeElement).toBe(controls[1]);
+      key(controls[1]!, "Tab", { shiftKey: true });
+      expect(document.activeElement).toBe(controls[0]);
+      act(() => controls.at(-1)!.focus());
+      key(controls.at(-1)!, "Tab");
+      // Past its last: on to the next editor (or the search, with none after it).
+      expect(ids.length > 1 ? focusedEditors.at(-1) : document.activeElement).toBe(ids.length > 1 ? `${ids[1]}@first` : search());
+    });
+
     it("Esc steps back: editor → search → clear search → close", () => {
       mount();
       type("opacity");

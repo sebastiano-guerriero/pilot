@@ -11,6 +11,7 @@ import { parseAxis as parseAngle, stepAngle, AXES as ROTATE_AXES, axisVar as rot
 import { rotateEditor } from "../rotate/RotateEditor.tsx";
 import { AXES, axisVar } from "../transforms/axes.ts";
 import { scaleEditor, translateEditor } from "../transforms/AxesEditor.tsx";
+import { tabInPanel } from "../../ui/focusable.ts";
 import { normalizeQuery } from "../query.ts";
 import type { FocusRequest, PropertyEditor, PropertyEditorProps } from "../types.ts";
 import { joinTransform, parseTransformText, skewOf, splitTransform } from "./transform.ts";
@@ -194,7 +195,14 @@ function TransformEditor(props: PropertyEditorProps) {
   // The rows inside, the embedded editors with the dialog's props (their own focus and search aside). What they'd
   // say in the dialog's footer (rotate's and translate's "Add perspective") goes in the panel's, where they are.
   const [rowHint, setRowHint] = useState<ComponentChildren | null>(null);
-  const inner = { ...props, focusRequest: undefined, query: "", onHint: setRowHint };
+  // Tab past their last field goes on in the panel, not to the dialog's next row.
+  const inner = {
+    ...props,
+    focusRequest: undefined,
+    query: "",
+    onHint: setRowHint,
+    onTabOut: (direction: 1 | -1) => tabInPanel(direction),
+  };
   const ownRows = () =>
     OWN.map((p) => {
       const editor = p === "translate" ? translateEditor : p === "rotate" ? rotateEditor : scaleEditor;
