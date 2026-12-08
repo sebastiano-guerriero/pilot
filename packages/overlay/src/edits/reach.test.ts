@@ -115,6 +115,18 @@ describe("applyChange", () => {
     expect(history.changes()).toEqual([]);
   });
 
+  it("a shorthand cleared: one removal for its rule, the sides only where they're declared on their own", () => {
+    style.textContent = ".card { padding: 24px; }";
+    applyChange(history, element, "padding", "", {}, { width: 900 });
+    const removals = () => history.changes().filter((c) => c.removal).map((c) => c.property);
+    expect(removals()).toEqual(["padding"]);
+    history.undo();
+    style.textContent = [".card { padding: 24px; }", ".card.tall { padding-top: 48px; }"].join("\n");
+    element.classList.add("tall");
+    applyChange(history, element, "padding", "", {}, { width: 900 });
+    expect(removals()).toEqual(["padding", "padding-top"]);
+  });
+
   it("each selected element follows its own rule", () => {
     const other = document.createElement("div");
     other.className = "plain";
