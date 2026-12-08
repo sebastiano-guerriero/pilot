@@ -31,7 +31,7 @@ import { Hub, type JobPost } from "./hub.ts";
  * - POST /agents/register | /agents/launch | /agents/wait | /agents/done | /agents/activity | /agents/check | /agents/leave
  * - POST /agents/setup          whether the designer asked to sign in (taken: once per click)
  * - POST /agents/job            a job as the hub has it (a run polls it, to stop when it's cancelled)
- * - POST /agents/pages          the pages with Pilot open: each site and the project its loader names, but sites Pilot runs for
+ * - POST /agents/pages          the pages with Pilot open: each site and the project its loader names, but sites Pilot runs for (no agent needed)
  * Refused for any request with an `Origin` (browsers send one; Node doesn't).
  *
  * GET /health tells an `npx usepilot` that the port is Pilot's.
@@ -208,14 +208,14 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     conditions?: unknown;
     timeoutMs?: number;
   };
+  // Which pages are open needs no agent (it gives nothing away, and a runner of 0.26.0 that joined a hub asked without one).
+  if (action === "pages") return json(res, 200, { pages: hub.openPages() });
   if (!d?.agent?.id) return json(res, 400, { error: "agent needed" });
   switch (action) {
     case "register":
       if (!d.origin) return json(res, 400, { error: "origin needed" });
       hub.register(d.agent, d.origin);
       return json(res, 200, { ok: true });
-    case "pages":
-      return json(res, 200, { pages: hub.openPages() });
     case "launch":
       if (!d.origin) return json(res, 400, { error: "origin needed" });
       return json(res, 200, { pages: hub.launch(d.agent, d.origin) });

@@ -207,6 +207,23 @@ describe("the bridge between Pilot's processes and the page", () => {
     expect((await waiting).job?.id).toBe("j1");
   });
 
+  it("a runner that joins a hub another one hosts finds its page (it waited forever in 0.26.0)", async () => {
+    const port = nextPort++;
+    const first = agentOn(port);
+    await first.launch("http://localhost:5184");
+    const second = agentOn(port);
+    // The page of the second one's project, its loader naming it.
+    const abort = new AbortController();
+    cleanup.push(() => abort.abort());
+    await fetch(`http://127.0.0.1:${port}/events?project=lab`, { headers: { origin: APP }, signal: abort.signal });
+    const pages = await second.pages();
+    expect(second.isHub).toBe(false);
+    expect(pages).toContainEqual({ origin: APP, project: "lab" });
+    // And from a runner of 0.26.0, which asked without its agent.
+    const res = await fetch(`http://127.0.0.1:${port}/agents/pages`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect((await res.json()).pages).toContainEqual({ origin: APP, project: "lab" });
+  });
+
   it("a job done carries the agent's session and a run's error", async () => {
     const port = nextPort++;
     const runner = agentOn(port);
