@@ -16,6 +16,7 @@ pnpm dev
 | `pnpm build` | Builds `packages/*` (`overlay` with Vite, `cli` with tsup) |
 | `pnpm test` | Vitest across packages, plus the docs' links |
 | `pnpm typecheck` | `tsc` in every workspace package |
+| `.githooks/pre-push` | Runs `pnpm typecheck` and `pnpm test` before every push, and stops it if either fails: what the **Tests** workflow checks first, so a push doesn't turn CI red (the owner got its failure emails, 2026-12-08). `pnpm install` turns it on (`prepare`: [scripts/install-hooks.mjs](../scripts/install-hooks.mjs) sets `core.hooksPath`). Skip once with `git push --no-verify`. The workflow runs for branch pushes only: a release tag's commit was just tested on main (it ran twice per release) |
 | `pnpm dev:experiments` | The overlay's source on :5199 and the CLI rebuilt on change, for linked projects (below) |
 | `pnpm link-experiment <folder>` | Links another project to this checkout (below) |
 | `node scripts/keyboard-audit.mjs` | Checks that every property can be edited from the keyboard alone, in the playground (`pnpm dev` first): *Keyboard audit*, below |

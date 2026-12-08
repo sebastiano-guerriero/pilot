@@ -221,7 +221,7 @@ describe("the bridge between Pilot's processes and the page", () => {
     expect(pages).toContainEqual({ origin: APP, project: "lab" });
     // And from a runner of 0.26.0, which asked without its agent.
     const res = await fetch(`http://127.0.0.1:${port}/agents/pages`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    expect((await res.json()).pages).toContainEqual({ origin: APP, project: "lab" });
+    expect(((await res.json()) as { pages: unknown[] }).pages).toContainEqual({ origin: APP, project: "lab" });
   });
 
   it("a job done carries the agent's session and a run's error", async () => {

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Before every push: the Tests workflow's first checks (the typecheck, the unit tests), so a push doesn't
+# break CI. Installed by `pnpm install` (scripts/install-hooks.mjs). Skip once: git push --no-verify.
+echo "pre-push: pnpm typecheck && pnpm test"
+pnpm typecheck && pnpm test
