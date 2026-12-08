@@ -3,7 +3,7 @@ import { type ComponentChildren, h, render } from "preact";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PropertyPanel } from "./PropertyPanel.tsx";
+import { PanelExit, PropertyPanel, escapePanels } from "./PropertyPanel.tsx";
 
 let container: HTMLElement;
 let closed: Array<[string, boolean | undefined]>;
@@ -77,5 +77,43 @@ describe("PropertyPanel", () => {
     act(() => (container.querySelector(".panel-close") as HTMLButtonElement).click());
     expect(shown()).toEqual([]);
     expect(closed).toEqual([["Shadow", undefined]]);
+  });
+
+  it("Esc closes the panel and, in the dialog (PanelExit), moves on to its search; one opened from a panel stays with that one", async () => {
+    render(null, container);
+    const exit = vi.fn();
+    act(() => render(h(PanelExit.Provider, { value: exit }, h(Panel, { name: "Shadow" }, h(Panel, { name: "Shadow color" }))), container));
+    toggle("Shadow", true);
+    toggle("Shadow color", true);
+    const esc = (name: string) =>
+      act(() => {
+        container.querySelector(`.property-panel[aria-label="${name}"]`)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+    const settled = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 5)));
+    esc("Shadow color");
+    await settled();
+    expect(shown()).toEqual(["Shadow"]);
+    expect(exit).not.toHaveBeenCalled();
+    esc("Shadow");
+    await settled();
+    expect(shown()).toEqual([]);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it("Esc in the dialog with a panel open (escapePanels): the panels close first, then on to the search", async () => {
+    render(null, container);
+    const exit = vi.fn();
+    act(() => render(h(PanelExit.Provider, { value: exit }, h(Panel, { name: "Mask" })), container));
+    expect(escapePanels()).toBe(false);
+    toggle("Mask", true);
+    let closedSome = false;
+    act(() => {
+      closedSome = escapePanels();
+    });
+    expect(closedSome).toBe(true);
+    expect(shown()).toEqual([]);
+    expect(closed).toEqual([["Mask", undefined]]);
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 5)));
+    expect(exit).toHaveBeenCalledTimes(1);
   });
 });

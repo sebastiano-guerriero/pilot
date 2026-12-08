@@ -176,7 +176,7 @@ A right-click on a property's name (the row's label) opens a menu at the pointer
 | wheel | editor, being edited | Like ↑/↓: up is ↑, one step per notch (or per 24px of a trackpad's scroll). A burst of steps is one undo step. A field not being edited lets the dialog scroll |
 | **Enter** | editor | Applies the value and returns to the search, text selected, ready for the next property |
 | **Tab / Shift+Tab** | editor | Next/previous field (padding: top → right → bottom → left), on into the next/previous editor. Past the first or last, back to the search. A field with variables has its variable button as a stop after it (Enter opens the list) |
-| **Esc** | anywhere in the dialog | One level back: editor → search (discards typed text) → clears the search → closes the dialog |
+| **Esc** | anywhere in the dialog | One level back: an open panel (a mask's, a color picker) → editor → search (discards typed text) → clears the search → closes the dialog. A panel closes first wherever the focus is, and the focus goes to the search, emptied, so the next Esc closes the dialog and typing starts the next property (the owner's call, 2026-12-08; it went back to the panel's chip or +, and with the focus back in the dialog the panel stayed open until the dialog closed). A panel opened from a panel (a shadow's color picker) closes alone, the focus back on what opened it |
 | **Esc** | page, nothing selected | Turns the select tool off |
 | double-click | a text on the page (Select) | Edits it in place: **Enter** done, **Esc** cancels |
 | **Cmd/Ctrl+Z**, **Cmd/Ctrl+Shift+Z** | anywhere | Undo / redo |

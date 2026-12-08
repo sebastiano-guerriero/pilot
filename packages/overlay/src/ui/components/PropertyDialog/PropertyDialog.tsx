@@ -28,6 +28,7 @@ import { ContextMenu } from "../ContextMenu/ContextMenu.tsx";
 import { copiedProperties, copyProperties, cssText, rowEntries } from "../../propertyClipboard.ts";
 import { copyText } from "../../../edits/changeSet.ts";
 import { PropertySearch } from "../PropertySearch/PropertySearch.tsx";
+import { PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
 
 interface PropertyDialogProps {
   /** The selected element (the first one, when several are). */
@@ -433,6 +434,12 @@ export function PropertyDialog({
     searchRef.current?.focus();
     searchRef.current?.select();
   };
+  // Esc closed a panel: on to an empty search, for the next property, so a second Esc closes the dialog (the
+  // owner's call, 2026-12-08: popover, then the dialog; two presses, not three).
+  const exitPanel = () => {
+    setQuery("");
+    returnToSearch();
+  };
 
   const onSearchKeyDown = (e: KeyboardEvent) => {
     const into = (e.key === "Tab" && !e.shiftKey) || e.key === "Enter";
@@ -446,6 +453,8 @@ export function PropertyDialog({
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
+    // A panel open (a mask's, a color picker): it closes first, the focus on the search (escapePanels).
+    if (escapePanels()) return;
     if (e.target !== searchRef.current) returnToSearch();
     else if (query) setQuery("");
     else onClose?.();
@@ -590,6 +599,7 @@ export function PropertyDialog({
   };
 
   return (
+    <PanelExit.Provider value={exitPanel}>
     <PageAnchor at={dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
@@ -740,6 +750,7 @@ export function PropertyDialog({
           clipped by it, and scrolled with the page by the browser. */}
       <div class="panel-layer" />
     </PageAnchor>
+    </PanelExit.Provider>
   );
 }
 

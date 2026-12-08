@@ -339,6 +339,8 @@ function report(r) {
     if (p.panel && !p.closed.inPanel && !p.closed.none) out.push(`popover  ${p.id} "${p.label}" in its panel: after Esc, the focus on ${where(p.closed)}, out of the panel`);
     if ((openedPanel || openedMenu) && (p.closed.none || (!p.closed.inDialog && !p.closed.inPanel))) out.push(`popover  ${p.id} "${p.label}": after Esc, the focus on ${where(p.closed)}`);
     if (!p.closed.dialog) out.push(`popover  ${p.id} "${p.label}": Esc closed the dialog`);
+    // A panel of the dialog's own (not one opened from a panel): Esc moves on to an empty search, for the next property.
+    if (openedPanel && !p.panel && p.closed.dialog && !p.closed.search) out.push(`popover  ${p.id} "${p.label}": after Esc, the focus on ${where(p.closed)}, not the search`);
   }
   return out;
 }
