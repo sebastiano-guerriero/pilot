@@ -153,4 +153,32 @@ describe("clearProperty", () => {
     expect(history.removalOf(element, "gap", { min: 1200 })).toBeNull();
     expect(history.changes()).toEqual([]);
   });
+
+  it("a shorthand and its sides cleared from one rule: one removal, in either order (it counted once a side; the border editor clears each side's too)", async () => {
+    const values: Record<string, string> = { "border-width": "2px", "border-style": "solid", "border-color": "red" };
+    for (const shorthand of ["padding", "margin", "inset", "gap", "border-radius", "border-width", "border-style", "border-color"]) {
+      style.textContent = `.card { ${shorthand}: ${values[shorthand] ?? "24px"}; }`;
+      await nextTask();
+      for (const order of ["shorthand first", "sides first"]) {
+        history = new EditHistory();
+        const sides: string[] = [];
+        const probe = document.createElement("div").style;
+        probe.setProperty(shorthand, "initial");
+        for (let i = 0; i < probe.length; i++) sides.push(probe.item(i));
+        const all = order === "shorthand first" ? [shorthand, ...sides] : [...sides, shorthand];
+        const gesture = {};
+        for (const p of all) clearProperty(history, element, p, gesture);
+        expect(history.changes().map((c) => c.property), `${shorthand}, ${order}`).toEqual([shorthand]);
+      }
+    }
+  });
+
+  it("a side declared apart from its shorthand (another rule) is a removal of its own", async () => {
+    style.textContent = ".card { padding: 24px; } .card.tall { padding-top: 48px; }";
+    element.classList.add("tall");
+    await nextTask();
+    const gesture = {};
+    for (const p of ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left"]) clearProperty(history, element, p, gesture);
+    expect(history.changes().map((c) => c.property)).toEqual(["padding", "padding-top"]);
+  });
 });

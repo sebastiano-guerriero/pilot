@@ -76,6 +76,11 @@ export function clearProperty(
     next = declaredWithout(element, property, { inline: false, skip, base }, states);
   }
   const source = sourceOf(element, page);
+  // Its shorthand already removed from the same rule (`padding: 24px` declares padding-top too): that removal is this
+  // one, so nothing more to record. Cleared side by side (a one-value field, each of its parts), it counted once a
+  // side (2026-12-08: clearing `padding: 24px` was 5 changes).
+  const by = history.removalFor(element, property, widths ?? "base", states);
+  if (by && by.property !== property && sameSource(by.removal.source, source)) return;
   // For a state, nothing left for it means the element's own value: `revert-layer`
   // lets the element's rules (and Pilot's for it) show through.
   const fallback = states?.length ? "revert-layer" : "revert";
@@ -84,6 +89,12 @@ export function clearProperty(
     widths,
     states,
   });
+}
+
+/** The same declaration's place: the same rule (its selector and media query), or both the style attribute. */
+function sameSource(a: StyleSource, b: StyleSource): boolean {
+  if (a.kind === "inline" || b.kind === "inline") return a.kind === b.kind;
+  return a.selector === b.selector && (a.media ?? "") === (b.media ?? "");
 }
 
 /** Where the page declares a value, for the change set. */

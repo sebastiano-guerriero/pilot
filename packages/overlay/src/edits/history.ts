@@ -394,6 +394,17 @@ export class EditHistory {
     return rule?.property === property ? (rule.removal ?? null) : null;
   }
 
+  /** The removal in effect for `property` there, its own or its shorthand's (`property` says which), with what it removes. */
+  removalFor(
+    element: EditableElement,
+    property: string,
+    width: "base" | WidthRange,
+    states?: readonly ElementState[],
+  ): { property: string; removal: Removal } | null {
+    const rule = this.activeRule(element, property, width, states);
+    return rule?.removal ? { property: rule.property, removal: rule.removal } : null;
+  }
+
   /** Whether Pilot removed the page's `property` there: its own removal, or its shorthand's (`padding` for padding-top). */
   removes(element: EditableElement, property: string, width: "base" | WidthRange, states?: readonly ElementState[], condition?: Condition | null): boolean {
     return !!this.activeRule(element, property, width, states, condition)?.removal;
