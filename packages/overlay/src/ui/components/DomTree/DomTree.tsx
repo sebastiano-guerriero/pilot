@@ -8,20 +8,26 @@ import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 
+type Pseudo = "::before" | "::after";
+
 interface DomTreeProps {
   /** The selected element: its row is marked, and the tree opens down to it. */
   selected: Element | null;
   /** The other selected elements, when several are: their rows are marked too. */
   also?: readonly Element[];
+  /** The pseudo-element pill that's on (`before`, `after`): the selected element's row for it is marked instead of the element's. */
+  pseudo?: Pseudo | null;
   /** A row is hovered (null: none): its element is highlighted on the page. */
-  onHover(element: Element | null, pseudo?: "::before" | "::after"): void;
+  onHover(element: Element | null, pseudo?: Pseudo): void;
   /**
    * A row was picked (clicked, or reached with the arrow keys): select its
    * element. Cmd/Ctrl+click: `add` it to the selection (or take it out);
    * Shift+click: the `range` of rows from the last picked one to it, as the
-   * selection, the last picked first.
+   * selection, the last picked first. Picked alone, `pseudo` says which row:
+   * its ::before or ::after (that pill on), or the element itself (null: no
+   * pseudo-element pill).
    */
-  onSelect(element: Element, how?: { add?: boolean; range?: readonly Element[] }): void;
+  onSelect(element: Element, how?: { add?: boolean; range?: readonly Element[]; pseudo?: Pseudo | null }): void;
   onClose(): void;
   /**
    * Out of sight for a moment (the redlines, Alt held: App), still there:
@@ -88,10 +94,12 @@ const keyOf = (el: Element, pseudo = "") => {
  *   goes to its parent), Esc closes the panel. Focus stays in the panel while
  *   moving. Only selecting elsewhere opens the tree down to the selection.
  * - ::before / ::after show as rows of their own (what may be covering
- *   things), not selectable: changes are for elements.
+ *   things). Picking one selects its element with that pseudo-element's
+ *   pill on (`before`), so changes go to it; picking the element's own row
+ *   takes the pill off. The row the pill is on is the one marked.
  * The tree updates as the page changes (a MutationObserver on the body).
  */
-export function DomTree({ selected, also = [], onHover, onSelect, onClose, veiled = false }: DomTreeProps) {
+export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect, onClose, veiled = false }: DomTreeProps) {
   const root = document.body;
   // Open down to the selection from the first render, so the panel opens
   // centered on its real height (and the effect below keeps it following).
@@ -214,7 +222,9 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
   }, []);
 
   const rows = view === "dom" ? domRows(top, expanded, true) : [];
-  const selectedIndex = rows.findIndex((r) => !r.pseudo && r.element === selected);
+  // The pill's ::before / ::after row when the element draws it, else the element's.
+  const rowOf = (element: Element | null, which: Pseudo | null) => rows.findIndex((r) => r.element === element && (r.pseudo ?? null) === which);
+  const selectedIndex = pseudo && rowOf(selected, pseudo) >= 0 ? rowOf(selected, pseudo) : rowOf(selected, null);
 
   // Keep the selected row in view, sideways too: its name, not the whole
   // row (rows are as wide as the longest, see the CSS). The list scrolls
@@ -233,12 +243,12 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
       return next;
     });
 
-  const pick = (element: Element) => {
+  const pick = (element: Element, which: Pseudo | null = null) => {
     picked.current = element;
-    onSelect(element);
+    onSelect(element, { pseudo: which });
   };
   const selectRow = (row: DomRow | undefined) => {
-    if (row && isSelectableRow(row)) pick(row.element);
+    if (row && isSelectableRow(row)) pick(row.element, row.pseudo ?? null);
   };
   /** The selectable rows' elements from the last picked row (or the selected one) to row `index`, that one first. */
   const rangeTo = (index: number): Element[] => {
@@ -278,6 +288,8 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
         break;
       case "ArrowLeft":
         if (current?.expanded) toggle(current.element, false);
+        // From a ::before / ::after row: its element's.
+        else if (current?.pseudo) pick(current.element);
         else if (current?.element.parentElement && current.element !== top) pick(current.element.parentElement);
         break;
       case "Escape":

@@ -64,7 +64,7 @@ export function useScrub({ onChange, onRevert }: Pick<PropertyEditorProps, "onCh
       drag.current = { gesture, base, start };
     }
     const d = drag.current;
-    const increment = scrubIncrement(startText);
+    const increment = scrubIncrement(startText, property);
     // What one step moves the value by (a unitless line-height steps by tenths).
     const moved = increment * stepSize(property, startText, d.base);
     // Held at the minimum (0, unless negatives are allowed), or a percent's 100 (opacity).

@@ -1,0 +1,117 @@
+/* A color you pick, not type (ColorChip.tsx; the owner's design, 2026-12-02):
+   LayerList's chip (LayerList.css) with a color's swatch: the swatch and the
+   value 6px apart, 6px in, and the × 8px from the right edge. Open (its
+   picker showing), lit as an open chip. */
+@scope (.color-chip) {
+  :scope {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  :scope[data-open] {
+    background: var(--plt-color-background-light);
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+  }
+
+  /* The tooltip's anchor takes the button's place. */
+  :scope > .tooltip-anchor {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .color-chip-open {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 6px;
+    color: var(--plt-color-contrast-high);
+    cursor: pointer;
+  }
+
+  /* The color, 12px, over the checkerboard (.color-preview, base.css), with the color fields' light ring. */
+  .color-chip-swatch {
+    flex: none;
+    display: block;
+    width: 12px;
+    height: 12px;
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.3);
+  }
+
+  .color-chip-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The variables button: a field's (PropertyInputText.css), an 8px icon in a 16px target, showing while the chip
+     is hovered, focused or its list open (the value cut shorter then), lit while the list is open. */
+  .color-chip-token {
+    all: unset;
+    box-sizing: border-box;
+    flex: none;
+    display: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--plt-color-contrast-low);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--plt-color-contrast-high);
+    }
+  }
+
+  :scope:is(:hover, :focus-within, [data-tokens-open]) .color-chip-token {
+    display: grid;
+  }
+
+  :scope[data-tokens-open] .color-chip-token {
+    color: var(--plt-color-accent);
+  }
+
+  /* The ×: LayerList's. */
+  .color-chip-remove {
+    all: unset;
+    box-sizing: border-box;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 20px;
+    height: 100%;
+    padding-right: 8px;
+    color: var(--plt-color-contrast-high);
+    cursor: pointer;
+
+    &:hover .icon {
+      opacity: 0.7;
+    }
+  }
+
+  /* No × (two stops left): the value 6px from the right edge, as from the left; the variables button 4px, its
+     icon's middle 12px from the edge, in line with the other fields' icons (a field's variables button, a
+     select's chevron, PropertyInputText.css). */
+  :scope[data-no-remove] {
+    padding-right: 6px;
+
+    .color-chip-token {
+      margin-right: -2px;
+    }
+  }
+
+  .color-chip-open:focus-visible,
+  .color-chip-token:focus-visible,
+  .color-chip-remove:focus-visible {
+    outline: 2px solid var(--plt-color-accent);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
+}

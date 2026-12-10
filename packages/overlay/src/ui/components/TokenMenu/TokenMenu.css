@@ -42,6 +42,11 @@
     &[data-active] {
       background: hsl(from var(--plt-color-contrast-high) h s l / 10%);
     }
+
+    /* Nothing on the right (an image's row, a variable shown without its value): more room at the end. */
+    &:not(:has(.token-value)) {
+      padding-right: 12px;
+    }
   }
 
   /* The checkmark's column, when the field holds one of them: there on every row, so names line up (as in a select). */
@@ -60,10 +65,50 @@
     box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 15%);
   }
 
+  /* A url field's image (images): itself, covering a small frame. Placeholder, pending the design. */
+  .token-image {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    background: center / cover no-repeat;
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 15%);
+  }
+
   .token-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* An image's url (images): the folder dimmed, cut from the left (right-to-left, its text kept in order inside), so
+     the file name always shows; a file name longer than the row on its own is cut from the left too, so its end and
+     its type show. */
+  .token-url {
+    display: flex;
+  }
+
+  .token-folder,
+  .token-file {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
+
+    & > span {
+      direction: ltr;
+      unicode-bidi: bidi-override;
+    }
+  }
+
+  .token-folder {
+    color: var(--plt-color-contrast-low);
+  }
+
+  /* The folder gives way first. */
+  .token-file {
+    flex-shrink: 0;
+    max-width: 100%;
   }
 
   .token-value {

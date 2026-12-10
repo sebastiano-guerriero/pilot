@@ -7,6 +7,7 @@ import {
   isFromReset,
   matchedRules as matchedRulesFor,
   backgroundColor,
+  backgroundPart,
   pickSide,
   resolve,
   sourcesOf,
@@ -213,6 +214,13 @@ describe("declaredValue (with real stylesheets)", () => {
     expect(pickSide("10px / 20px", { of: "box", index: 0 })).toBeNull();
   });
 
+  it("a border side's color and style come from border-color and border-style when a var() keeps CSSOM from splitting them, over a reset's", () => {
+    sheet("* { border: 0 solid; } .card { border-color: var(--brand); border-style: var(--line) solid; }");
+    expect(declaredValue(element, "border-top-color")?.value).toBe("var(--brand)");
+    expect(declaredValue(element, "border-left-color")?.value).toBe("var(--brand)");
+    expect(declaredValue(element, "border-right-style")?.value).toBe("solid");
+  });
+
   it("a side comes from a shorthand", () => {
     sheet(".card { padding: 10px 18px; }");
     expect(declaredValue(element, "padding-right")?.value).toBe("18px");
@@ -277,6 +285,22 @@ describe("a shorthand's implicit reset", () => {
     expect(resolve("text-decoration-color", undefined, [own, later])).toBeNull();
   });
 
+  it("background-position comes from its -x and -y lists, which Chrome reads right for a shorthand's layers", () => {
+    const layers = rule("background: url(a.jpg) center / cover, url(b.jpg) #000;", {
+      "background-position": "center center",
+      "background-position-x": "center, initial",
+      "background-position-y": "center, initial",
+    });
+    expect(resolve("background-position", undefined, [layers])?.value).toBe("center center, initial");
+    // A color alone: the position is the shorthand's implicit reset, nothing declared.
+    const color = rule("background: #000;", {
+      "background-position": "initial",
+      "background-position-x": "initial",
+      "background-position-y": "initial",
+    });
+    expect(resolve("background-position", undefined, [color])).toBeNull();
+  });
+
   it("initial written by the page is declared", () => {
     const written = rule("text-decoration-color: initial;", { "text-decoration-color": "initial" });
     expect(resolve("text-decoration-color", undefined, [written])?.value).toBe("initial");
@@ -289,6 +313,16 @@ describe("background-color out of a background shorthand", () => {
     expect(backgroundColor("url(a.png), var(--color-brand)")).toBe("var(--color-brand)");
     expect(backgroundColor("var(--a) var(--b)")).toBeNull();
     expect(backgroundColor("url(a.png)")).toBeNull();
+  });
+
+  it("reads a layer longhand's part out of a background shorthand CSSOM can't expand", () => {
+    const text = 'url("a.jpg") center / cover no-repeat, linear-gradient(red, blue) var(--surface)';
+    expect(backgroundPart(text, "image")).toBe('url("a.jpg"), linear-gradient(red, blue)');
+    expect(backgroundPart(text, "size")).toBe("cover, auto");
+    expect(backgroundPart(text, "position")).toBe("center, 0% 0%");
+    expect(backgroundPart(text, "repeat")).toBe("no-repeat, repeat");
+    expect(backgroundPart("var(--surface)", "image")).toBeNull();
+    expect(backgroundPart('url("a.jpg") var(--surface)', "size")).toBeNull();
   });
 
   it("is where background-color reads from, after itself", () => {

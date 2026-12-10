@@ -12,6 +12,8 @@ const pilot = mountPilot({
   // This project names its blocks with data-block (the CTA row): the
   // selection label tries it before data-testid, data-slot…
   nameAttributes: ["data-block"],
+  // `?sounds` plays Pilot's sounds (sounds.html lists them).
+  sounds: new URLSearchParams(location.search).has("sounds"),
   // `?bridge=http://127.0.0.1:4790` talks to a hub on another port: a runner of this branch's code
   // (`startRunner({ port })`) beside an installed Pilot that holds the usual one.
   ...(new URLSearchParams(location.search).get("bridge") ? { bridge: new URLSearchParams(location.search).get("bridge") as string } : {}),

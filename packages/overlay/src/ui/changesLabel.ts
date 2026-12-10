@@ -1,3 +1,4 @@
+import { attributeOf } from "../dom/attributes.ts";
 import { textRunOf } from "../dom/text.ts";
 
 /**
@@ -10,13 +11,16 @@ export interface ChangeCounts {
   styles: number;
   /** Texts edited in place. */
   texts: number;
+  /** An image's `src` and `alt` (the Image section). */
+  images?: number;
 }
 
 export function changesLabel(counts: ChangeCounts | number): string {
-  const { styles, texts } = typeof counts === "number" ? { styles: counts, texts: 0 } : counts;
+  const { styles, texts, images = 0 } = typeof counts === "number" ? { styles: counts, texts: 0 } : counts;
   const part = (n: number, kind: string) => `${n} ${kind} ${n === 1 ? "change" : "changes"}`;
-  const parts = [styles && part(styles, "style"), texts && part(texts, "text")].filter((p): p is string => !!p);
-  return parts.join(" and ") || part(0, "style");
+  const parts = [styles && part(styles, "style"), texts && part(texts, "text"), images && part(images, "image")].filter((p): p is string => !!p);
+  if (!parts.length) return part(0, "style");
+  return parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ");
 }
 
 /** A history change to an element's text (`text`, `text:1`: see textProperty), not to its style. */
@@ -27,5 +31,6 @@ export function isTextChange(property: string): boolean {
 /** Counts of recorded changes, by what they change. */
 export function countChanges(changes: ReadonlyArray<{ property: string }>): ChangeCounts {
   const texts = changes.filter((c) => isTextChange(c.property)).length;
-  return { styles: changes.length - texts, texts };
+  const images = changes.filter((c) => attributeOf(c.property)).length;
+  return { styles: changes.length - texts - images, texts, ...(images ? { images } : {}) };
 }

@@ -59,6 +59,15 @@ export interface CssPropertyInfo {
    */
   named?: Record<string, string>;
   /**
+   * How much one step moves the value (a pixel of the wheel's drag, an ↑/↓),
+   * per unit, where the usual one is too coarse for this property: 1 for px,
+   * 0.1 for font-relative units (`scrubIncrement()` in css/values.ts).
+   * letter-spacing's 1px is huge (tracking sits between -0.05em and 0.1em),
+   * so the wheel jumped past the value wanted (the owner's find,
+   * 2026-12-03). An empty field or a keyword steps in px. Shift is ×10.
+   */
+  step?: Record<string, number>;
+  /**
    * What the value is (css/values.ts parses, shows and steps each kind):
    * - "length" (the default): `120` is px, units, math (width, padding…);
    * - "integer": a whole number, no unit (order);
@@ -93,6 +102,9 @@ export interface CssPropertyInfo {
    *   four parts, each a side keyword (`top`, `left`, `center`…), a length
    *   (a bare number is px) or a percentage, separated by spaces, or by `_`
    *   as Tailwind writes them (`25%_75%`). Checked by the browser. Not stepped.
+   * - "pair": one or two parts, each `auto`, a length (a bare number is px)
+   *   or a percentage (background-size's `50% auto`), by spaces or `_`.
+   *   Checked by the browser. Not stepped.
    */
   kind?:
     | "length"
@@ -108,7 +120,8 @@ export interface CssPropertyInfo {
     | "marker"
     | "content"
     | "scale"
-    | "position";
+    | "position"
+    | "pair";
 }
 
 const SIZE_KEYWORDS = ["auto", "fit-content", "min-content", "max-content", "stretch"];
@@ -189,6 +202,15 @@ export const OBJECT_POSITION_VALUES = [
   "bottom",
   "bottom right",
 ] as const;
+
+/** background-size's presets, in menu order (custom takes a size: `50% auto`, `200px`). */
+export const BACKGROUND_SIZE_VALUES = ["auto", "cover", "contain"] as const;
+
+/** background-repeat's options, in menu order. */
+export const BACKGROUND_REPEAT_VALUES = ["repeat", "no-repeat", "repeat-x", "repeat-y", "space", "round"] as const;
+
+/** background-clip's options, in menu order. */
+export const BACKGROUND_CLIP_VALUES = ["border-box", "padding-box", "content-box", "text"] as const;
 
 /** isolation's options, in menu order. */
 export const ISOLATION_VALUES = ["auto", "isolate"] as const;
@@ -380,6 +402,16 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "z-index": { initial: "auto", keywords: ["auto"], negative: true, kind: "integer" },
   visibility: { initial: "visible", keywords: [...VISIBILITY_VALUES], negative: false },
   "mask-image": { initial: "none", keywords: ["none"], negative: false },
+  "background-image": { initial: "none", keywords: ["none"], negative: false },
+  "background-size": { initial: "auto", keywords: [...BACKGROUND_SIZE_VALUES], negative: false, kind: "pair" },
+  "background-position": {
+    initial: "0% 0%",
+    keywords: ["top", "right", "bottom", "left", "center"],
+    negative: true,
+    kind: "position",
+  },
+  "background-repeat": { initial: "repeat", keywords: [...BACKGROUND_REPEAT_VALUES], negative: false },
+  "background-clip": { initial: "border-box", keywords: [...BACKGROUND_CLIP_VALUES], negative: false },
   "box-shadow": { initial: "none", keywords: ["none"], negative: false },
   filter: { initial: "none", keywords: ["none"], negative: false },
   rotate: { initial: "none", keywords: ["none"], negative: true },
@@ -429,7 +461,7 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "font-style": { initial: "normal", keywords: [...FONT_STYLE_VALUES], negative: false },
   "font-weight": { initial: "normal", keywords: ["normal", "bold", "bolder", "lighter"], negative: false, kind: "number" },
   "line-height": { initial: "normal", keywords: ["normal"], negative: false, kind: "line-height" },
-  "letter-spacing": { initial: "normal", keywords: ["normal"], negative: true },
+  "letter-spacing": { initial: "normal", keywords: ["normal"], negative: true, step: { px: 0.1, em: 0.01, rem: 0.01 } },
   "text-align": { initial: "start", keywords: ["start", "end", ...TEXT_ALIGN_VALUES], negative: false },
   // Edited by its own editor (css/colors.ts), not as a length.
   color: { initial: "canvastext", keywords: ["currentcolor", "transparent"], negative: false },

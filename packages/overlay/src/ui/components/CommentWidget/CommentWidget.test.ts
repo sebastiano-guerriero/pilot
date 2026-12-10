@@ -83,12 +83,12 @@ describe("CommentWidget's send", () => {
 });
 
 describe("CommentWidget's / menu", () => {
-  it("on a component, / lists Props among the skills; Enter picks it as a chip, and Send sends it with the words", async () => {
+  it("on a component, / lists pilot-props among the skills; Enter picks it as a chip, and Send sends it with the words", async () => {
     const onSend = draw(undefined, undefined, "Button");
     await type("/prop");
-    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["Props"]);
+    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["pilot-props"]);
     await press("Enter");
-    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("Props");
+    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("pilot-props");
     expect(field().value).toBe("");
     expect(field().placeholder).toBe("Add details (optional)");
     await type("Only the tone");
@@ -96,12 +96,12 @@ describe("CommentWidget's / menu", () => {
     expect(onSend).toHaveBeenCalledWith("Only the tone", [], "props", [], false, []);
   });
 
-  it("Props says Pilot in the corner; Pilot's tasks are named as skills, no corner; the previews aren't there any more", async () => {
+  it("Pilot's own are named as skills, no corner (pilot-props on a component, then pilot-variants); the previews aren't there any more", async () => {
     draw(undefined, undefined, "Button");
     await type("/");
     expect([...container.querySelectorAll(".action-option")].map((o) => [o.querySelector(".action-name")?.textContent, o.querySelector(".action-author")?.textContent])).toEqual([
+      ["pilot-props", undefined],
       ["pilot-variants", undefined],
-      ["Props", "Pilot"],
       ["pilot-make-responsive", undefined],
       ["pilot-break-and-fix", undefined],
       ["pilot-make-accessible", undefined],
@@ -123,9 +123,8 @@ describe("CommentWidget's / menu", () => {
     await press("Tab");
     await press("Backspace");
     expect(container.querySelector(".composer .action-chip")).toBeNull();
-    // Props, after pilot-variants.
+    // pilot-props, first on a component.
     await type("/");
-    await press("ArrowDown");
     await press("Enter");
     await press("Enter");
     expect(onSend).toHaveBeenCalledWith("", [], "props", [], false, []);
@@ -205,10 +204,10 @@ describe("CommentWidget's / anywhere", () => {
   it("/ at the start of any word opens the list; the pick leaves the text, the words stay as its note", async () => {
     const onSend = draw(undefined, undefined, "Button");
     await type("Only the tone /prop");
-    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["Props"]);
+    expect([...container.querySelectorAll(".action-option .action-name")].map((e) => e.textContent)).toEqual(["pilot-props"]);
     expect(container.querySelector(".buttons")?.hasAttribute("hidden")).toBe(true);
     await press("Enter");
-    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("Props");
+    expect(container.querySelector(".composer .action-chip")?.textContent).toBe("pilot-props");
     expect(field().value).toBe("Only the tone ");
     await press("Enter");
     expect(onSend).toHaveBeenCalledWith("Only the tone", [], "props", [], false, []);
@@ -242,6 +241,18 @@ describe("CommentWidget's edits chip", () => {
     expect(onSend).toHaveBeenCalledWith("Like this, on mobile too", [], undefined, [], true, []);
   });
 
+  it("with no words, the chip alone can be sent (Send for those edits); taken off, there's nothing to send", async () => {
+    const send = () => container.querySelector('[aria-label^="Send comment"]') as HTMLButtonElement;
+    const onSend = drawWith({ styles: 3, texts: 0 });
+    expect(send().disabled).toBe(false);
+    await press("Enter");
+    expect(onSend).toHaveBeenCalledWith("", [], undefined, [], true, []);
+    render(null, container);
+    drawWith({ styles: 3, texts: 0 });
+    act(() => (chip()?.querySelector("button") as HTMLButtonElement).click());
+    expect(send().disabled).toBe(true);
+  });
+
   it("taken off, they stay for Send; with an action, the chip stays first (they go first, then the action)", async () => {
     const onSend = drawWith({ styles: 1, texts: 1 });
     expect(chip()?.textContent).toBe("1 style change and 1 text change");
@@ -261,7 +272,7 @@ describe("CommentWidget's edits chip", () => {
     await type("/prop");
     await press("Enter");
     expect(chip()?.textContent).toBe("2 style changes");
-    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["2 style changes", "Props"]);
+    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["2 style changes", "pilot-props"]);
     await press("Enter");
     expect(withAction).toHaveBeenCalledWith("", [], "props", [], true, []);
   });
@@ -324,6 +335,42 @@ describe("CommentWidget's props", () => {
     );
     expect(container.querySelector(".agent-reply")?.textContent).toContain("ProductCard has 1 prop.");
     expect(container.querySelector(".agent-reply .props-list")).not.toBeNull();
+  });
+});
+
+describe("CommentWidget's draft, reopened", () => {
+  const reopen = (initialText: string, mentions?: () => MentionOption[]) =>
+    act(() =>
+      render(
+        h(CommentWidget, { element, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: () => "sent" as const, onClose: () => {}, agentOn: true, mentions, component: "Button", initialText }),
+        container,
+      ),
+    );
+  const mentions = () => [{ group: "Tokens", label: "--radius", insert: "--radius", detail: "8px" } satisfies MentionOption];
+
+  it("closed on a bare @ (after Esc too), it reopens with the list, the caret at the end", async () => {
+    draw(undefined, mentions);
+    await type("@");
+    await press("Escape");
+    expect(container.querySelector("#pilot-mentions")).toBeNull();
+    act(() => render(null, container));
+    reopen("@", mentions);
+    expect(container.querySelector("#pilot-mentions .mention-option")?.textContent).toContain("--radius");
+    expect(field().selectionStart).toBe(1);
+  });
+
+  it("closed on / or a partial @query, the same: the list for what's before the caret", async () => {
+    reopen("make it /");
+    expect(container.querySelector("#pilot-actions")).not.toBeNull();
+    act(() => render(null, container));
+    reopen("like @rad", mentions);
+    expect([...container.querySelectorAll(".mention-option .action-name")].map((e) => e.textContent)).toEqual(["--radius"]);
+  });
+
+  it("a draft with no @ or / before the caret opens no list", async () => {
+    reopen("make it @rad bigger", mentions);
+    expect(container.querySelector("#pilot-mentions")).toBeNull();
+    expect(container.querySelector("#pilot-actions")).toBeNull();
   });
 });
 
@@ -398,7 +445,7 @@ describe("CommentWidget's @ mentions", () => {
     );
     expect([...container.querySelectorAll(".message p")].map((p) => p.innerHTML)).toEqual([
       '<span class="mention">/pilot-make-responsive</span> Two columns on tablet',
-      '<span class="mention">/props</span>',
+      '<span class="mention">/pilot-props</span>',
       '<span class="mention">2 style changes</span> Like this',
     ]);
     expect(container.querySelector(".messages .action-chip")).toBeNull();
@@ -475,6 +522,13 @@ describe("CommentWidget's Edit manually", () => {
     expect(onAdjust).toHaveBeenCalledTimes(1);
   });
 
+  it("after All of them, it passes the element's look-alikes on, to select them all", () => {
+    const allCopies = [target, { ...target, selector: "button:nth-of-type(2)" }];
+    const onAdjust = drawMessages([asked, { from: "agent", text: "Every button is bigger.", at: "2", restyled: true, allCopies }]);
+    act(() => adjust()?.click());
+    expect(onAdjust).toHaveBeenCalledWith(allCopies);
+  });
+
   it("not on a reply whose job changed nothing the dialog edits (an icon swapped, an answer)", () => {
     drawMessages([asked, { from: "agent", text: "Swapped the icon.", at: "2" }]);
     expect(adjust()).toBeUndefined();
@@ -491,10 +545,10 @@ describe("CommentWidget's Edit manually", () => {
     await act(async () => copy()?.click());
     expect(writeText).toHaveBeenCalledWith(request);
     expect(copy()?.textContent).toBe("Copied");
-    // Beside Edit manually, when there's both.
+    // Alone, even when the run changed the look: no Edit manually beside it.
     drawMessages([asked, { from: "agent", text: "Done.", at: "2", restyled: true, allow: request }]);
     // (Still "Copied" from the click a moment ago.)
-    expect([...container.querySelectorAll(".choices .choice")].map((b) => b.textContent)).toEqual(["Edit manually", "Copied"]);
+    expect([...container.querySelectorAll(".choices .choice")].map((b) => b.textContent)).toEqual(["Copied"]);
   });
 
   it("only the latest, and not on a question, a props list or a stopped job", () => {

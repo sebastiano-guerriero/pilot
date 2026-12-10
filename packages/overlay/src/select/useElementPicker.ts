@@ -61,7 +61,10 @@ export function useElementPicker(
       if (path.includes(host)) return null;
       // Deepest element, so components with their own shadow DOM still resolve.
       const el = path.find(isEditable);
-      if (!el || el === document.documentElement) return null;
+      if (!el) return null;
+      // Where the page has nothing (an empty page, below a short one, the body's margin) the pointer is on `<html>`:
+      // the body, the page itself, so there's always something to select and comment on.
+      if (el === document.documentElement) return document.body && isEditable(document.body) ? document.body : null;
       return el;
     };
 

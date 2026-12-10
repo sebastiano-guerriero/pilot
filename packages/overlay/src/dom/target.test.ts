@@ -127,6 +127,17 @@ describe("finding a saved element again", () => {
     expect(findTarget({ ...old, selector: "article.card--gone", text: undefined })).toBeNull();
   });
 
+  it("its selector now matching another one too (made the same since): the one at its place", () => {
+    const [lamp, chair] = cards();
+    (chair as Element).className = "card card--light";
+    const target = describeElement(chair as Element);
+    expect(target.selector).not.toBe("article.card--light");
+    // The lamp made the same as the chair: the chair's selector, saved unique, fits both now.
+    (lamp as Element).className = "card card--light";
+    ((lamp as Element).querySelector("h3") as Element).textContent = "Office chair";
+    expect(findTarget({ ...target, selector: "article.card--light" })).toBe(chair);
+  });
+
   it("moved elsewhere, its text changed too: none", () => {
     const [lamp] = cards();
     const target = describeElement(lamp as Element);

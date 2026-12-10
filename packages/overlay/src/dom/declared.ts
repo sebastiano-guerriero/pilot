@@ -154,12 +154,19 @@ interface Source {
    * backgroundColor).
    */
   pick?: (text: string) => string | null;
+  /** Reads the value from the declarations itself, when CSSOM's own reading of `property` is wrong (see positionOf). */
+  read?: (style: CSSStyleDeclaration) => string;
 }
 
 export function sourcesOf(property: string): Source[] {
   // `background: var(--color-brand)` (CSSOM leaves background-color empty, the var() unresolved). Each
   // background longhand gets its part this way as its editor comes (image, position, size…).
   if (property === "background-color") return [{ property }, { property: "background", pick: backgroundColor }];
+  if (property in BACKGROUND_PARTS) {
+    const part = BACKGROUND_PARTS[property] as BackgroundPart;
+    const own: Source = part === "position" ? { property, read: positionOf } : { property };
+    return [own, { property: "background", pick: (text) => backgroundPart(text, part) }];
+  }
   const box = property.match(/^(padding|margin)-(top|right|bottom|left)$/);
   if (box) {
     const [, kind, side] = box as unknown as [string, string, Side];
@@ -200,10 +207,12 @@ export function sourcesOf(property: string): Source[] {
     const logical = `border-${v === "top" ? "start" : "end"}-${h === "left" ? "start" : "end"}-radius`;
     return [{ property }, { property: logical }, { property: "border-radius", side: { of: "box", index } }];
   }
-  const border = property.match(/^border-(top|right|bottom|left)-width$/);
+  // A side's width, style or color also comes from `border-width` / `-style` / `-color`, when CSSOM can't expand it
+  // (var(): `border-color: var(--brand)` leaves border-top-color empty, and the page's own `currentcolor` won).
+  const border = property.match(/^border-(top|right|bottom|left)-(width|style|color)$/);
   if (border) {
     const side = border[1] as Side;
-    return [{ property }, { property: "border-width", side: { of: "box", index: SIDES.indexOf(side) } }];
+    return [{ property }, { property: `border-${border[2]}`, side: { of: "box", index: SIDES.indexOf(side) } }];
   }
   return [{ property }];
 }
@@ -223,6 +232,64 @@ export function backgroundColor(text: string): string | null {
   if (colors.length === 1) return colors[0] as string;
   if (!colors.length && parts.length === 1 && /^var\(/.test(parts[0] as string)) return parts[0] as string;
   return null;
+}
+
+/** The `background` longhands a layer sets, read out of the shorthand's text by backgroundPart(), and their initial values. */
+type BackgroundPart = "image" | "size" | "position" | "repeat";
+const BACKGROUND_PARTS: Record<string, BackgroundPart> = {
+  "background-image": "image",
+  "background-size": "size",
+  "background-position": "position",
+  "background-repeat": "repeat",
+};
+const PART_INITIAL: Record<Exclude<BackgroundPart, "image">, string> = { size: "auto", position: "0% 0%", repeat: "repeat" };
+
+/**
+ * background-position as declared, from its -x and -y lists: Chrome reads the longhand wrong when a layer of the
+ * page's `background` shorthand doesn't set one (`url(a) center, url(b)` reads as `center center`, the -x and -y
+ * lists `center, initial`). A layer's `initial` in both stays `initial`; one reset in both alone is the shorthand's
+ * implicit reset (`initial`, isImplicitReset).
+ */
+function positionOf(style: CSSStyleDeclaration): string {
+  const x = style.getPropertyValue("background-position-x").trim();
+  const y = style.getPropertyValue("background-position-y").trim();
+  if (!x || !y) return style.getPropertyValue("background-position");
+  const xs = splitTopLevel(x, ",").map((v) => v.trim());
+  const ys = splitTopLevel(y, ",").map((v) => v.trim());
+  if (xs.length !== ys.length) return style.getPropertyValue("background-position");
+  return xs.map((v, i) => (v === "initial" && ys[i] === "initial" ? "initial" : `${v} ${ys[i]}`)).join(", ");
+}
+
+const IMAGE_FUNCTION = /^(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|-webkit-image-set|image-set|cross-fade|element|paint)\(/i;
+const REPEAT = /^(?:repeat-x|repeat-y|repeat|space|round|no-repeat)$/i;
+const POSITION_PART = /^(?:left|right|top|bottom|center|-?\d*\.?\d+(?:[a-z]+|%)?|(?:calc|min|max|clamp)\(.*\))$/is;
+
+/**
+ * A layer longhand's part of a `background` shorthand's text, when CSSOM couldn't expand it (it holds a var()):
+ * the images, or the size, position or repeat of each layer that has one (a list, CSS's own value where a layer
+ * writes none). A layer with no image it can tell (the color, a lone var()) isn't one. Null when no layer has the
+ * part.
+ */
+export function backgroundPart(text: string, part: BackgroundPart): string | null {
+  const values: string[] = [];
+  for (const layer of splitTopLevel(text.trim(), ",")) {
+    const tokens = splitTopLevel(layer.trim(), " ")
+      .flatMap((t) => (t.includes("(") ? [t] : t.split(/(\/)/)))
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const image = tokens.find((t) => IMAGE_FUNCTION.test(t) || /^none$/i.test(t));
+    if (!image) continue;
+    const rest = tokens.filter((t) => t !== image);
+    const slash = rest.indexOf("/");
+    const before = slash < 0 ? rest : rest.slice(0, slash);
+    const after = slash < 0 ? [] : rest.slice(slash + 1);
+    if (part === "image") values.push(image);
+    else if (part === "position") values.push(before.filter((t) => POSITION_PART.test(t)).join(" "));
+    else if (part === "size") values.push(after.filter((t) => /^(?:auto|cover|contain)$/i.test(t) || POSITION_PART.test(t)).join(" "));
+    else values.push(rest.filter((t) => REPEAT.test(t)).join(" "));
+  }
+  if (!values.some(Boolean)) return null;
+  return part === "image" ? values.join(", ") : values.map((v) => v || PART_INITIAL[part]).join(", ");
 }
 
 /**
@@ -397,7 +464,7 @@ export function resolve(
   const sources = sourcesOf(property);
   const read = (style: CSSStyleDeclaration) => {
     for (const source of sources) {
-      const text = style.getPropertyValue(source.property).trim();
+      const text = (source.read ? source.read(style) : style.getPropertyValue(source.property)).trim();
       if (!text) continue;
       const value = source.pick ? source.pick(text) : source.side ? pickSide(text, source.side) : text;
       if (value) {

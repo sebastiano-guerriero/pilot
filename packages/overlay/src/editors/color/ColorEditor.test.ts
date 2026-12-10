@@ -80,7 +80,16 @@ describe("color editor", () => {
     expect(field("color opacity").value).toBe("100");
     commit(field("color opacity"), "50");
     expect(changes.at(-1)).toEqual(["color", "#00000080"]);
-    expect([field("color").value, field("color opacity").value]).toEqual(["#000000", "50"]);
+    expect([field("color").value, field("color opacity").value]).toEqual(["000000", "50"]);
+  });
+
+  it("shows a hex in capitals without its #; one digit typed is repeated", () => {
+    mount();
+    commit(field("color"), "f");
+    expect(changes.at(-1)).toEqual(["color", "#ffffff"]);
+    expect(field("color").value).toBe("FFFFFF");
+    commit(field("color"), "#1cf69e");
+    expect(field("color").value).toBe("1CF69E");
   });
 
   it("a new color keeps the opacity, unless it has its own alpha", () => {
@@ -161,13 +170,13 @@ describe("bg-color editor", () => {
     expect(changes.at(-1)).toEqual(["background-color", ""]);
   });
 
-  it("is found by background-color and bg-color; bg is both bg- rows; color still finds just color", () => {
+  it("is found by background-color and bg-color; bg is every bg- row; color still finds just color", () => {
     for (const q of ["background-color", "bg-color"]) {
       expect(matchEditors(q).map((e) => e.id), q).toEqual(["background-color"]);
     }
-    expect(matchEditors("bg").map((e) => e.id)).toEqual(["background-color", "background-blend-mode"]);
-    // Both start with it: tied, like min → min-width and min-height.
-    expect(matchEditors("background").map((e) => e.id)).toEqual(["background-color", "background-blend-mode"]);
+    expect(matchEditors("bg").map((e) => e.id)).toEqual(["background-color", "background-image", "background-clip", "background-blend-mode"]);
+    // All start with it: tied, like min → min-width and min-height.
+    expect(matchEditors("background").map((e) => e.id)).toEqual(["background-color", "background-image", "background-clip", "background-blend-mode"]);
     expect(matchEditors("color").map((e) => e.id)).toEqual(["color"]);
   });
 });

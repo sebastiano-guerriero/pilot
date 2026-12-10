@@ -36,7 +36,7 @@ describe("formatPrompt", () => {
     expect(prompt).toContain("First look at how each element's component is styled");
     expect(prompt).toContain("no new `!important` (keep the ones the project has)");
     // One question per job: several shared components with some copies changed are asked about together.
-    expect(prompt).toContain("ask one question naming each in **bold** (\"Not changed yet: every **PlanCard** and **FeatureCard**, or only the ones you changed?\")");
+    expect(prompt).toContain("ask one question naming each in **bold** (\"Changed only the ones you changed: every **PlanCard** and **FeatureCard** too?\")");
     // Said as what the designer did: a comment's or a task's element is "this one", their edits "the ones you changed".
     expect(prompt).toContain('"only this one" for a comment or a task, "only the ones you changed" for their edits');
   });
@@ -73,6 +73,12 @@ describe("formatPrompt", () => {
     expect(prompt).toContain(
       "It comes from `.shadow-card`, which matches 6 elements on the page: remove it for this element only, unless the designer's note says otherwise, and from `.ring-1`, which declares the same value: remove it from it too.",
     );
+  });
+
+  it("the designer's units are kept unless a token matches: a unit is their choice, not the project's convention", () => {
+    const prompt = formatPrompt(changeSet);
+    expect(prompt).toContain("A value no token matches keeps the designer's unit (`200px` stays `200px`, not `12.5rem`)");
+    expect(prompt).toContain("Prefer an existing token or utility when it matches the value");
   });
 
   it("what already gives a new value on the page: its tokens and classes, a fluid token's caveat", () => {
@@ -260,6 +266,15 @@ describe("formatPrompt", () => {
     expect(text).not.toContain("| Property |");
     // No breakpoints in the page's CSS.
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "responsive", target, breakpoints: [] } })).toContain("media queries test): none found");
+  });
+
+  it("a comment on the body, an empty page to build on: built in the page's own code, not the HTML file the app mounts in", () => {
+    const body = { selector: "body", path: "body", tag: "body", classes: [] };
+    const prompt = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target: body, breakpoints: [], thread: [{ from: "designer", text: "Build a pricing page", at: "" }] } });
+    expect(prompt).toContain("It's the page itself, its `<body>`");
+    expect(prompt).toContain("not in the `index.html` a framework app mounts into");
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "Calmer", at: "" }] } })).not.toContain("It's the page itself");
   });
 
   it("no prompt favors one agent or model: edits, comments and tasks read the same for every agent", () => {
@@ -585,17 +600,21 @@ describe("formatPrompt", () => {
     expect(comment).toContain("**Every copy in the job:**");
     // The three answers, and what each asks of the code.
     expect(comment).toContain('"All of them", "Only this", "New variant"');
-    expect(comment).toContain("**Only this**: change it where this instance is used");
+    expect(comment).toContain("**Only this**: only this one keeps it, changed where this instance is used");
     expect(comment).toContain("**New variant**: add a named option to the component");
     const task = formatPrompt({ ...changeSet, edits: [], request: { kind: "responsive", target, others: [other], breakpoints: [] } });
     expect(task).toContain("make each of them work well");
     expect(task).toContain("measures the first of them");
     const breakFix = formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, others: [other], breakpoints: [] } });
     expect(breakFix).toContain("stress-test each of them");
-    // Look-alikes the job leaves out: counted, and the agent asks rather than guess.
+    // Look-alikes the job leaves out: counted; the agent changes only this one, then always asks, plain HTML's copies too.
     const card = formatPrompt({ ...changeSet, edits: [{ ...(changeSet.edits[0] as ChangeSet["edits"][number]), target: { ...target, lookAlikes: 2 } }] });
-    expect(card).toContain("- Look-alikes: 2 more on the page (the same part of other copies), not in this job");
-    expect(card).toContain("Shared code, only some copies");
+    expect(card).toContain("- Look-alikes: 2 more on the page (the same part of other copies), not in this job: change only this one, then ask whether they get it too (*Look-alikes left out*, above)");
+    expect(card).toContain("**Look-alikes left out:**");
+    expect(card).toContain("copies written out one by one (plain HTML), this copy's own markup and classes, not a class or rule the others share");
+    expect(card).toContain("Ask it in both cases: copies that share code, and copies repeated by hand.");
+    expect(card).not.toContain("when nothing else uses that code");
+    expect(card).toContain("every look-alike on this page, not other pages");
     expect(card).toContain("New variant\" (as the question in your reply's `pilot` block)");
     // Found by component (React, Vue): which component, where its code is, and whose instances the look-alikes are.
     const instances = formatPrompt({
@@ -642,6 +661,9 @@ describe("Pilot's own tests in the prompt", () => {
     expect(text).toContain("- `p` has a contrast of 2.1:1; it needs 4.5:1.");
     expect(text).toContain("Don't change the layout.");
     expect(text).toContain("Your reply is the designer's comment");
+    // Images without alt: described from the image itself and its context, decorative ones empty, each listed in the reply.
+    expect(text).toContain("**Images without `alt`:** give every one an `alt`");
+    expect(text).toContain("List each `alt` you wrote in your reply");
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [] } })).toContain("Pilot couldn't audit a copy of the page");
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [], found: [] } })).toContain("nothing it measures needs fixing");
   });

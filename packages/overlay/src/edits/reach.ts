@@ -253,6 +253,32 @@ export function pageValueAt(element: Element, property: string, key: WidthKey, s
 }
 
 /**
+ * A shorthand cleared at `key`: the shorthand (Pilot's values there, its sides' too, and the project's `padding`
+ * rule), then the sides the project declares on their own there (`md:pt-4`, `padding-top` in another rule), once
+ * each. A side the shorthand's own rule declares is that declaration (`padding: 24px` is each side's too): gone with
+ * it, not a removal of its own (2026-12-08: clearing `padding: 24px` counted as 5 changes).
+ */
+function clearShorthand(
+  history: EditHistory,
+  element: EditableElement,
+  property: string,
+  longhands: readonly string[],
+  key: WidthKey,
+  gesture: object,
+  states?: readonly ElementState[],
+): void {
+  const widths = widthsOf(key);
+  const shorthand = pageValueAt(element, property, key, states);
+  clearProperty(history, element, property, gesture, widths, states);
+  for (const p of longhands) {
+    const side = pageValueAt(element, p, key, states);
+    if (!side) continue;
+    const same = side.rule ? side.rule === shorthand?.rule : side.source === "inline" && shorthand?.source === "inline";
+    if (!same) clearProperty(history, element, p, gesture, widths, states);
+  }
+}
+
+/**
  * Apply a field's change where the chip sends it (keyFor), on one element. A
  * shorthand whose sides go to different rules (`pt` at md, the rest base) is
  * written per side, each where its own rule is. All widths also removes the
@@ -296,19 +322,8 @@ export function applyChange(
     set(property, value, "base");
     const changes = history.changes();
     for (const key of widthKeys(element, longhands, states, history, changes)) {
-      const widths = widthsOf(key);
-      if (longhands.length === 1) {
-        clearProperty(history, element, property, gesture, widths, states);
-        continue;
-      }
-      // The shorthand (Pilot's values there, its sides' too, and the project's `padding` rule), then
-      // the sides the project declares on their own there (`md:pt-4`), once each.
-      const shorthand = pageValueAt(element, property, key, states)?.rule;
-      clearProperty(history, element, property, gesture, widths, states);
-      for (const p of longhands) {
-        const side = pageValueAt(element, p, key, states);
-        if (side && (!side.rule || side.rule !== shorthand)) clearProperty(history, element, p, gesture, widths, states);
-      }
+      if (longhands.length === 1) clearProperty(history, element, property, gesture, widthsOf(key), states);
+      else clearShorthand(history, element, property, longhands, key, gesture, states);
     }
     return;
   }
@@ -319,6 +334,7 @@ export function applyChange(
       longhands.forEach((p, i) => set(p, value === "" ? "" : longhandValue(property, value, p), keys[i] as WidthKey));
       return;
     }
+    if (value === "") return clearShorthand(history, element, property, longhands, first, gesture, states);
     return set(property, value, first);
   }
   set(property, value, keyFor(element, property, chip, states, width, history));

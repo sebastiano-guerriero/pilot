@@ -1,5 +1,5 @@
 import { anchorAt } from "../../../dom/anchor.ts";
-import { type GridLine, drawnPositions, measureGrid } from "../../../dom/gridLines.ts";
+import { type GridLine, drawnLines, measureGrid } from "../../../dom/gridLines.ts";
 import { px } from "../../px.ts";
 import { useMeasured } from "../../useMeasured.ts";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
@@ -24,8 +24,9 @@ interface GridOverlayProps {
  * For a grid container: its grid lines, and (when selected) their numbers,
  * like CSS numbers them (1 at the start edge). Hovering a grid shows just the
  * lines. Columns are numbered below the content box, rows to its left.
- * Between tracks with a gap, both edges of the gap are drawn and the number
- * sits in the middle. Lines on the element's outline (no padding or border)
+ * Lines run across the tracks, not the whole content box: where the tracks
+ * don't fill it, the lines stop with the grid. Between tracks with a gap, both
+ * edges of the gap are drawn and the number sits in the middle. Lines on the element's outline (no padding or border)
  * aren't drawn: they'd only double it. Their numbers stay. While the gap field
  * is hovered or focused, BoxAreas also stripes the gaps, along with the lines.
  * With `orParent`, a grid item shows its parent's grid instead, with the
@@ -68,27 +69,18 @@ export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
           />
         )}
         {lines &&
-          grid.columns.flatMap((line) =>
-            drawnPositions(line, grid.box.left, grid.box.left + grid.box.width).map((x) => (
-              <div
-                key={`c${line.number}-${x}`}
-                class="line"
-                data-axis="column"
-                style={{ left: px(x), top: px(content.top), height: px(content.height) }}
-              />
-            )),
-          )}
-        {lines &&
-          grid.rows.flatMap((line) =>
-            drawnPositions(line, grid.box.top, grid.box.top + grid.box.height).map((y) => (
-              <div
-                key={`r${line.number}-${y}`}
-                class="line"
-                data-axis="row"
-                style={{ top: px(y), left: px(content.left), width: px(content.width) }}
-              />
-            )),
-          )}
+          drawnLines(grid).map((line) => (
+            <div
+              key={`${line.axis}${line.number}-${line.at}`}
+              class="line"
+              data-axis={line.axis}
+              style={
+                line.axis === "column"
+                  ? { left: px(line.at), top: px(line.from), height: px(line.to - line.from) }
+                  : { top: px(line.at), left: px(line.from), width: px(line.to - line.from) }
+              }
+            />
+          ))}
         {numbers &&
           grid.columns.map((line) => (
             <span

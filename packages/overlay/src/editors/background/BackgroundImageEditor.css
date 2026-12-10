@@ -1,0 +1,64 @@
+/* A background layer's preview (chips, the type select): mask-image's
+   12px frame (MaskImageEditor.css: contrast-high at 20%, a 1px line, 2.5px
+   corners), and in it the layer itself, a gradient as it's drawn, an image
+   covering it. Also in the panel, so a scope of its own. */
+@scope (.bg-swatch) {
+  :scope {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 2.5px;
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+  }
+
+  /* With the color swatches' ring (ColorEditor.css: 1px white at 30%), drawn over the layer, so its edge shows on
+     any image or gradient (the frame's own ring is under it); the owner's ask, 2026-12-03. */
+  .bg-fill {
+    position: absolute;
+    inset: 0;
+    border-radius: 2.5px;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.3);
+  }
+}
+
+/* A color stop's row (BackgroundImageEditor's StopRow; the owner's design,
+   2026-12-02): the usual row, its value area split into the position (44px)
+   and the color chip, 6px apart. */
+@scope (.stop-row) {
+  :scope > .values {
+    grid-auto-flow: row;
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+}
+
+/* Under the stops, the + that adds one: LayerList's (LayerList.css), the
+   field's size, on the darkest background with a 1px ring at 20%, a plus in
+   contrast-low. */
+@scope (.stop-add) {
+  :scope {
+    all: unset;
+    box-sizing: border-box;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    background: var(--plt-color-background-dark);
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+    color: var(--plt-color-contrast-low);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--plt-color-contrast-high);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--plt-color-accent);
+      outline-offset: -2px;
+    }
+  }
+}

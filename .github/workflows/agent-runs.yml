@@ -2,13 +2,15 @@
 # scripts/agent-runs-check.mjs (a job, a resumed follow-up, and what its chat
 # would ask about refused without hanging) with each agent installed
 # the way its docs say. Needs the repo secrets ANTHROPIC_API_KEY,
-# OPENAI_API_KEY and CURSOR_API_KEY. Runs on pushes that change how agents are
-# run, or by hand (Actions → Agent runs → Run workflow); each run costs a few
-# agent runs per agent and platform.
+# OPENAI_API_KEY and CURSOR_API_KEY. Runs on branch pushes that change how
+# agents are run, or by hand (Actions → Agent runs → Run workflow); each run
+# costs a few agent runs per agent and platform, billed to those keys. Never on
+# tags: GitHub ignores `paths` for a tag push, so every release ran it.
 name: Agent runs
 
 on:
   push:
+    branches: ["**"]
     paths:
       - scripts/agent-runs-check.mjs
       - .github/workflows/agent-runs.yml

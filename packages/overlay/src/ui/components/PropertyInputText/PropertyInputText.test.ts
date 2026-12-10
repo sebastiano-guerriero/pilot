@@ -293,6 +293,51 @@ describe("PropertyInputText's variables", () => {
   const checked = () => container.querySelector(".token-option[data-current] .token-name")?.textContent ?? null;
   const openList = () => act(() => (container.querySelector(".token-button") as HTMLButtonElement).click());
 
+  it("the button's icon: the images list's own (four squares) on a url field, the variables' otherwise", () => {
+    const icon = () => (container.querySelector(".token-button svg") as SVGElement).innerHTML;
+    act(() => render(h(PropertyInputText, { value: "", label: "image source", images: true, onCommit: () => {} }), container));
+    const images = icon();
+    expect(container.querySelectorAll(".token-button svg path")).toHaveLength(4);
+    act(() => render(h(PropertyInputText, { value: "", label: "padding-top", tokens: { kinds: ["length"], property: "padding-top" }, onCommit: () => {} }), container));
+    expect(icon()).not.toBe(images);
+    expect(container.querySelectorAll(".token-button svg path")).toHaveLength(1);
+  });
+
+  it("the variables button is a Tab stop after the field: Enter opens the list in the field, Tab goes on, Shift+Tab back", () => {
+    const tabbed: number[] = [];
+    act(() =>
+      render(
+        h(PropertyInputText, {
+          value: "16px",
+          label: "padding-top",
+          tokens: { kinds: ["length"], property: "padding-top" },
+          onCommit: () => {},
+          onTab: (direction: 1 | -1) => tabbed.push(direction),
+        }),
+        container,
+      ),
+    );
+    const button = container.querySelector(".token-button") as HTMLButtonElement;
+    const keyOn = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
+      act(() => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })));
+    act(() => input().focus());
+    keyOn(input(), "Tab");
+    expect(document.activeElement).toBe(button);
+    expect(tabbed).toEqual([]);
+    keyOn(button, "Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(input());
+    keyOn(input(), "Tab");
+    keyOn(button, "Tab");
+    expect(tabbed).toEqual([1]);
+    // Enter (a button's click): the list opens, the field focused, where ↓ and Enter pick.
+    act(() => button.focus());
+    openList();
+    expect(document.activeElement).toBe(input());
+    press("ArrowDown");
+    press("Enter");
+    expect(input().value).toBe("var(--space-2)");
+  });
+
   it("the button on a field holding a variable opens on it, checked, as a select; Enter keeps it", () => {
     act(() =>
       render(
@@ -312,6 +357,14 @@ describe("PropertyInputText's variables", () => {
     expect(input().value).toBe("--space-4"); // kept as it is
   });
 
+  it("the list stays open when the field's own text scrolls (a long value selected from the button); anything else scrolling closes it", () => {
+    openList();
+    act(() => void input().dispatchEvent(new Event("scroll")));
+    expect(container.querySelector(".token-menu")).not.toBeNull();
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    expect(container.querySelector(".token-menu")).toBeNull();
+  });
+
   it("on any other value, nothing is highlighted (no checkmarks); ↓ starts at the top, ↑ at the bottom", () => {
     openList(); // the field holds 16px
     expect(active()).toBeNull();
@@ -321,6 +374,21 @@ describe("PropertyInputText's variables", () => {
     expect(active()).toBe("--space-4");
     press("ArrowDown");
     expect(active()).toBe("--space-2");
+  });
+
+  it("opened from the button, what's typed narrows it, as the images list: the first match highlighted, a pick the whole value", () => {
+    openList(); // focusing selects the whole value: typing replaces it
+    typeIn("4");
+    expect(names()).toEqual(["--space-4"]);
+    expect(active()).toBe("--space-4");
+    typeIn("var(--space");
+    expect(names()).toEqual(["--space-2", "--space-4"]);
+    typeIn("sp");
+    expect(names()).toEqual(["--space-2", "--space-4"]);
+    typeIn("2");
+    press("Enter");
+    expect(input().value).toBe("var(--space-2)");
+    expect(committed.at(-1)).toBe("var(--space-2)");
   });
 
   it("typing: a bare `--` highlights nothing, a name its first match", () => {

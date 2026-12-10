@@ -1,3 +1,4 @@
+import { useRef } from "preact/hooks";
 import type { PlacedRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
@@ -7,10 +8,10 @@ import { Tooltip } from "../Tooltip/Tooltip.tsx";
 interface SelectionActionsProps {
   /** The element's box (viewport px), drawn in the page when it has `at` (PageAnchor). */
   rect: PlacedRect;
-  /** On the selection, whose line is 2px (1px outside the box, Highlight.css): the actions keep 4px from its outer edge. */
-  selected?: boolean;
   /** The DOM tree is open (the action shows it pressed). */
   domOpen?: boolean;
+  /** The comment box is open on the element (the comment action shows it pressed). */
+  commentOpen?: boolean;
   /**
    * Select similar: `count` elements like this one elsewhere on the page
    * (dom/similar.ts), selected with it on click. None: nothing similar, or
@@ -32,9 +33,19 @@ interface SelectionActionsProps {
   /**
    * The element has an unresolved comment thread: a comment icon on the
    * corner (left of the loader if there's one, which stays on the far
-   * right; the actions on its left), that opens the thread.
+   * right; the actions on its left), that opens the thread, or closes it
+   * when it's open (`commentOpen`).
    */
   onOpenThread?(): void;
+  /**
+   * When the agent last wrote in the element's thread (an answer, a question,
+   * versions to try; `performance.now()`), while its wiggle lasts: the
+   * comment action wiggles once, as it takes the loader's place. Keyed by
+   * it, so a new one starts it over; an action drawn partway through (the
+   * element selected by a click on it) joins it where it is, never from
+   * the start.
+   */
+  nudge?: number;
 }
 
 /** A job on the element: where it stands, and how to take it back (none once the agent is done). */
@@ -62,9 +73,11 @@ const EDGE = 8;
 
 /**
  * Where `count` actions sit for an element's box (viewport px): one 20px
- * square each, 4px apart, right-aligned with it, 4px above its top edge
- * (above its 2px line, for the selection: `selected`), or inside it, 4px
- * in, when it touches the top of the window. Right-aligned, they'd cross
+ * square each, 4px apart, right-aligned with it, 4px above the
+ * selection's 2px line (1px outside the box, Highlight.css) whether the
+ * element is selected or not (its line is then 1px: selecting it, as the
+ * comment icon does, doesn't move them), or inside it, 4px in, when it
+ * touches the top of the window. Right-aligned, they'd cross
  * the window's left edge (a narrow element near it): aligned with its left
  * edge instead (`flipped`), and kept 8px inside the window if even that
  * doesn't fit (an element partly off screen). What other overlays keep
@@ -73,11 +86,10 @@ const EDGE = 8;
 export function actionsBox(
   rect: DOMRect,
   count: number,
-  selected = false,
   viewportWidth = document.documentElement.clientWidth,
 ): { left: number; top: number; right: number; bottom: number; inside: boolean; flipped: boolean } {
-  // The selection's line reaches 1px outside its box.
-  const outset = selected ? 1 : 0;
+  // The selection's line reaches 1px outside its box (kept for every element: see above).
+  const outset = 1;
   const inside = rect.top < SIZE + GAP + outset;
   const width = count * SIZE + Math.max(count - 1, 0) * 4;
   // Not rounded: on the same fractional pixels as the element's outline and label.
@@ -103,15 +115,19 @@ export function actionsBox(
  */
 export function SelectionActions({
   rect,
-  selected = false,
   domOpen = false,
+  commentOpen = false,
   similar,
   onShowInDom,
   busy,
   onOpenThread,
+  nudge = 0,
 }: SelectionActionsProps) {
+  // How far into the wiggle this action is when drawn (a negative delay), taken once per wiggle: a re-render keeps it.
+  const joined = useRef<{ at: number; delay: number } | null>(null);
+  if (nudge && joined.current?.at !== nudge) joined.current = { at: nudge, delay: Math.min(0, nudge - performance.now()) };
   const count = Number(!!similar) + Number(!!onShowInDom) + Number(!!onOpenThread) + Number(!!busy);
-  const box = actionsBox(rect, count, selected);
+  const box = actionsBox(rect, count);
   const side = box.inside ? "bottom" : "top";
   // Their tooltips line up with the actions' outer edge: the right one, or the left one when they're flipped.
   const align = box.flipped ? "start" : "end";
@@ -147,8 +163,17 @@ export function SelectionActions({
           </Tooltip>
         )}
         {onOpenThread && (
-          <Tooltip text="Open comment" side={side}>
-            <button type="button" class="action" aria-label="Open comment" onMouseDown={(e) => e.preventDefault()} onClick={onOpenThread}>
+          <Tooltip text="Toggle comment" side={side}>
+            <button
+              key={nudge}
+              type="button"
+              class={nudge ? "action nudge" : "action"}
+              style={nudge && joined.current ? { animationDelay: `${joined.current.delay}ms` } : undefined}
+              aria-label="Toggle comment"
+              aria-pressed={commentOpen}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onOpenThread}
+            >
               <Icon name="thread" />
             </button>
           </Tooltip>

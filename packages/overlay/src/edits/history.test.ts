@@ -134,6 +134,17 @@ describe("shorthands", () => {
     expect(longhandsOf("padding-top")).toEqual(["padding-top"]);
   });
 
+  it("a side read out of Pilot's own shorthand with a var(), which the browser doesn't split", () => {
+    history.apply(el, "border-color", "var(--brand)");
+    expect(history.valueOf(el, "border-top-color")).toBe("var(--brand)");
+    expect(history.valueOf(el, "border-left-color")).toBe("var(--brand)");
+    // A variable with an opacity (the color picker's wheel): one value, every side.
+    history.apply(el, "border-color", "color-mix(in srgb, var(--brand) 50%, transparent)");
+    expect(history.valueOf(el, "border-top-color")).toBe("color-mix(in srgb, var(--brand) 50%, transparent)");
+    history.apply(el, "border-color", "var(--a) var(--b)");
+    expect(history.valueOf(el, "border-right-color")).toBe("var(--b)");
+  });
+
   it("undoing a shorthand puts back a longhand that was set on its own", () => {
     history.apply(el, "padding-top", "4px");
     history.apply(el, "padding", "10px");
@@ -240,6 +251,24 @@ describe("the preview's rules", () => {
     expect(h.valueOf(el, "padding-top", 1000)).toBe("calc(var(--spacing) * 10)");
     h.apply(el, "margin", "var(--a) 8px");
     expect(h.valueOf(el, "margin-top", 1000)).not.toBe("var(--a) 8px");
+    // Other shorthands a version sets with one token: corners, borders (gap and inset too in a browser; happy-dom doesn't split them).
+    const pairs = [["border-radius", "border-top-left-radius"], ["border-width", "border-top-width"], ["border-color", "border-top-color"], ["border-style", "border-top-style"]];
+    const read = pairs.map(([shorthand, longhand]) => {
+      h.apply(el, shorthand as string, "var(--x)");
+      return [shorthand, h.valueOf(el, longhand as string, 1000)];
+    });
+    expect(read).toEqual(pairs.map(([shorthand]) => [shorthand, "var(--x)"]));
+  });
+
+  it("a longhand Pilot's shorthand leaves out reads as nothing set, not `initial`", async () => {
+    const { implicitReset } = await import("./history.ts");
+    // What the browser reads out of `background: linear-gradient(…) #0f172a` for background-clip.
+    expect(implicitReset("linear-gradient(#000, #fff) rgb(15, 23, 42)", "initial")).toBe(true);
+    expect(implicitReset("url(a), url(b)", "initial, initial")).toBe(true);
+    // Written, it's a value.
+    expect(implicitReset("initial", "initial")).toBe(false);
+    expect(implicitReset("url(a) initial", "initial")).toBe(false);
+    expect(implicitReset("url(a) content-box", "content-box")).toBe(false);
   });
 
   it("clearing a side after a shorthand: the side falls back to the page's value (revert-layer)", () => {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   insertMention,
+  kindsNamed,
   matchMentions,
   type MentionOption,
   mentionAt,
@@ -53,6 +54,58 @@ describe("mentions", () => {
     expect(matchMentions(options, "").map((o) => o.group)).toEqual(["Tokens", "Tokens", "Tokens", "Components"]);
     // A token's value matches too.
     expect(matchMentions(options, "ff4650").map((o) => o.label)).toEqual(["--color-red"]);
+  });
+
+  it("a few per group with nothing typed; once something is, every match", () => {
+    const many = Array.from({ length: 12 }, (_, i) => token(`--color-${i}`, "#000"));
+    expect(matchMentions(many, "")).toHaveLength(5);
+    expect(matchMentions(many, "--color")).toHaveLength(12);
+    expect(matchMentions(many, "col")).toHaveLength(12);
+  });
+
+  it("a query naming a kind lists every token of it, whatever its name, after the names that match", () => {
+    const options = mentionOptions({
+      tokens: [
+        { name: "--brand", value: "#6d28d9", kind: "color" },
+        { name: "--radius", value: "8px", kind: "length" },
+        { name: "--color-surface", value: "#fff", kind: "color" },
+        { name: "--heading", value: "Inter, sans-serif", kind: "font" },
+        { name: "--font-mono", value: "ui-monospace, monospace", kind: "font" },
+        { name: "--lift", value: "0 1px 2px #0003", kind: "shadow" },
+      ],
+      components: [],
+      elements: [],
+    });
+    expect(matchMentions(options, "color").map((o) => o.label)).toEqual(["--color-surface", "--brand"]);
+    expect(matchMentions(options, "colors").map((o) => o.label)).toEqual(["--color-surface", "--brand"]);
+    expect(matchMentions(options, "--color").map((o) => o.label)).toEqual(["--color-surface", "--brand"]);
+    expect(matchMentions(options, "font").map((o) => o.label)).toEqual(["--font-mono", "--heading"]);
+    expect(matchMentions(options, "fon").map((o) => o.label)).toEqual(["--font-mono", "--heading"]);
+    expect(matchMentions(options, "shadow").map((o) => o.label)).toEqual(["--lift"]);
+    // Typing past the kind's word is a name again.
+    expect(matchMentions(options, "--color-s").map((o) => o.label)).toEqual(["--color-surface"]);
+  });
+
+  it("a query naming a group lists all of it, after the names that match: @com every component, @ele every element, @var every variable", () => {
+    const element = (name: string): MentionOption => ({ group: "Elements", label: name, insert: `@${name}` });
+    const breakpoint: MentionOption = { group: "Tokens", label: "768px", insert: "@768px", detail: "breakpoint", breakpoint: 768 };
+    const options = [token("--brand", "#1cf69e"), breakpoint, component("Button"), component("Compose"), element("Hero")];
+    expect(matchMentions(options, "com").map((o) => o.label)).toEqual(["Compose", "Button"]);
+    expect(matchMentions(options, "compo").map((o) => o.label)).toEqual(["Compose", "Button"]);
+    expect(matchMentions(options, "components").map((o) => o.label)).toEqual(["Button", "Compose"]);
+    expect(matchMentions(options, "elements").map((o) => o.label)).toEqual(["Hero"]);
+    // The variables, not the breakpoints.
+    expect(matchMentions(options, "var").map((o) => o.label)).toEqual(["--brand"]);
+    expect(matchMentions(options, "co").map((o) => o.label)).toEqual(["Compose"]);
+  });
+
+  it("names a kind from three letters, by one of its words or its plural", () => {
+    expect(kindsNamed("co")).toEqual([]);
+    expect(kindsNamed("col")).toEqual(["color"]);
+    expect(kindsNamed("colour")).toEqual(["color"]);
+    expect(kindsNamed("fonts")).toEqual(["font"]);
+    expect(kindsNamed("duration")).toEqual(["time"]);
+    expect(kindsNamed("color-s")).toEqual([]);
   });
 
   it("inserts the pick in place of @query, with a space, and puts the caret after it", () => {

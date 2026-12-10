@@ -7,7 +7,7 @@ import { isEditable } from "./target.ts";
  * down to the selection.
  */
 
-/** One row of the tree: an element, or a pseudo-element of one (shown, not selectable). */
+/** One row of the tree: an element, or a pseudo-element of one (selecting it selects the element, with its pill on). */
 export interface DomRow {
   /** The element, or the pseudo-element's owner. */
   element: Element;
@@ -192,7 +192,7 @@ function ownText(element: Element): string | undefined {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text;
 }
 
-/** A row Pilot can select: an element (not a pseudo-element row) it can edit. */
+/** A row Pilot can select: an element it can edit, or its ::before / ::after (the element, with that pill on). */
 export function isSelectableRow(row: DomRow): boolean {
-  return !row.pseudo && isEditable(row.element);
+  return isEditable(row.element);
 }

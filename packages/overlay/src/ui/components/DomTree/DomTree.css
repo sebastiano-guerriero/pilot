@@ -246,10 +246,13 @@
     color: hsl(from var(--plt-color-background) h s l / 0.4);
   }
 
-  /* Pseudo-elements: shown, not selectable. */
+  /* Pseudo-elements: dimmed, italic; selected, the selected row's colors. */
   .row[data-pseudo] {
-    color: var(--plt-color-contrast-low);
     font-style: italic;
+  }
+
+  .row[data-pseudo]:not([aria-selected="true"]) {
+    color: var(--plt-color-contrast-low);
   }
 
   .toggle {

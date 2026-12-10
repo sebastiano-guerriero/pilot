@@ -9,7 +9,7 @@
     pointer-events: none;
   }
 
-  /* 1px dashed accent lines across the content box. */
+  /* 1px dashed accent lines across the tracks. */
   .line[data-axis="column"] {
     width: 0;
     border-left: 1px dashed hsl(from var(--plt-color-accent) h s l / 70%);

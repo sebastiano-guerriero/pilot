@@ -96,9 +96,14 @@
   }
 
   /* The jobs in progress. Its slot grows from nothing as it arrives, so the
-     toolbar widens (and stays centered); the button, then its pill, scale in. */
+     toolbar widens (and stays centered); the button, then its pill, scale in.
+     The button stays centered in the slot while it's narrower than the button
+     (overflowing both sides), so it grows in place between Discard and the
+     divider, not from the slot's left edge, past the divider. */
   .jobs-slot {
-    display: block;
+    display: flex;
+    justify-content: center;
+    align-items: center;
     width: 32px;
     height: 32px;
     animation: slot-in 0.2s ease-out both;
@@ -106,6 +111,13 @@
 
   .jobs {
     animation: pop-in 0.2s ease-out both;
+  }
+
+  /* There when the toolbar opens (jobs running, a reload): no arrival. */
+  .jobs-slot[data-still],
+  .jobs-slot[data-still] .jobs,
+  .jobs-slot[data-still] .pill {
+    animation: none;
   }
 
   .jobs-slot[data-leaving] {

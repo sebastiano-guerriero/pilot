@@ -140,9 +140,8 @@ export interface GapRect {
  * `axes` picks which: just the row gaps (row-gap's field) run the full width.
  */
 export function gapRects(grid: GridModel, axes: { rows: boolean; columns: boolean } = { rows: true, columns: true }): GapRect[] {
-  const span = (lines: GridLine[]) => ({ from: lines[0]?.start ?? 0, to: lines.at(-1)?.end ?? 0 });
-  const across = span(grid.columns);
-  const down = span(grid.rows);
+  const across = extent(grid.columns);
+  const down = extent(grid.rows);
   const columnGaps = axes.columns ? grid.columns.filter((l) => l.end > l.start) : [];
   const rowGaps = axes.rows ? grid.rows.filter((l) => l.end > l.start) : [];
 
@@ -164,6 +163,47 @@ export function gapRects(grid: GridModel, axes: { rows: boolean; columns: boolea
     piece(x, across.to);
   }
   return rects;
+}
+
+/** From the first line to the last: how far the tracks reach along one axis. */
+export function extent(lines: GridLine[]): { from: number; to: number } {
+  return { from: lines[0]?.start ?? 0, to: lines.at(-1)?.end ?? 0 };
+}
+
+/** A dashed line to draw: a column line is vertical at x = `at`, a row line horizontal at y = `at`. */
+export interface DrawnLine {
+  axis: "column" | "row";
+  number: number;
+  at: number;
+  /** Where it runs, across the other axis's tracks. */
+  from: number;
+  to: number;
+}
+
+/**
+ * Every line to draw, each across the other axis's tracks (the first line of
+ * that axis to its last), like the browser's grid inspector: when the tracks
+ * don't fill the content box (a 36rem column in a wider box), the lines stop
+ * where the grid does. Drawn across the whole content box, the row lines ran
+ * on past the last column line, and the empty space read as a column whose
+ * last line was missing. Lines on the outline are left out (`drawnPositions`).
+ */
+export function drawnLines(grid: GridModel): DrawnLine[] {
+  const across = extent(grid.columns);
+  const down = extent(grid.rows);
+  const { box } = grid;
+  return [
+    ...grid.columns.flatMap((line) =>
+      drawnPositions(line, box.left, box.left + box.width).map(
+        (at): DrawnLine => ({ axis: "column", number: line.number, at, from: down.from, to: down.to }),
+      ),
+    ),
+    ...grid.rows.flatMap((line) =>
+      drawnPositions(line, box.top, box.top + box.height).map(
+        (at): DrawnLine => ({ axis: "row", number: line.number, at, from: across.from, to: across.to }),
+      ),
+    ),
+  ];
 }
 
 /**

@@ -1,10 +1,12 @@
-import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
 import { asksToMake, attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
-import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
+import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
+import { attributeOf } from "../dom/attributes.ts";
 import { stressTest } from "../checks/stress.ts";
 import { craftProblems } from "../checks/craft.ts";
+import { addedSince, type Around, aroundOf } from "../dom/added.ts";
 import { componentProps } from "../dom/component.ts";
 import { similarOf } from "../dom/similar.ts";
 import { type ChangeCounts, countChanges } from "../ui/changesLabel.ts";
@@ -47,6 +49,8 @@ export interface JobRecord {
   question?: AgentQuestion;
   /** The designer's answer: the job went back to the agent with it. */
   answer?: string;
+  /** Its question's thread marked solved unanswered: the copies it asked about stay as they are, and it's asked no more (see resolve). */
+  unanswered?: boolean;
   /** Answered while another job was on its elements: the answer goes once that one is finished (see answer). */
   answerWaits?: boolean;
   /**
@@ -100,6 +104,8 @@ export interface JobRecord {
   error?: JobError;
   /** A thread's job: how its elements looked when it was sent (edits/look.ts), to tell whether the agent changed it. */
   look?: Array<Look | null>;
+  /** A thread's job: what was around its elements when it was sent (dom/added.ts), to tell what the agent added. */
+  around?: Around;
   /** What the designer can ask their agent to allow (Job.allow): copied from its reply. */
   allow?: string;
   /**
@@ -203,6 +209,22 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
    */
   restyled?: boolean;
   /**
+   * The reply to a job answered **All of them** (the shared-code question):
+   * its element and their look-alikes on the page, the ones the agent changed
+   * with the component (answerElements). Edit manually selects them all, so
+   * a tweak goes to every one, as the designer chose, and Send's job then has
+   * every instance (the prompt's *Every copy in the job*: the component
+   * itself, no question). Found again by their targets after a reload.
+   */
+  allCopies?: ElementTarget[];
+  /**
+   * The agent's reply, once its job added elements to the page (see
+   * watchAdded), the outermost of them: Show in DOM shows under it, and
+   * selects them, shown or not (empty, or only in a state). Found again by
+   * their targets after a reload.
+   */
+  added?: ElementTarget[];
+  /**
    * The run was refused an MCP server or a site the designer can allow: the
    * request for their agent's chat (Job.allow), copied by the reply's Copy
    * instructions button, never shown or done by Pilot.
@@ -215,14 +237,6 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
   /** pilot-variants, asked here: how close to the design system, as set in the reply box (VariantsRequest.level). */
   level?: SystemLevel;
 };
-
-/**
- * A change is on what a comment is about: one of its elements, or inside one (a version of the agent's styles what's
- * inside too, and so can the designer before writing).
- */
-export function within(elements: readonly Element[], element: Element): boolean {
-  return elements.some((e) => e === element || e.contains(element));
-}
 
 /** A file on a designer's message: the hub's id for it, and for an image a small preview (a data URL) for the thread. */
 export type ThreadAttachment = CommentAttachment & { thumb?: string };
@@ -321,6 +335,8 @@ export class PilotSession {
   private readonly webFonts: WebFonts;
   /** Which typefaces the page shows now, as keys: synced only when that changes. */
   private fontsShown = "";
+  /** A thread's job: the elements around its ones when it was sent, while the page isn't reloaded (see aroundOf). */
+  private present = new Map<string, WeakSet<Element>>();
 
   constructor(
     private readonly history: EditHistory,
@@ -426,15 +442,64 @@ export class PilotSession {
    */
   send(): JobRecord | null {
     if (!this.canSendToAgent) return null;
-    const unsent = this.history.changes({ unsent: true });
     // Sending while Pilot reviews a comment's answer on these elements: the designer has moved on.
-    this.endReviewsOn(unsent.map((c) => c.element));
+    this.endReviewsOn(this.history.changes({ unsent: true }).map((c) => c.element));
+    // Read again: accepting a reviewed job sent the edits held for it (release), which mustn't be held again.
+    const unsent = this.history.changes({ unsent: true });
     for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
     this.saveHeld();
+    this.closeTakenOver(unsent.map((c) => c.element));
     const job = this.sendChanges((change) => !this.held.has(change.element));
     // Nothing new went (what was sent before waits for the agent to be signed in): Send still signs it in.
     if (!job) this.signIn();
     return job;
+  }
+
+  /**
+   * Whether the unsent changes on `elements` (and inside them) hold a version of the agent's (pilot-variants): the
+   * comment box then sends them as the thread's reply, with the version's name, its new values and typefaces, never as
+   * a Send of their own (sendOn).
+   */
+  holdsVersion(elements: Element[]): boolean {
+    return !!this.versionOf(this.history.changes({ unsent: true }).filter(inside(elements))).version;
+  }
+
+  /**
+   * Send for `elements` only: their unsent changes and their children's
+   * (`inside`), as a job of their own, the rest left for Send. The comment
+   * box's Send with no words, just its edits chip (the toolbar's count goes
+   * down by them). Held, as Send's, where a job is on the element.
+   */
+  sendOn(elements: Element[]): JobRecord | null {
+    if (!this.canSendToAgent) return null;
+    const only = inside(elements);
+    const unsent = this.history.changes({ unsent: true }).filter(only);
+    for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
+    this.saveHeld();
+    this.closeTakenOver(unsent.map((c) => c.element));
+    return this.sendChanges((change) => only(change) && !this.held.has(change.element));
+  }
+
+  /**
+   * The designer sends their own edits (Send, or the comment box's Send with
+   * just its edits chip) on elements a thread is about: the threads the agent
+   * answered there close, as Mark as solved does, quietly (Sent's sound
+   * plays). Edit manually leads there, but any edit of the element counts:
+   * the designer's change comes after the agent's, so its reply is out of
+   * date. Not a thread with a question waiting (its answer is still needed),
+   * nor one still at work (the designer's message last). Its elements: the
+   * thread's own, and the look-alikes its reply selects (All of them).
+   */
+  private closeTakenOver(elements: Element[]): void {
+    const sent = new Set(elements);
+    if (!sent.size) return;
+    for (const thread of [...this.threads]) {
+      const last = thread.messages.at(-1);
+      if (last?.from !== "agent" || last.early || this.openQuestion(thread)) continue;
+      const copies = (last.allCopies ?? []).map((t) => findTarget(t));
+      const about = [this.threadElement(thread), ...this.threadOthers(thread), ...copies];
+      if (about.some((e) => e && sent.has(e))) this.resolve(thread.id);
+    }
   }
 
   /** The unsent changes `only` picks, as a job. Null when it picks none. */
@@ -708,6 +773,11 @@ export class PilotSession {
     return this.bridge && this.canSendToAgent ? this.bridge.tokens() : Promise.resolve([]);
   }
 
+  /** The images the project's dev server serves (see BridgeClient.images); none without an agent on the page. */
+  projectImages(): Promise<ProjectImage[]> {
+    return this.bridge && this.canSendToAgent ? this.bridge.images() : Promise.resolve([]);
+  }
+
   async uploadFiles(files: File[], preview: (file: File) => Promise<string | undefined>): Promise<ThreadAttachment[] | null> {
     if (!this.bridge) return null;
     const bridge = this.bridge;
@@ -753,9 +823,9 @@ export class PilotSession {
     // left them for Send and a skill took them in its own job).
     if ((action || unsent.some((m) => m.skill)) && unsent.some((m) => m.takesEdits) && this.canSendToAgent) {
       const elements = [element, ...others];
-      const only = (change: RecordedChange) => within(elements, change.element);
+      const only = inside(elements);
       const taken = this.history.changes({ unsent: true }).filter(only);
-      for (const e of elements) this.held.delete(e);
+      for (const c of taken) this.held.delete(c.element);
       this.saveHeld();
       const version = this.versionOf(taken);
       if (taken.length && this.sendChanges(only)) {
@@ -791,7 +861,7 @@ export class PilotSession {
       // comment when it asks (its chip, kept): one job, checked like Send's
       // once the agent is done (see verify), the comment's reply in the thread.
       const elements = [element, ...others];
-      const only = (change: RecordedChange) => within(elements, change.element);
+      const only = inside(elements);
       const taken = this.canSendToAgent && unsent.some((m) => m.takesEdits) ? this.history.changes({ unsent: true }).filter(only) : [];
       // A version of the agent's among them (pilot-variants): said, to the agent and in the thread.
       version = this.versionOf(taken);
@@ -800,10 +870,10 @@ export class PilotSession {
       if (!this.canSendToAgent) return { job: null, changeSet };
       const edits = taken.length;
       if (edits) {
-        const taken = buildChangeSet(this.history, { unsent: true, id, only });
-        changeSet = { ...changeSet, edits: taken.edits, ...(taken.fileTokens ? { fileTokens: taken.fileTokens } : {}) };
+        const set = buildChangeSet(this.history, { unsent: true, id, only });
+        changeSet = { ...changeSet, edits: set.edits, ...(set.fileTokens ? { fileTokens: set.fileTokens } : {}) };
         this.history.send(id, only);
-        for (const e of elements) this.held.delete(e);
+        for (const c of taken) this.held.delete(c.element);
         this.saveHeld();
       }
       if (edits) {
@@ -844,10 +914,13 @@ export class PilotSession {
   /**
    * Threads that need the designer: the agent spoke last (its reply came).
    * Replying (back to the agent) or resolving (gone) takes one off; opening
-   * it doesn't. In the order the threads started, oldest first.
+   * it doesn't. In the order the threads started, oldest first. Only the
+   * ones whose element is on the page: the others have no icon to open them
+   * by, so the Comment button's pill counts what it can take the designer to
+   * (an element removed, or not rendered now, isn't; it's counted again when it's back).
    */
   get attention(): CommentThread[] {
-    return this.threads.filter(needsYou);
+    return this.threads.filter((thread) => needsYou(thread) && !!this.threadElement(thread));
   }
 
   /** Where a thread's latest comment stands: its job, while Pilot still lists it. */
@@ -856,11 +929,24 @@ export class PilotSession {
     return (latest?.jobId && this.jobs.find((j) => j.id === latest.jobId)) || null;
   }
 
-  /** The designer is done with a thread: it goes, with its pin. */
+  /**
+   * The designer is done with a thread: it goes, with its pin. A question
+   * still waiting there goes unanswered: the copies it asked about stay as
+   * they are, and the job is checked as any other (what the designer changed
+   * lands). Before, the job kept waiting, and each reload asked it again in
+   * a new thread (the shadow lab, 2026-12-03: the first card's icon asked
+   * about on every reload the agent's later jobs brought).
+   */
   resolve(threadId: string): void {
+    const thread = this.threads.find((t) => t.id === threadId);
+    const waiting = thread && this.openQuestion(thread);
     this.threads = this.threads.filter((t) => t.id !== threadId);
     this.threadElements.delete(threadId);
     this.saveThreads();
+    if (waiting) {
+      this.patch(waiting.id, { unanswered: true });
+      this.verify(this.jobs.find((j) => j.id === waiting.id) as JobRecord);
+    }
   }
 
   /**
@@ -884,6 +970,9 @@ export class PilotSession {
       ...(attempt > 1 ? { attempt } : {}),
       ...(job.allow ? { allow: job.allow } : {}),
     };
+    // Answered All of them: its elements and their look-alikes, for Edit manually (the designer chose them all).
+    const copies = job.answer?.trim().toLowerCase() === SHARED_CHOICES.all.label.toLowerCase() ? this.answerElements(job, job.answer) : [];
+    if (copies.length > 1) reply.allCopies = copies.map((e) => describeElement(e));
     if (job.props?.length) reply.propList = job.props;
     if (request?.kind === "variants") {
       if (job.variants?.length) {
@@ -911,6 +1000,7 @@ export class PilotSession {
     if (thread.messages.some((m) => m.replyTo === job.id && (m.attempt ?? 1) === attempt)) return;
     this.patchThread(thread.id, { messages: [...thread.messages, reply] });
     this.watchLook(thread.id, job);
+    this.watchAdded(thread.id, job);
   }
 
   // Variants
@@ -1128,7 +1218,7 @@ export class PilotSession {
     const check = await checkWidths(reply.url, selector, widths, width, undefined, html);
     if (!check.source) return null;
     const out: CheckProblem[] = problemLines(check).map((text) => ({ key: problemKey("widths", text), text }));
-    const audit = await auditAccessibility(reply.url, selector, widths, width, html);
+    const audit = await auditAccessibility(reply.url, selector, widths, width, [], html);
     if (audit) out.push(...audit.problems.map((p) => ({ key: `audit:${p.key}`, text: p.text })));
     const stress = await stressTest(reply.url, selector, widths, html);
     if (stress) out.push(...stress.lines.filter((l) => !l.startsWith("…and")).map((text) => ({ key: problemKey("stress", text), text })));
@@ -1168,6 +1258,35 @@ export class PilotSession {
         if (!thread) return;
         const latest = latestReply(thread, job.id);
         return this.patchThread(threadId, { messages: thread.messages.map((m) => (m === latest ? { ...m, restyled: true } : m)) });
+      }
+      if (Date.now() >= until) return;
+      const t = setTimeout(() => {
+        this.timers.delete(t);
+        look();
+      }, LOOK_EVERY);
+      this.timers.add(t);
+    };
+    look();
+  }
+
+  /**
+   * After a thread's reply: whether its job added elements to the page,
+   * once the code is on it (as watchLook, every LOOK_EVERY up to
+   * LOOK_WAIT). The first time something was added, the reply notes it
+   * (`added`, the outermost elements): Show in DOM shows under it.
+   */
+  private watchAdded(threadId: string, job: JobRecord): void {
+    const around = job.around;
+    if (!around) return;
+    const present = this.present.get(job.id);
+    const until = Date.now() + LOOK_WAIT;
+    const look = () => {
+      const added = addedSince(around, present);
+      if (added.length) {
+        const thread = this.threads.find((t) => t.id === threadId);
+        if (!thread) return;
+        const targets = added.map(describeElement);
+        return this.patchThread(threadId, { messages: thread.messages.map((m) => (m.from === "agent" && m.replyTo === job.id ? { ...m, added: targets } : m)) });
       }
       if (Date.now() >= until) return;
       const t = setTimeout(() => {
@@ -1220,9 +1339,15 @@ export class PilotSession {
     }
     const job: JobRecord = { id, changeSet, status: "queued", createdAt: new Date().toISOString(), ...(hold ? { precheck: true } : {}) };
     // A thread's job (a comment, a task): how its elements look now, for its reply (see watchLook).
-    if (changeSet.request) job.look = looksOf(this.history, requestTargets(changeSet.request).map((t) => findTarget(t)));
-    // It asks the agent to make something: what the page has now, for the review (the designer's choices aren't sent back).
-    // A comment that asks the agent to make something: Pilot reviews what it made.
+    if (changeSet.request) {
+      const elements = requestTargets(changeSet.request).map((t) => findTarget(t));
+      job.look = looksOf(this.history, elements);
+      // And what's around them, for what it adds (see watchAdded).
+      const { around, present } = aroundOf(elements);
+      job.around = around;
+      this.present.set(id, present);
+    }
+    // A comment that asks the agent to make something: Pilot reviews what it made (the designer's choices aren't sent back).
     if (asksToMake(changeSet)) {
       job.craft = this.craftOf(changeSet) ?? undefined;
       job.shape = shapeOf(changeSet);
@@ -1537,13 +1662,19 @@ export class PilotSession {
           count += result.count;
           found.push(...result.lines.map((l) => prefix + l));
         } else {
-          const result = await auditAccessibility(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width), width);
+          const given = this.altsGiven(target);
+          const result = await auditAccessibility(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width), width, given.map((c) => c.target.selector));
           if (!result) continue;
           ran = true;
           tested ||= result.tested;
           boxes[target.selector] = result.boxes;
           count += result.problems.length;
           found.push(...result.problems.map((p) => prefix + p.text));
+          // Not in this job: the designer's, still to send. The agent leaves them be (this job's are in its Image section).
+          for (const c of given.filter((c) => c.job !== id)) {
+            const file = imageFile(c.element.getAttribute("src") ?? "");
+            found.push(`${prefix}Leave the \`alt\` of \`${file || c.target.selector}\` as it is: the designer is giving it one in Pilot.`);
+          }
         }
       }
       const current = this.jobs.find((j) => j.id === id);
@@ -1554,6 +1685,19 @@ export class PilotSession {
     } finally {
       this.prechecking.delete(id);
     }
+  }
+
+  /**
+   * The images in `target` whose `alt` the designer gave in Pilot and the
+   * code doesn't have yet (sent or not): the audit leaves them out, since
+   * their `alt` is the designer's, `alt=""` (decorative) included.
+   */
+  private altsGiven(target: ElementTarget): RecordedChange[] {
+    const root = findTarget(target);
+    if (!root) return [];
+    return this.history
+      .changes()
+      .filter((c) => attributeOf(c.property) === "alt" && c.element.isConnected && root.contains(c.element) && !c.element.hasAttribute("alt"));
   }
 
   /**
@@ -1575,7 +1719,8 @@ export class PilotSession {
       let moved = 0;
       let measuredAt = "";
       for (const [i, target] of targets.entries()) {
-        const result = await auditAccessibility(page.url, target.selector, testWidths(request.breakpoints, width), width);
+        const given = this.altsGiven(target).map((c) => c.target.selector);
+        const result = await auditAccessibility(page.url, target.selector, testWidths(request.breakpoints, width), width, given);
         if (!result) continue;
         measuredAt ||= Object.keys(result.boxes).join(", ");
         issues += result.problems.length;
@@ -1598,17 +1743,20 @@ export class PilotSession {
       return { check, problems, summary: `**Pilot checked it** at ${atWidths}: ${problems.length ? plural(problems.length, "problem") : "nothing sticks out, spills, is clipped or overlaps"}.${look}` };
     }
     let remaining = 0;
-    let tried = "";
+    const kinds: string[] = [];
+    const widths = testWidths(request.breakpoints, width);
     for (const [i, target] of targets.entries()) {
-      const result = await stressTest(page.url, target.selector, testWidths(request.breakpoints, width));
+      const result = await stressTest(page.url, target.selector, widths);
       if (!result) continue;
-      tried ||= result.tested;
+      for (const kind of result.kinds) if (!kinds.includes(kind)) kinds.push(kind);
       remaining += result.count;
       problems.push(...result.lines.map((l) => prefix(i) + l));
     }
+    if (!kinds.length) return { check, problems, summary: `**Pilot couldn't check it:** it couldn't test a copy of the page.${look}` };
     const counts = job.found === undefined ? `${plural(remaining, "problem")} found.` : `${plural(job.found, "problem")} before, ${remaining} now.`;
-    // What it really tried (images only where there are some).
-    return { check, problems, summary: `**Pilot checked it** with odd content (${tried || "it couldn't test a copy of the page"}): ${counts}${look}` };
+    // What it really tried, short (images only where there are some), and the widths' range.
+    const what = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}` : kinds[0];
+    return { check, problems, summary: `**Pilot checked it** with ${what} at ${Math.min(...widths)}–${Math.max(...widths)}px: ${counts}${look}` };
   }
 
   /** Pilot's line at the end of a task's (latest) reply in its thread (see taskCheck). */
@@ -2205,9 +2353,18 @@ const NOT_RUNNING = "Restart your dev server if Pilot starts with it, or run npx
 const NOT_RUNNING_OLDER = "Run npx usepilot in your project's folder (an older Pilot is running, and can't reach this page)";
 const NOT_NAMED = "Its loader doesn't say which project this is: ask your agent to run npx usepilot@latest update, then run npx usepilot";
 
+/**
+ * The changes on `elements` or inside them: what a comment's edits chip
+ * counts and sends (the selection and its children: a card's title edited,
+ * then a comment on the card).
+ */
+export function inside(elements: Element[]): (change: RecordedChange) => boolean {
+  return (change) => elements.some((e) => e === change.element || e.contains(change.element));
+}
+
 /** Done, with a question for the designer not answered yet (see PilotSession.ask). */
-export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answer" | "checked">): boolean {
-  return job.status === "done" && !!job.question && !job.answer && !job.checked;
+export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answer" | "checked" | "unanswered">): boolean {
+  return job.status === "done" && !!job.question && !job.answer && !job.unanswered && !job.checked;
 }
 
 /** Not finished yet: waiting, an agent on it, being checked, or its follow-up (a run that failed is over: its changes are unsent again). */

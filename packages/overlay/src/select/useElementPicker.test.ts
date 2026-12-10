@@ -31,6 +31,11 @@ describe("useElementPicker", () => {
     }
   };
 
+  it("where the page has nothing (the pointer on <html>), picks the body: the page itself", () => {
+    press(document.documentElement, ["pointerdown", "pointerup", "click"]);
+    expect(picks).toEqual([document.body]);
+  });
+
   it("picks on click", () => {
     const button = document.createElement("button");
     root.append(button);

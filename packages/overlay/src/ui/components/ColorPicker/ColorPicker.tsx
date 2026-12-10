@@ -366,7 +366,7 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
       ) : (
         <PropertyRow label="value" action={model === "OKLCH" ? <span class="split-editor">{splitButton}</span> : undefined}>
           <PropertyInputText
-            value={current ? "" : variable ? bareToken(color) : model === "Hex" ? hex : formatOklch(oklch)}
+            value={current ? "" : variable ? bareToken(color) : model === "Hex" ? hex.slice(1) : formatOklch(oklch)}
             placeholder={current ? "currentcolor" : undefined}
             label="color value"
             tokens={tokensFor(property)}

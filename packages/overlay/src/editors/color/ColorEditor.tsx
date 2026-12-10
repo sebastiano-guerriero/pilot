@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { joinColor, parseColor, parseOpacity, splitColor } from "../../css/colors.ts";
-import { bareToken } from "../../css/values.ts";
+import { colorText, joinColor, parseColor, parseOpacity, splitColor } from "../../css/colors.ts";
 import { ColorPicker, pickerPlace } from "../../ui/components/ColorPicker/ColorPicker.tsx";
 import { Icon } from "../../ui/components/Icon/Icon.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
@@ -105,9 +104,9 @@ function ColorEditor({ config, ...props }: PropertyEditorProps & { config: Color
     <PropertyRow label={label}>
       <div class="color-editor">
         <PropertyInputText
-          value={bareToken(color)}
+          value={colorText(color)}
           label={label}
-          placeholder={isMixed(props, property) ? MIXED : fromReset ? bareToken(fromReset) : undefined}
+          placeholder={isMixed(props, property) ? MIXED : fromReset ? colorText(fromReset) : undefined}
           icon={swatch}
           inputRef={colorRef}
           tokens={tokensFor(property)}

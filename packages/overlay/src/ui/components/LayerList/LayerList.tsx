@@ -82,8 +82,13 @@ export function LayerList({
   const close = (replaced = false) => {
     const at = open;
     onOpen(null);
-    // Focus back where the panel was opened from (not when another panel opened: it has the focus).
-    if (!replaced) requestAnimationFrame(() => rowRef.current?.querySelectorAll<HTMLElement>(".layer-chip-open")[at ?? 0]?.focus());
+    // Focus back where the panel was opened from (not when another panel opened: it has the focus): its chip, or the
+    // + when the item went with the panel (a transform added and left empty: the focus was left nowhere, 2026-12-07).
+    if (!replaced)
+      requestAnimationFrame(() => {
+        const chips = rowRef.current?.querySelectorAll<HTMLElement>(".layer-chip-open");
+        (chips?.[at ?? 0] ?? chips?.[chips.length - 1] ?? rowRef.current?.querySelector<HTMLElement>(".layer-add"))?.focus();
+      });
   };
 
   const hasOpen = open !== null && (single || open < items.length);
@@ -148,6 +153,7 @@ export function LayerList({
           }}
           onClose={close}
           footer={footer}
+          item={open}
         >
           {children}
         </PropertyPanel>

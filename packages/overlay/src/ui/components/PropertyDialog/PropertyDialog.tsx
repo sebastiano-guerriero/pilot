@@ -1,3 +1,4 @@
+import { actionsBox } from "../SelectionActions/SelectionActions.tsx";
 import { isModifierQuery } from "../../../search/modifiers.ts";
 import { usedModifiers } from "../../../search/used.ts";
 import { type ElementState, type WidthRange, isPseudoElement } from "@pilot/protocol";
@@ -7,14 +8,18 @@ import { type Condition, conditionKey } from "../../../edits/condition.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import type { BoxArea } from "../../../dom/boxModel.ts";
 import type { EditableElement } from "../../../dom/target.ts";
+import { type ImageAttribute, attributeOf, attributeValue, isImage, storedPageAttribute } from "../../../dom/attributes.ts";
 import { type Span, type WidthKey, applyChange, hasWidthRules, keyFor, mixedReach, pageValueAt, spansOf } from "../../../edits/reach.ts";
 import { type WidthChip, clickWidth, partialWidth, sameChip, takeWidths, widthToFinish } from "../../../edits/widths.ts";
 import { EditHistory, type RecordedChange, longhandsOf } from "../../../edits/history.ts";
 import { editors as allEditors, matchEditors } from "../../../editors/registry.ts";
 import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
 import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
-import type { PlacedRect } from "../../../select/useElementRect.ts";
+import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
+import { focusablesIn } from "../../focusable.ts";
+import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
 import { px } from "../../px.ts";
+import { toolbarBox } from "../../toolbarSpot.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
@@ -24,6 +29,7 @@ import { ContextMenu } from "../ContextMenu/ContextMenu.tsx";
 import { copiedProperties, copyProperties, cssText, rowEntries } from "../../propertyClipboard.ts";
 import { copyText } from "../../../edits/changeSet.ts";
 import { PropertySearch } from "../PropertySearch/PropertySearch.tsx";
+import { PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
 
 interface PropertyDialogProps {
   /** The selected element (the first one, when several are). */
@@ -145,6 +151,14 @@ export interface WidthPick {
 const GAP = 8;
 /** How long a change (↑/↓, Enter, a pick) is looked at with the page's highlights hidden, when its editor clears the view (clearsView()), in ms. */
 export const CHANGE_SHOWN_MS = 1000;
+/** The shortest the dialog can be resized to: the search, a few rows and the footer. */
+export const MIN_HEIGHT = 200;
+/**
+ * The height the dialog was resized to (null: not resized, as tall as its
+ * rows, up to the window's), kept while the page is open: every selection's
+ * dialog opens that tall at most.
+ */
+const remembered: { maxHeight: number | null } = { maxHeight: null };
 
 /**
  * The dialog next to the selected element. It starts with only the search
@@ -163,7 +177,7 @@ export function PropertyDialog({
   anchor,
   placeBy,
   veiled = false,
-  editors = allEditors,
+  editors: givenEditors = allEditors,
   initialQuery = "",
   listAll = LIST_ALL_EDITORS,
   onQueryChange,
@@ -187,6 +201,8 @@ export function PropertyDialog({
   onVariant,
 }: PropertyDialogProps) {
   const [query, setQueryState] = useState(initialQuery);
+  // The editors for this element: an image's own (its src and alt) only for an `<img>` (appliesTo).
+  const editors = useMemo(() => givenEditors.filter((e) => !e.appliesTo || e.appliesTo(element)), [givenEditors, element]);
   const [ownHistory] = useState(() => new EditHistory());
   const history = sharedHistory ?? ownHistory;
   // The window's width: with no chip, where each property's edits go (the rule that applies there).
@@ -250,6 +266,43 @@ export function PropertyDialog({
     const next = index + direction;
     if (next < 0 || next >= matches.length) return returnToSearch();
     setFocus({ index: next, request: { query: query.trim().toLowerCase(), edge: direction === 1 ? "first" : "last" } });
+  };
+  // An editor asked to take the focus (from the search, or tabbed into) that didn't: its first control has it (its last,
+  // Shift+Tabbed into), so the focus never stays behind in the search. Once the editor had its turn: some focus a
+  // field a render later (the split editors). The timing rows took none (the keyboard audit, 2026-12-07).
+  useEffect(() => {
+    if (!focus) return;
+    const id = matches[focus.index]?.id;
+    const frame = requestAnimationFrame(() => {
+      const block = id ? listRef.current?.querySelector<HTMLElement>(`.editor[data-editor="${CSS.escape(id)}"]`) : null;
+      if (!block) return;
+      const active = (block.getRootNode() as ShadowRoot | Document).activeElement;
+      if (active && (block.contains(active) || active.closest(".property-panel"))) return;
+      const controls = focusablesIn(block);
+      const target = focus.request.edge === "last" ? controls.at(-1) : controls[0];
+      target?.focus();
+      if (target instanceof HTMLInputElement) target.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus]);
+
+  // Tab no editor handled (most fields hand it on themselves, `onTab`): to the editor's next control, in order, or on
+  // past its last (tabOut). Never out of the dialog to the page, nor stuck: a + or a select that didn't hand it on
+  // left the focus on the page, or where it was (the keyboard audit, 2026-12-07).
+  const tabWithin = (e: KeyboardEvent) => {
+    if (e.key !== "Tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement;
+    const block = target.closest<HTMLElement>(".editor[data-editor]");
+    const index = block ? matches.findIndex((m) => m.id === block.dataset.editor) : -1;
+    if (!block || index < 0) return;
+    e.preventDefault();
+    const direction = e.shiftKey ? -1 : 1;
+    const controls = focusablesIn(block);
+    const at = controls.findIndex((c) => c === target || c.contains(target));
+    const next = at >= 0 ? controls[at + direction] : undefined;
+    if (!next) return tabOut(index, direction);
+    next.focus();
+    if (next instanceof HTMLInputElement) next.select();
   };
 
   // Where focus is, for the footer's hint: the search field or the editor.
@@ -334,7 +387,8 @@ export function PropertyDialog({
     setRowMenu({ x: e.clientX, y: e.clientY, editor });
   };
   const rowValues = (editor: PropertyEditor) => {
-    const properties = [...editor.properties, ...(editor.reads ?? [])];
+    // CSS only: an image's src and alt aren't (dom/attributes.ts).
+    const properties = [...editor.properties, ...(editor.reads ?? [])].filter((p) => !attributeOf(p));
     return rowEntries(properties, fieldValues(element, properties, history, states, widths, windowWidth, condition));
   };
   const paste = () => {
@@ -374,7 +428,7 @@ export function PropertyDialog({
   const inUse = editing ?? focusedEditor;
   const usedEditor = inUse ? findEditor(matches, inUse) : undefined;
   // Under a condition, Pilot's own rule for it: no bars among the page's breakpoints.
-  const reach = usedEditor && !condition ? reachOf(element, usedEditor, history, states, widths, windowWidth) : null;
+  const reach = usedEditor && !condition && !isAttributeEditor(usedEditor) ? reachOf(element, usedEditor, history, states, widths, windowWidth) : null;
   const reachKey = reach ? JSON.stringify(reach) : "";
   // Several selected, no chip: the property in use goes to different widths on them (one's `lg:pt-8`, another's
   // base `pt-4`). Each follows its own rule; the footer says so (the owner's call, 2026-11-28).
@@ -386,6 +440,12 @@ export function PropertyDialog({
   const returnToSearch = () => {
     searchRef.current?.focus();
     searchRef.current?.select();
+  };
+  // Esc closed a panel: on to an empty search, for the next property, so a second Esc closes the dialog (the
+  // owner's call, 2026-12-08: popover, then the dialog; two presses, not three).
+  const exitPanel = () => {
+    setQuery("");
+    returnToSearch();
   };
 
   const onSearchKeyDown = (e: KeyboardEvent) => {
@@ -400,6 +460,8 @@ export function PropertyDialog({
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
+    // A panel open (a mask's, a color picker): it closes first, the focus on the search (escapePanels).
+    if (escapePanels()) return;
     if (e.target !== searchRef.current) returnToSearch();
     else if (query) setQuery("");
     else onClose?.();
@@ -466,22 +528,29 @@ export function PropertyDialog({
       if (spot) return setSpot(null);
     }
     if (spot || !ref.current) return;
-    const box = beside.isConnected ? beside.getBoundingClientRect() : anchor;
-    setSpot(dialogSpot(box, ref.current.offsetWidth, vw, scroll));
+    // Dragged there with the other tool's panel (the comment box): the same spot (panelSpot.ts).
+    const box = beside.isConnected ? shownRect(beside) : anchor;
+    setSpot(draggedSpot(beside) ?? dialogSpot(box, ref.current.offsetWidth, vw, scroll));
   });
   useEffect(() => {
-    const repick = () => setSpot(null);
+    const repick = () => {
+      forgetDragged();
+      setSpot(null);
+    };
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const spotNow = spot ?? dialogSpot(anchor, width, vw, scroll);
-  const { left, top } = dialogPosition(spotNow, { width, height }, { width: vw, height: vh }, scroll);
+  const spotNow = spot ?? draggedSpot(beside) ?? dialogSpot(anchor, width, vw, scroll);
+  // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it.
+  const toolbar = toolbarBox(ref.current);
+  const { left, top } = dialogPosition(spotNow, { width, height }, { width: vw, height: vh }, scroll, toolbar);
+  const room = panelRoom(left, width, { width: vw, height: vh }, toolbar);
   // When growing pushed it up (the list got taller than the room below),
   // the spot moves up with it: shrinking afterwards (the / menu, a shorter
   // list) keeps its top where it is instead of dropping back down.
   useLayoutEffect(() => {
     if (!spot) return;
-    const raised = raisedSpot(spot, { width, height }, { width: vw, height: vh }, scroll);
+    const raised = raisedSpot(spot, { width, height }, { width: vw, height: vh }, scroll, toolbar);
     if (raised !== spot) setSpot(raised);
   }, [height]);
 
@@ -491,33 +560,59 @@ export function PropertyDialog({
   // selection; selecting another element (or resizing the window) picks a
   // spot beside it again. Focus stays where it was (the search).
   const drag = useRef<{ x: number; y: number; from: { left: number; top: number } } | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<"move" | "resize" | null>(null);
+  const capture = (e: PointerEvent) => {
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    e.preventDefault();
+    capture(e);
     drag.current = { x: e.clientX, y: e.clientY, from: { left: left + scroll.x, top: top + scroll.y } };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    setDragging(true);
+    setDragging("move");
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     const moved = { left: d.from.left + e.clientX - d.x, top: d.from.top + e.clientY - d.y };
     // Kept on screen: store where it's actually drawn, so the next drag starts there.
-    const shown = dialogPosition(moved, { width, height }, { width: vw, height: vh }, scroll);
-    setSpot({ left: shown.left + scroll.x, top: shown.top + scroll.y });
+    const shown = dialogPosition(moved, { width, height }, { width: vw, height: vh }, scroll, toolbar);
+    const next = { left: shown.left + scroll.x, top: shown.top + scroll.y };
+    setSpot(next);
+    // Kept for the comment box too, while this selection lasts (panelSpot.ts).
+    rememberDragged(beside, next);
+  };
+  // Dragging the bottom edge sets how tall it gets (the DOM tree's way): its rows scroll beyond that. Its top stays
+  // where it is. Down to MIN_HEIGHT, and down to the window's bottom edge (less GAP); as tall as its rows still, when
+  // they're fewer. Kept for the next selections (`remembered`).
+  const resize = useRef<{ y: number; from: number } | null>(null);
+  const [maxHeight, setMaxHeight] = useState<number | null>(remembered.maxHeight);
+  const onResizeStart = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    capture(e);
+    resize.current = { y: e.clientY, from: height };
+    setDragging("resize");
+  };
+  const onResizeMove = (e: PointerEvent) => {
+    const r = resize.current;
+    if (!r) return;
+    const below = room.bottom - GAP - top;
+    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + e.clientY - r.y, below)))));
   };
   const onDragEnd = () => {
     drag.current = null;
-    setDragging(false);
+    resize.current = null;
+    setDragging(null);
   };
 
   return (
+    <PanelExit.Provider value={exitPanel}>
     <PageAnchor at={dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
         class="property-dialog surface"
-        style={{ left: px(left), top: px(top) }}
+        // Never taller than the window, less the toolbar's side (panelRoom), nor than it was resized to.
+        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, roomHeight(room))) }}
         role="dialog"
         aria-label="Edit properties"
         data-dragging={dragging || undefined}
@@ -567,7 +662,7 @@ export function PropertyDialog({
             {/* The list scrolls inside the frame; the frame draws the line under the
                 search and the fades at the list's top and bottom edges. */}
             <div class="properties-frame">
-              <div class="properties" ref={listRef}>
+              <div class="properties" ref={listRef} onKeyDown={tabWithin}>
                 {/* Editors own everything inside `.editor` (see the @scope boundary in the CSS). */}
                 {(() => {
                   const liveId = live.current && performance.now() - live.current.at < LIVE_MS ? live.current.id : null;
@@ -634,6 +729,15 @@ export function PropertyDialog({
           </div>
         )}
         {variants && onVariant && <VariantSwitch names={variants.names} on={variants.on} onShow={onVariant} />}
+        {/* The resize strip: 6px along the bottom edge (it adds no height). */}
+        <div
+          class="resize-handle"
+          aria-hidden="true"
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+        />
         {rowMenu && (
           <ContextMenu
             x={rowMenu.x}
@@ -654,6 +758,7 @@ export function PropertyDialog({
           clipped by it, and scrolled with the page by the browser. */}
       <div class="panel-layer" />
     </PageAnchor>
+    </PanelExit.Provider>
   );
 }
 
@@ -720,7 +825,9 @@ export function needsContent(element: Element, states: readonly ElementState[] |
  * The dialog's spot beside the element, in page coordinates (viewport +
  * scroll), picked when it opens: the element's right side, else its left;
  * for an element too wide for either, overlapping its right edge. Level
- * with the element's top.
+ * with the element's top; overlapping it at the top of the window (the page
+ * itself, a full-width header), below the selection's actions, which are
+ * inside its corner then (actionsBox), so it doesn't cover them.
  */
 export function dialogSpot(
   anchor: { left: number; right: number; top: number },
@@ -728,33 +835,60 @@ export function dialogSpot(
   viewportWidth: number,
   scroll: { x: number; y: number },
 ): { left: number; top: number } {
-  const left =
-    anchor.right + GAP + width <= viewportWidth
-      ? anchor.right + GAP
-      : anchor.left - GAP - width >= 0
-        ? anchor.left - GAP - width
-        : viewportWidth - GAP - width;
-  return { left: left + scroll.x, top: anchor.top + scroll.y };
+  const beside = anchor.right + GAP + width <= viewportWidth ? anchor.right + GAP : anchor.left - GAP - width >= 0 ? anchor.left - GAP - width : null;
+  if (beside !== null) return { left: beside + scroll.x, top: anchor.top + scroll.y };
+  const actions = actionsBox(new DOMRect(anchor.left, anchor.top, anchor.right - anchor.left, 0), 1, viewportWidth);
+  const top = actions.inside ? actions.bottom + GAP : anchor.top;
+  return { left: viewportWidth - GAP - width + scroll.x, top: top + scroll.y };
+}
+
+/** A box in viewport px: the toolbar's, which panels stay clear of (`toolbarBox()`). */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The room a panel `width` wide at `left` has, top to bottom (viewport px):
+ * the window's, less the toolbar's side when they're in line (across, the
+ * toolbar's box in the panel's). With the toolbar in the window's lower half
+ * (where it starts), what's above it; in the upper half, what's below it. So
+ * a panel never sits under the toolbar: it moves up (or down) clear of it,
+ * and shorter when it doesn't fit (it scrolls). Before, it could open under
+ * the toolbar, and the toolbar covered it.
+ */
+export function panelRoom(left: number, width: number, viewport: { width: number; height: number }, toolbar?: Box | null): { top: number; bottom: number } {
+  const all = { top: 0, bottom: viewport.height };
+  if (!toolbar || width <= 0 || left + width <= toolbar.left || left >= toolbar.right) return all;
+  return (toolbar.top + toolbar.bottom) / 2 > viewport.height / 2 ? { top: 0, bottom: toolbar.top } : { top: toolbar.bottom, bottom: viewport.height };
+}
+
+/** How tall a panel may be in `room`, 8px from its edges. */
+export function roomHeight(room: { top: number; bottom: number }): number {
+  return Math.max(0, room.bottom - room.top - 2 * GAP);
 }
 
 /**
  * Where the dialog is drawn (viewport px) from its spot: moved with the
  * page's scroll, and kept on screen, 8px from the edges (when scrolling would
- * take it off, or when it grows taller than the room below). Whole pixels: a
- * fractional position antialiases the dialog's 1px edges and clipped shapes
- * differently, so they visibly drift apart at the corners.
+ * take it off, or when it grows taller than the room below), clear of the
+ * toolbar (`panelRoom`). Whole pixels: a fractional position antialiases the
+ * dialog's 1px edges and clipped shapes differently, so they visibly drift
+ * apart at the corners.
  */
 export function dialogPosition(
   spot: { left: number; top: number },
   size: { width: number; height: number },
   viewport: { width: number; height: number },
   scroll: { x: number; y: number },
+  toolbar?: Box | null,
 ): { left: number; top: number } {
-  const clamp = (v: number, max: number) => Math.round(Math.min(Math.max(GAP, v), Math.max(GAP, max)));
-  return {
-    left: clamp(spot.left - scroll.x, viewport.width - GAP - size.width),
-    top: clamp(spot.top - scroll.y, viewport.height - GAP - size.height),
-  };
+  const clamp = (v: number, min: number, max: number) => Math.round(Math.min(Math.max(min, v), Math.max(min, max)));
+  const left = clamp(spot.left - scroll.x, GAP, viewport.width - GAP - size.width);
+  const room = panelRoom(left, size.width, viewport, toolbar);
+  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - size.height) };
 }
 
 /**
@@ -782,9 +916,12 @@ export function raisedSpot(
   size: { width: number; height: number },
   viewport: { width: number; height: number },
   scroll: { x: number; y: number },
+  toolbar?: Box | null,
 ): { left: number; top: number } {
-  const top = viewport.height - GAP - size.height + scroll.y;
-  return top < spot.top ? { left: spot.left, top: Math.max(top, GAP + scroll.y) } : spot;
+  const { left } = dialogPosition(spot, size, viewport, scroll, toolbar);
+  const room = panelRoom(left, size.width, viewport, toolbar);
+  const top = room.bottom - GAP - size.height + scroll.y;
+  return top < spot.top ? { left: spot.left, top: Math.max(top, room.top + GAP + scroll.y) } : spot;
 }
 
 /**
@@ -809,10 +946,12 @@ function editorsWithValues(
   condition?: Condition | null,
 ): PropertyEditor[] {
   // Every editor's, and its embedded rows' (transform's translate, rotate and scale, not registered on their own).
-  const properties = [...new Set(editors.flatMap((e) => [...e.properties, ...(e.embeds ?? []).flatMap((x) => x.properties)]))];
+  // CSS only: an image's src and alt (dom/attributes.ts) are always listed for an image, the editors for one only there.
+  const properties = [...new Set(editors.flatMap((e) => [...e.properties, ...(e.embeds ?? []).flatMap((x) => x.properties)]))].filter((p) => !attributeOf(p));
   // As the fields read them (pageValues), Pilot's own changes too.
   const page = pageValues(element, properties, history, states, widths, width, condition);
   const isSet = (p: string) => {
+    if (attributeOf(p)) return true;
     const { declared, at } = page[p] as PageValue;
     if (history.removalOf(element, p, at, states, condition)) return false;
     if (history.valueOf(element, p, at, states, condition) !== null) return true;
@@ -1088,6 +1227,25 @@ function MatchedEditor({
   onResized?(properties: string[]): void;
 }) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  // An image's src and alt: not CSS, so none of the cascade below (AttributeEditor).
+  if (isAttributeEditor(editor))
+    return (
+      <AttributeEditor
+        editor={editor}
+        element={element}
+        others={others}
+        history={history}
+        query={query}
+        focusRequest={focusRequest}
+        onReturnToSearch={onReturnToSearch}
+        onTabOut={onTabOut}
+        onHint={onHint}
+        onChanged={() => {
+          onChanged?.();
+          rerender(0);
+        }}
+      />
+    );
   // A pseudo-element's pill: its own computed values (`::before`'s), for steps and drags.
   const pseudo = states?.find(isPseudoElement);
   const computed = getComputedStyle(element, pseudo ? `::${pseudo}` : null);
@@ -1153,6 +1311,68 @@ function MatchedEditor({
       onTabOut={onTabOut}
       onHint={onHint}
       onInspect={onInspect}
+    />
+  );
+}
+
+/** An editor of an image's own attributes (src, alt: dom/attributes.ts), not CSS. */
+function isAttributeEditor(editor: PropertyEditor): boolean {
+  return editor.properties.length > 0 && editor.properties.every((p) => attributeOf(p));
+}
+
+/**
+ * An image's src or alt, edited: what the field shows is Pilot's value (from
+ * the history), else the page's own attribute; a change goes to every
+ * selected image, for every width and state (an attribute has none: the
+ * chip and the pills don't apply), as one undo step. The page's own value
+ * again drops Pilot's (back to the page's), as `""` from the editor does.
+ * Values as the history holds them: `alt=""` is `EMPTY_ALT`.
+ */
+function AttributeEditor({
+  editor,
+  element,
+  others = [],
+  history,
+  query,
+  focusRequest,
+  onReturnToSearch,
+  onTabOut,
+  onHint,
+  onChanged,
+}: Pick<MatchedEditorProps, "editor" | "element" | "others" | "history" | "query" | "focusRequest" | "onReturnToSearch" | "onTabOut" | "onHint"> & {
+  onChanged(): void;
+}) {
+  const images = [element, ...others].filter(isImage);
+  const valueFor = (el: EditableElement, property: string) => {
+    const name = attributeOf(property) as ImageAttribute;
+    return history.valueOf(el, property, "base") ?? storedPageAttribute(el, name) ?? "";
+  };
+  const declared = Object.fromEntries(editor.properties.map((p) => [p, valueFor(element, p)]));
+  const mixed = new Set(editor.properties.filter((p) => images.some((el) => valueFor(el, p) !== declared[p])));
+  for (const p of mixed) declared[p] = "";
+  const Editor = editor.component;
+  return (
+    <Editor
+      element={element}
+      values={{}}
+      declared={declared}
+      page={Object.fromEntries(editor.properties.map((p) => [p, storedPageAttribute(element, attributeOf(p) as ImageAttribute) ?? ""]))}
+      mixed={mixed}
+      onChange={(property, value, options) => {
+        const name = attributeOf(property) as ImageAttribute;
+        const gesture = options?.gesture ?? {};
+        for (const el of images) {
+          const own = storedPageAttribute(el, name);
+          // Back to the page's own: Pilot's dropped.
+          history.apply(el, property, value === own ? "" : value, gesture, own === null ? {} : { from: attributeValue(own) });
+        }
+        onChanged();
+      }}
+      query={query}
+      focusRequest={focusRequest}
+      onReturnToSearch={onReturnToSearch}
+      onTabOut={onTabOut}
+      onHint={onHint}
     />
   );
 }

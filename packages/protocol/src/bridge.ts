@@ -58,6 +58,16 @@ export interface FileToken {
   line?: number;
 }
 
+/**
+ * An image the project's dev server serves (`POST /images`, for the url
+ * fields' images list): its address on the site (`/images/hero.jpg`) and its
+ * file, relative to the workspace's root (see ProjectComponent).
+ */
+export interface ProjectImage {
+  url: string;
+  file: string;
+}
+
 export interface AgentInfo {
   id: string;
   /** "Claude Code · pilot": the agent's client name and its project folder. */

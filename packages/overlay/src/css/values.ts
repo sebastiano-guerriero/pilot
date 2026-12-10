@@ -82,6 +82,25 @@ function percentOf(value: string): number | null {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
+ * `n` moved by `delta`, keeping the decimals of a typed `n` and of the step:
+ * 0.025em by 0.01 is 0.035em, never 0.04em. Rounded only to take off the
+ * floating-point noise (0.1 + 0.2), to 2 decimals at least, as before. A value
+ * that wasn't typed (the computed one, from an empty field: 16.6667px) keeps
+ * 2. Before, every step rounded to 2 decimals, so letter-spacing's 0.025em
+ * went to 0.04 or 0.02 (the owner's find, 2026-12-03).
+ */
+export function stepped(n: number, delta: number, typed = true): number {
+  const places = Math.min(6, Math.max(2, typed ? decimals(n) : 0, decimals(delta)));
+  const f = 10 ** places;
+  return Math.round((n + delta) * f) / f;
+}
+
+/** How many decimals a number has, its floating-point noise left out (0.1 * 3 has 1). */
+function decimals(n: number): number {
+  return (String(Number(Math.abs(n).toFixed(6))).split(".")[1] ?? "").length;
+}
+
+/**
  * How many columns a grid-column value spans, when it ends in `span N`
  * (`span 3 / span 3`, `2 / span 3`, `span 3`). Null for anything else.
  */
@@ -214,6 +233,28 @@ function splitTopLevel(text: string): string[] {
   return parts;
 }
 
+/** A part of several that's a function: a variable or math (`var(--space-4)`, `calc(100% - 10px)`). */
+const PART_FUNCTION = /^(?:var|calc|min|max|clamp|env)\(.*\)$/i;
+
+/** A value's parts, by spaces (or Tailwind's `_`) outside parentheses: `var(--a) calc(100% - 4px)` is two. */
+function spaceParts(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of text.trim()) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    if (depth === 0 && (ch === " " || ch === "_")) {
+      if (current) parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
 /** parseValue for the kinds that aren't lengths (keywords and functions are handled before). */
 function parseOther(kind: NonLengthKind, negative: boolean, t: string): string | null {
   const integer = /^-?\d+$/.test(t) ? Number(t) : null;
@@ -260,13 +301,23 @@ function parseOther(kind: NonLengthKind, negative: boolean, t: string): string |
       // A factor (`1.5`, `-1` mirrors) or a percentage (`150%`).
       return /^-?\d*\.?\d+%?$/.test(t) ? t.replace(/^(-?)0*(\d)/, "$1$2") : null;
     case "position": {
-      // Up to four parts: side keywords, lengths (a bare number is px) and
-      // percentages, by spaces or Tailwind's `_`.
-      const parts = t.replace(/_/g, " ").trim().split(" ");
+      // Up to four parts: side keywords, lengths (a bare number is px),
+      // percentages and functions (`var(--space-4)`, `calc(…)`), by spaces or Tailwind's `_`.
+      const parts = spaceParts(t);
       if (parts.length > 4) return null;
       const length = lengthPattern(negative);
       const out = parts.map((p) =>
-        POSITION_KEYWORDS.includes(p) ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) ? p : null,
+        POSITION_KEYWORDS.includes(p) ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) || PART_FUNCTION.test(p) ? p : null,
+      );
+      return out.every((p) => p !== null) ? out.join(" ") : null;
+    }
+    case "pair": {
+      // One or two parts, each auto, a length (a bare number is px), a percentage or a function, by spaces or Tailwind's `_`.
+      const parts = spaceParts(t);
+      if (parts.length > 2) return null;
+      const length = lengthPattern(negative);
+      const out = parts.map((p) =>
+        p === "auto" ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) || PART_FUNCTION.test(p) ? p : null,
       );
       return out.every((p) => p !== null) ? out.join(" ") : null;
     }
@@ -294,7 +345,8 @@ type NonLengthKind =
   | "marker"
   | "content"
   | "scale"
-  | "position";
+  | "position"
+  | "pair";
 
 const POSITION_KEYWORDS = ["top", "right", "bottom", "left", "center"];
 
@@ -335,6 +387,7 @@ export function stepValue(property: string, text: string, delta: number, compute
   const match = t.match(/^(-?\d*\.?\d+)([a-z%]*)$/);
   let n: number;
   let unit: string;
+  const typed = !!match;
   if (match) {
     n = Number(match[1]);
     unit = match[2] || "px";
@@ -346,7 +399,7 @@ export function stepValue(property: string, text: string, delta: number, compute
     return null;
   }
   if (!Number.isFinite(n)) return null;
-  let next = Math.round((n + delta) * 100) / 100;
+  let next = stepped(n, delta, typed);
   if (!info.negative) next = Math.max(0, next);
   return `${next}${unit}`;
 }
@@ -381,7 +434,7 @@ function stepOther(
       const number = /^-?\d*\.?\d+$/.test(t) ? Number(t) : null;
       const n = number ?? (blank ? Number.parseFloat(computed ?? "") || 0 : null);
       if (n === null) return null;
-      const next = Math.round((n + delta) * 100) / 100;
+      const next = stepped(n, delta, number !== null);
       return String(info.negative ? next : Math.max(0, next));
     }
     case "line-height": {
@@ -390,14 +443,14 @@ function stepOther(
       // about what normal is.
       const unitless = t.match(/^\d*\.?\d+$/);
       const length = t.match(/^(\d*\.?\d+)([a-z%]+)$/);
-      const round = (n: number) => Math.max(0, Math.round(n * 100) / 100);
-      if (unitless) return String(round(Number(t) + delta / 10));
+      const round = (n: number, by: number, typed = true) => Math.max(0, stepped(n, by, typed));
+      if (unitless) return String(round(Number(t), delta / 10));
       if (length && (LENGTH_UNITS as readonly string[]).includes(length[2] as string)) {
-        return `${round(Number(length[1]) + delta)}${length[2]}`;
+        return `${round(Number(length[1]), delta)}${length[2]}`;
       }
       if (!blank) return null;
       const px = computed?.match(/^(\d*\.?\d+)px$/);
-      return px ? `${round(Number(px[1]) + delta)}px` : String(round(1.2 + delta / 10));
+      return px ? `${round(Number(px[1]), delta, false)}px` : String(round(1.2, delta / 10));
     }
     case "grid-line": {
       const span = t.match(/^span (\d+)$/);
@@ -419,13 +472,14 @@ function stepOther(
     case "marker":
     case "content":
     case "position":
+    case "pair":
       return null;
     case "scale": {
       // By hundredths of a factor (Shift: tenths), a percentage by whole percents; from empty, from 1.
       const m = (t || "1").match(/^(-?\d*\.?\d+)(%?)$/);
       if (!m) return null;
       const percent = m[2] === "%";
-      const next = Math.round((Number(m[1]) + (percent ? delta : delta / 100)) * 100) / 100;
+      const next = stepped(Number(m[1]), percent ? delta : delta / 100);
       return `${next}${m[2]}`;
     }
     case "percent": {
@@ -491,10 +545,6 @@ function normalizeMath(t: string): string {
 const FINE_UNITS = ["em", "rem", "lh", "rlh", "ex", "ch", "cm", "in", "pc"];
 
 /**
- * How much one drag step (scrub) changes a value: 0.1 for font-relative
- * units like rem, where 1 is a big jump, 1 otherwise (px, %, vw…).
- */
-/**
  * How much the value moves for a step of 1: 0.1 for a unitless line-height
  * (it steps by tenths; an empty field too, unless it steps from a computed px
  * value), 1 otherwise. Drags use it to stop at 0.
@@ -506,9 +556,29 @@ export function stepSize(property: string, text: string, computed?: string): num
   return unitless ? 0.1 : 1;
 }
 
-export function scrubIncrement(text: string): number {
-  const unit = displayValue(text.trim().toLowerCase()).match(/^-?\d*\.?\d+([a-z%]*)$/)?.[1] ?? "";
-  return FINE_UNITS.includes(unit) ? 0.1 : 1;
+/**
+ * How much one drag step (scrub) changes a value: the property's own step
+ * for its unit (`step` in css/properties.ts: letter-spacing's 0.1px), else
+ * 0.1 for font-relative units like rem, where 1 is a big jump, 1 otherwise
+ * (px, %, vw…).
+ */
+export function scrubIncrement(text: string, property?: string): number {
+  return (property ? propertyStep(property, text) : null) ?? (FINE_UNITS.includes(unitOf(text)) ? 0.1 : 1);
+}
+
+/**
+ * The property's own step for the value's unit (`step` in css/properties.ts),
+ * an empty field or a keyword in px; null when it has none, for the usual one.
+ */
+export function propertyStep(property: string, text: string): number | null {
+  const step = cssProperty(property).step;
+  if (!step) return null;
+  return step[unitOf(text) || "px"] ?? null;
+}
+
+/** A number's unit as typed (`""` for none, or a keyword, an empty field). */
+function unitOf(text: string): string {
+  return displayValue(text.trim().toLowerCase()).match(/^-?\d*\.?\d+([a-z%]*)$/)?.[1] ?? "";
 }
 
 /**

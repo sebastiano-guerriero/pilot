@@ -1,7 +1,9 @@
 import type { ElementState, ElementTarget, StyleSource, WidthRange } from "@pilot/protocol";
 import { sortStates } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
+import { pickSide, sourcesOf } from "../dom/declared.ts";
 import { type ForcedCondition, type Preview, stylesheetPreview } from "../dom/preview.ts";
+import { attributeOf, attributePreview } from "../dom/attributes.ts";
 import { type TextPreview, domTextPreview, textRunOf } from "../dom/text.ts";
 import { type Condition, conditionKey, hasCss, sameCondition, wordsKey } from "./condition.ts";
 import { sameStates } from "./states.ts";
@@ -378,7 +380,7 @@ export class EditHistory {
    * what the page gives against what a job asked for (edits/verify.ts).
    */
   probe<T>(changes: RecordedChange[], measure: () => T): T {
-    this.preview.render(changes.filter((c) => textRunOf(c.property) === null).map((c) => (c.value === "" ? { ...c, value: "revert-layer" } : c)));
+    this.preview.render(asCss(changes).map((c) => (c.value === "" ? { ...c, value: "revert-layer" } : c)));
     try {
       return measure();
     } finally {
@@ -433,6 +435,17 @@ export class EditHistory {
   ): Removal | null {
     const rule = this.activeRule(element, property, width, states, condition);
     return rule?.property === property ? (rule.removal ?? null) : null;
+  }
+
+  /** The removal in effect for `property` there, its own or its shorthand's (`property` says which), with what it removes. */
+  removalFor(
+    element: EditableElement,
+    property: string,
+    width: "base" | WidthRange,
+    states?: readonly ElementState[],
+  ): { property: string; removal: Removal } | null {
+    const rule = this.activeRule(element, property, width, states);
+    return rule?.removal ? { property: rule.property, removal: rule.removal } : null;
   }
 
   /** Whether Pilot removed the page's `property` there: its own removal, or its shorthand's (`padding` for padding-top). */
@@ -545,15 +558,15 @@ export class EditHistory {
   }
 
   /**
-   * The stylesheet's rules: the CSS changes (text changes are shown by the text preview). A forced condition's
+   * The stylesheet's rules: the CSS changes (text changes are shown by the text preview; an image's `src` as the
+   * image drawn in its place, its `alt` not at all, see dom/attributes.ts). A forced condition's
    * changes are marked so: the preview shows them as if it held, beside the project's rules for it made to hold
    * (dom/forced.ts), where the agent's will be.
    */
   private previewRules() {
     const forced = (r: Entry) => !!r.condition && this.forcedKeys.has(conditionKey(r.condition));
     return (
-      this.rules()
-        .filter((r) => textRunOf(r.property) === null)
+      asCss(this.rules())
         // Words only (no CSS to show it by): shown only when forced.
         .filter((r) => !r.condition || hasCss(r.condition) || forced(r))
         .map((r) => (forced(r) ? { ...r, forced: true } : r))
@@ -734,31 +747,33 @@ function sets(entry: Entry, property: string): boolean {
   return entry.property === property || longhandsOf(entry.property).includes(property);
 }
 
-/** `property`'s value in a change: the value itself, or a longhand read out of a shorthand. "" for none. */
+/**
+ * `property`'s value in a change: the value itself, or a longhand read out of a shorthand. "" for none, and for a
+ * longhand the shorthand leaves out (implicitReset()).
+ */
 function valueIn(entry: Entry, property: string): string {
   if (entry.property === property || entry.value === "") return entry.value;
   const style = document.createElement("div").style;
   style.setProperty(entry.property, entry.value);
   const value = style.getPropertyValue(property);
-  // A shorthand with a variable (`padding: calc(var(--spacing) * 10)`): the browser leaves its longhands empty until
-  // the variable is resolved. One value for every side is every side's value (a token from the agent's versions, or
-  // typed): read it so.
-  if (!value && entry.value.includes("var(") && SAME_FOR_EACH.test(entry.property) && singleValue(entry.value)) return entry.value;
-  return value;
+  // A var() keeps the browser from splitting a shorthand (`border-color: var(--brand)` gives no border-top-color):
+  // the longhand's part read from its text, as the page's own shorthands are (dom/declared.ts).
+  if (!value && /var\(/i.test(entry.value)) {
+    const source = sourcesOf(property).find((s) => s.property === entry.property);
+    return (source?.side ? pickSide(entry.value, source.side) : source?.pick ? source.pick(entry.value) : null) ?? "";
+  }
+  return implicitReset(entry.value, value) ? "" : value;
 }
 
-/** Shorthands whose one value goes to each of their longhands as it is (sides, corners, gaps). */
-const SAME_FOR_EACH = /^(padding|margin|inset|gap|border-radius|border-width|border-style|border-color|scroll-margin|scroll-padding)(-(block|inline))?$/;
-
-/** A value that's one value (no space outside parentheses): `calc(var(--x) * 2)`, not `var(--x) 8px`. */
-function singleValue(value: string): boolean {
-  let depth = 0;
-  for (const char of value.trim()) {
-    if (char === "(") depth++;
-    else if (char === ")") depth--;
-    else if (depth === 0 && /\s/.test(char)) return false;
-  }
-  return true;
+/**
+ * Whether a longhand's value, read out of a shorthand's, is only the shorthand's implicit reset: `initial` (an
+ * entry per layer, `initial, initial`) that the shorthand doesn't write. The browser reads background-clip as
+ * `initial` out of `background: linear-gradient(…) #0f172a`; the field shows nothing set, as for the page's own
+ * shorthands (dom/declared.ts, isImplicitReset).
+ */
+export function implicitReset(shorthand: string, longhand: string): boolean {
+  const parts = longhand.split(",").map((p) => p.trim().toLowerCase());
+  return parts.every((p) => p === "initial") && !/\binitial\b/i.test(shorthand);
 }
 
 // A change to a shorthand replaces Pilot's earlier changes to its longhands (css/longhands.ts).
@@ -777,4 +792,20 @@ export function historyShortcut(e: KeyboardEvent, mac = isMac): "undo" | "redo" 
   if (key === "z") return e.shiftKey ? "redo" : "undo";
   if (key === "y" && !mac) return "redo";
   return null;
+}
+
+/**
+ * The changes the preview stylesheet shows: the CSS ones, and an image's `src` as its CSS (`content: url(…)`,
+ * dom/attributes.ts), for every width and state; text and `alt` changes have none.
+ */
+function asCss<T extends { property: string; value: string; widths?: WidthRange; states?: ElementState[]; condition?: Condition }>(changes: T[]): T[] {
+  return changes.flatMap((c): T[] => {
+    if (textRunOf(c.property) !== null) return [];
+    const name = attributeOf(c.property);
+    if (!name) return [c];
+    const css = attributePreview(name, c.value);
+    if (!css) return [];
+    const { widths: _w, states: _s, condition: _c, ...rest } = c;
+    return [{ ...rest, ...css } as T];
+  });
 }

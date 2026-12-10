@@ -111,12 +111,50 @@ describe("Toolbar", () => {
     expect(jobs()?.getAttribute("aria-label")).toBe("2 jobs in progress: show the next");
     expect(tip(jobs())?.textContent).toBe("2 jobs running");
     draw({ pending: 0 });
-    // Still there for its exit animation, then gone.
+    // A moment with none running first (one job handing over to the next), then its exit animation, then gone.
+    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-leaving")).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
     expect(container.querySelector(".jobs-slot")?.hasAttribute("data-leaving")).toBe(true);
     act(() => {
       vi.advanceTimersByTime(250);
     });
     expect(jobs()).toBeNull();
+  });
+
+  it("a moment with no job running (one handing over to the next) doesn't make it leave and come back", () => {
+    vi.useFakeTimers();
+    draw({ pending: 1 });
+    draw({ pending: 0 });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    draw({ pending: 1 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-leaving")).toBe(false);
+    expect(jobs()?.textContent).toBe("1");
+  });
+
+  it("there when the toolbar opens with jobs running (a reload): no arrival; one arriving later grows in", () => {
+    vi.useFakeTimers();
+    draw({ pending: 1 });
+    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(true);
+    draw({ pending: 2 });
+    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(true);
+    // Leaving, it animates out as usual.
+    draw({ pending: 0 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    draw({ pending: 1 });
+    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(false);
   });
 
   it("without Pilot running, Send says so instead of sending: no other way to hand changes over", async () => {

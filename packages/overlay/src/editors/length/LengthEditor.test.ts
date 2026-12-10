@@ -144,6 +144,11 @@ describe("WidthEditor", () => {
     act(() => {
       input().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
     });
+    // Through the variables button, a Tab stop of its own.
+    expect(document.activeElement?.classList.contains("token-button")).toBe(true);
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    });
     expect(returned).toBe(1);
   });
 });
@@ -334,6 +339,28 @@ describe("drag to scrub", () => {
     move(102); // 2px down: -2
     move(98, { shiftKey: true }); // 2px up, ×10: +20
     expect(changes.map(([, v]) => v)).toEqual(["48%", "70%"]);
+  });
+
+  it("a property with a finer step of its own: letter-spacing by 0.1px (0.01em), Shift ×10, the arrows too", () => {
+    const Tracking = lengthEditor({ property: "letter-spacing", label: "Letter spacing", scrub: true }).component;
+    element.style.letterSpacing = "1px";
+    mountScrub(Tracking);
+    down(100);
+    move(97); // 3px up: +0.3px
+    move(103, { shiftKey: true }); // 3px down, ×10: -3px
+    up();
+    expect(changes.map(([, v]) => v)).toEqual(["1.3px", "-2px"]);
+    changes = [];
+    element.style.letterSpacing = "0.05em";
+    mountScrub(Tracking);
+    down(100);
+    move(98);
+    up();
+    act(() => {
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    // The arrow from the shown value (this harness doesn't show the drag's): 0.01em down.
+    expect(changes.map(([, v]) => v)).toEqual(["0.07em", "0.04em"]);
   });
 
   it("a variable picked but not applied yet: the drag applies it, and goes from its value", () => {

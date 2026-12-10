@@ -1,5 +1,5 @@
-import { useRef, useState } from "preact/hooks";
-import { joinColor, splitColor } from "../../css/colors.ts";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { colorText, joinColor, splitColor } from "../../css/colors.ts";
 import { ColorPicker, pickerPlace } from "../../ui/components/ColorPicker/ColorPicker.tsx";
 import { BORDER_STYLE_VALUES } from "../../css/properties.ts";
 import { displayValue, parseValue } from "../../css/values.ts";
@@ -78,6 +78,34 @@ function BorderEditor(props: PropertyEditorProps) {
   const same = (["width", "style", "color"] as Part[]).every(sidesMatch);
   const [view, setView] = useState<"all" | "sides">(same ? "all" : "sides");
 
+  // Jumped in from the search (Tab or Enter): the part the query names, on the side it names (borderLanding:
+  // `border-t` the top's width, `border-dashed` the style, `border-color` the color), else the width; tabbed in from
+  // the editor before, the first width; from the editor after (Shift+Tab), the last control. The sides' view opens
+  // for a side. It took no focus at all before, then only the width (the keyboard audit, 2026-12-07).
+  const root = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState<{ where: Where; part: "width" | "style" | "color" } | "last" | null>(null);
+  useLayoutEffect(() => {
+    const request = props.focusRequest;
+    if (!request) return;
+    if (request.edge === "last") return setPending("last");
+    const target = request.edge ? { where: undefined, part: "width" as const } : borderLanding(request.query);
+    const where = target.where ?? (view === "sides" ? "top" : "all");
+    if (where !== "all" && view !== "sides") setView("sides");
+    setPending({ where, part: target.part });
+  }, [props.focusRequest]);
+  useLayoutEffect(() => {
+    if (!pending) return;
+    setPending(null);
+    let target: HTMLElement | null | undefined;
+    if (pending === "last") target = [...(root.current?.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])") ?? [])].at(-1);
+    else {
+      const line = root.current?.querySelector(`.border-line[data-where="${pending.where}"]`);
+      target = line?.querySelector<HTMLElement>(pending.part === "width" ? "input" : pending.part === "style" ? ".property-select .trigger" : ".border-color");
+    }
+    target?.focus();
+    if (target instanceof HTMLInputElement) target.select();
+  }, [pending]);
+
   const toggle = (
     <Tooltip text={view === "all" ? "Split" : "One value"}>
       <button
@@ -96,7 +124,7 @@ function BorderEditor(props: PropertyEditorProps) {
   );
 
   return (
-    <div class="split-editor border-editor" data-view={view}>
+    <div class="split-editor border-editor" data-view={view} ref={root}>
       {view === "all" ? (
         <PropertyRow label="border" action={toggle}>
           <BorderLine {...props} where="all" read={read} sidesMatch={sidesMatch} />
@@ -123,6 +151,17 @@ function BorderEditor(props: PropertyEditorProps) {
       )}
     </div>
   );
+}
+
+/**
+ * Where the search's query lands in the border editor: the side it names (`border-t`, `border-top-style`), and the
+ * part (a style's word, `-style`, `border-dashed`; `-color`; else the width).
+ */
+export function borderLanding(query: string): { where?: Where; part: "width" | "style" | "color" } {
+  const q = query.trim().toLowerCase();
+  const side = /^border-(t|top)\b/.test(q) ? "top" : /^border-(r|right)\b/.test(q) ? "right" : /^border-(b|bottom)\b/.test(q) ? "bottom" : /^border-(l|left)\b/.test(q) ? "left" : undefined;
+  const part = /style|solid|dashed|dotted|double|none|hidden/.test(q) ? "style" : /color/.test(q) ? "color" : "width";
+  return side ? { where: side, part } : { part };
 }
 
 /** One line: the width, the style and the color of `where`. */
@@ -152,6 +191,10 @@ function BorderLine({
   const drawnStyle = shown("style");
   const style = isFromReset(props, styleProperty) ? "" : drawnStyle;
   const color = shown("color");
+  // The color's tooltip: as the color field shows it (its hex, or the token's name), the opacity after it below 100.
+  const colorParts = splitColor(color);
+  const colorTip = mixedAt("color") ? MIXED : color ? colorText(colorParts.color, { hash: true }) : "currentcolor";
+  const colorOpacity = !mixedAt("color") && colorParts.opacity !== null && colorParts.opacity < 100 ? `${colorParts.opacity}%` : undefined;
   const name = all ? "border" : `border ${where}`;
   // The swatch opens the color picker.
   const [picking, setPicking] = useState(false);
@@ -171,7 +214,7 @@ function BorderLine({
 
   return (
     <>
-      <div class="border-line">
+      <div class="border-line" data-where={where}>
         <PropertyInputText
           value={width && !widthFromReset ? displayValue(width, at.width) : ""}
           label={`${name} width`}
@@ -206,31 +249,41 @@ function BorderLine({
           }
           onChange={(next) => (next !== style || mixedAt("style")) && write("style", next)}
         />
-        <button
-          type="button"
-          class="border-color field-box"
-          ref={colorRef}
-          aria-label={`${name} color`}
-          aria-expanded={picking}
-          title={mixedAt("color") ? MIXED : color || "currentcolor"}
-          tabIndex={-1}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setPicking(!picking)}
-        >
-          {/* The element's color: `currentColor` here would be Pilot's own text color, not the element's. */}
-          <span class="color-preview" style={{ "--_color": shownColor(props.element, splitColor(color).color, computedColor) }} />
-        </button>
+        <Tooltip text={picking ? "" : colorTip} aside={colorOpacity} block>
+          <button
+            type="button"
+            class="border-color field-box"
+            ref={colorRef}
+            aria-label={`${name} color`}
+            aria-expanded={picking}
+            // A Tab stop after the style (the keyboard audit, 2026-12-07): Enter opens the picker. Clicked, the focus
+            // stays where it was.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setPicking(!picking)}
+          >
+            {/* The element's color: `currentColor` here would be Pilot's own text color, not the element's. */}
+            <span class="color-preview" style={{ "--_color": shownColor(props.element, colorParts.color, computedColor) }} />
+          </button>
+        </Tooltip>
       </div>
       {/* Outside the line: the line's styles (its parts' corners) mustn't reach the picker's fields. */}
       {picking && (
         <ColorPicker
           property={at.color}
-          color={splitColor(color).color}
+          color={colorParts.color}
           computed={computedColor}
-          opacity={splitColor(color).opacity}
+          opacity={colorParts.opacity}
           onPick={(next, o, gesture) => write("color", joinColor(next, o), gesture)}
           onRevert={(gesture) => props.onRevert?.(at.color, gesture)}
-          onClose={() => setPicking(false)}
+          onClose={() => {
+            setPicking(false);
+            // Closed with Esc (the focus was in it, and went with it): back on the color button. Not after a click
+            // elsewhere, which has the focus.
+            requestAnimationFrame(() => {
+              const active = (colorRef.current?.getRootNode() as ShadowRoot | Document | undefined)?.activeElement;
+              if (!active || active === document.body) colorRef.current?.focus();
+            });
+          }}
           trigger={() => colorRef.current}
           {...pickerPlace(() => colorRef.current)}
         />

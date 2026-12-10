@@ -4,6 +4,7 @@ import type { ChangeResult } from "@pilot/protocol";
 import { mediaRange } from "../dom/breakpoints.ts";
 import { baseValue, type Declared, declaredValue, mediaOf } from "../dom/declared.ts";
 import { isPageMutation } from "../dom/preview.ts";
+import { attributeNow, attributeOf, sameImage } from "../dom/attributes.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
 import { inWidths } from "./widths.ts";
@@ -26,6 +27,8 @@ import { inWidths } from "./widths.ts";
  *
  * A text change is checked by the element's text: the page's own (Pilot's
  * text preview left out) against the designer's, whitespace runs as one space.
+ * An image's `src` by the image it shows (`sameImage()`: through an image
+ * service or with a build's hash in its name too), its `alt` by its text.
  *
  * A change for other viewport widths than the window's, for an element
  * state (Pilot can't put the element in a real hover or focus to measure
@@ -49,15 +52,27 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
     (c) => c.element.isConnected && !c.states?.length && conditionHere(c) && inWidths(c.widths ?? null, width) && !hidden.has(c),
   );
   const isText = (c: RecordedChange) => textRunOf(c.property) !== null;
-  const css = checkable.filter((c) => !isText(c));
+  // An image's `src` or `alt`: what the page's image shows or says now (Pilot never sets them), against the designer's.
+  const attribute = (c: RecordedChange) => attributeOf(c.property);
+  const css = checkable.filter((c) => !isText(c) && !attribute(c));
   const read = () => css.map((c) => computed(c.element, c.property));
   const actualCss = history.probe([], read);
   const expectedCss = history.probe(changes, read);
   // A text change: the page's own text (Pilot's left out) against the designer's.
-  const actual = checkable.map((c) =>
-    isText(c) ? normalizeText(history.pageText(c.element, textRunOf(c.property) ?? 0)) : actualCss[css.indexOf(c)],
+  const actual = checkable.map((c) => {
+    const name = attribute(c);
+    if (name) return attributeNow(c.element, name);
+    return isText(c) ? normalizeText(history.pageText(c.element, textRunOf(c.property) ?? 0)) : actualCss[css.indexOf(c)];
+  });
+  const expected = checkable.map((c) =>
+    attribute(c) === "alt" ? normalizeText(c.value) : attribute(c) ? c.value : isText(c) ? normalizeText(c.value) : expectedCss[css.indexOf(c)],
   );
-  const expected = checkable.map((c) => (isText(c) ? normalizeText(c.value) : expectedCss[css.indexOf(c)]));
+  const same = (c: RecordedChange, i: number) => {
+    const name = attribute(c);
+    if (name === "src") return sameImage(actual[i] as string, expected[i] as string);
+    if (name || isText(c)) return actual[i] === expected[i];
+    return sameLook(c.property, actual[i] as string, expected[i] as string);
+  };
   const check: JobCheck = { results: [], landed: [], differs: [], unchecked: [] };
   // For a difference: where the page's value comes from, and the classes that match no CSS, read on the page alone.
   const differing = checkable.filter((c, i) => !isText(c) && !sameLook(c.property, actual[i] as string, expected[i] as string));
@@ -78,12 +93,12 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
     : new Map<RecordedChange, { source: string; classes: string; unmatched: string[] }>();
   for (const c of changes) {
     const i = checkable.indexOf(c);
-    const expectedValue = c.removal ? "removed" : isText(c) ? normalizeText(c.value) : c.value;
-    const base = { selector: c.target.selector, property: c.property, expected: expectedValue };
+    const expectedValue = c.removal ? "removed" : isText(c) || attribute(c) === "alt" ? normalizeText(c.value) : c.value;
+    const base = { selector: c.target.selector, property: attribute(c) ?? c.property, expected: expectedValue };
     if (i < 0) {
       check.unchecked.push(c);
       check.results.push({ ...base, outcome: "unchecked" });
-    } else if (isText(c) ? actual[i] === expected[i] : sameLook(c.property, actual[i] as string, expected[i] as string)) {
+    } else if (same(c, i)) {
       check.landed.push(c);
       check.results.push({ ...base, outcome: "landed" });
     } else {

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pilot Playground · Keyboard</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      /* One of each kind of element the property dialog has editors for: what the keyboard audit selects. */
+      .kbd-page {
+        display: grid;
+        gap: 24px;
+        max-width: 480px;
+        margin: 64px auto;
+      }
+
+      .kbd-box {
+        padding: 24px;
+        border-radius: 12px;
+        background: #fff;
+        transition: opacity 200ms ease-out;
+      }
+
+      .kbd-image {
+        width: 120px;
+        height: 80px;
+        object-fit: cover;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="kbd-page">
+      <div class="kbd-box">A box</div>
+      <img class="kbd-image" alt="A gradient" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Crect width='120' height='80' fill='%231cf69e'/%3E%3C/svg%3E" />
+      <svg class="kbd-svg" width="48" height="48" viewBox="0 0 48 48"><circle class="kbd-circle" cx="24" cy="24" r="20" fill="#1cf69e" /></svg>
+      <ul class="kbd-list">
+        <li class="kbd-item">One</li>
+        <li>Two</li>
+      </ul>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

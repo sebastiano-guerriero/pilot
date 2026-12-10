@@ -166,7 +166,7 @@ describe("the run's footer", () => {
 
   it("every agent reads with its own file tools and leaves the page to Pilot: what runs were refused most, for nothing", () => {
     const prompt = jobPrompt(jobOf(".card"));
-    expect(prompt).toContain("Read and search files with your own file tools, not shell commands");
+    expect(prompt).toContain("Read, search and edit files with your own file tools, not shell commands (`cat`, `cd`, `grep`, `sed`)");
     expect(prompt).toContain("don't fetch or open the page");
   });
 });

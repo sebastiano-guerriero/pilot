@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pilot Playground · Tailwind colors</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      /* Tailwind v4's default colors, as its theme writes them (oklch), plus black and white. */
+      :root {
+        /* Long names, to see if they fit the list without being cut. */
+        --color-contrast-highest: oklch(98.5% 0 0);
+        --color-background-darker: oklch(14.5% 0 0);
+        --color-background-lightest: oklch(97% 0 0);
+        --color-black: #000;
+        --color-white: #fff;
+        --color-slate-50: oklch(98.4% 0.003 247.858);
+        --color-slate-100: oklch(96.8% 0.007 247.896);
+        --color-slate-200: oklch(92.9% 0.013 255.508);
+        --color-slate-300: oklch(86.9% 0.022 252.894);
+        --color-slate-400: oklch(70.4% 0.04 256.788);
+        --color-slate-500: oklch(55.4% 0.046 257.417);
+        --color-slate-600: oklch(44.6% 0.043 257.281);
+        --color-slate-700: oklch(37.2% 0.044 257.287);
+        --color-slate-800: oklch(27.9% 0.041 260.031);
+        --color-slate-900: oklch(20.8% 0.042 265.755);
+        --color-slate-950: oklch(12.9% 0.042 264.695);
+        --color-red-500: oklch(63.7% 0.237 25.331);
+        --color-orange-500: oklch(70.5% 0.213 47.604);
+        --color-amber-500: oklch(76.9% 0.188 70.08);
+        --color-yellow-500: oklch(79.5% 0.184 86.047);
+        --color-green-500: oklch(72.3% 0.219 149.579);
+        --color-emerald-500: oklch(69.6% 0.17 162.48);
+        --color-teal-500: oklch(70.4% 0.14 182.503);
+        --color-sky-500: oklch(68.5% 0.169 237.323);
+        --color-blue-500: oklch(62.3% 0.214 259.815);
+        --color-indigo-500: oklch(58.5% 0.233 277.117);
+        --color-violet-500: oklch(60.6% 0.25 292.717);
+        --color-purple-500: oklch(62.7% 0.265 303.9);
+        --color-pink-500: oklch(65.6% 0.241 354.308);
+        --color-rose-500: oklch(64.5% 0.246 16.439);
+      }
+
+      .tw-card {
+        max-width: 420px;
+        margin: 64px auto;
+        padding: 24px;
+        border-radius: 12px;
+        background: var(--color-white);
+        box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+      }
+
+      .tw-title {
+        margin: 0 0 8px;
+        color: var(--color-slate-900);
+      }
+
+      .tw-text {
+        margin: 0;
+        color: var(--color-slate-600);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article class="tw-card">
+        <h2 class="tw-title">Tailwind colors</h2>
+        <p class="tw-text">Tailwind v4's colors are oklch. Open a color field's variables to see how they fit.</p>
+      </article>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

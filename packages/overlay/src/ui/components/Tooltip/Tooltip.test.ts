@@ -107,6 +107,23 @@ describe("Tooltip", () => {
     show("");
     expect(isOpen(0)).toBe(false);
   });
+
+  it("fading out, it keeps the words it showed (Send's \"Sent\" ending, the pointer gone); faded, it follows its trigger", () => {
+    const show = (text: string, forceOpen = false) =>
+      act(() => render(h("div", null, [h(Tooltip, { text, forceOpen, children: h("button", null, "1") })]), container));
+    const bubble = () => anchors()[0]?.querySelector(".tooltip");
+    show("Sent", true);
+    expect(isOpen(0)).toBe(true);
+    expect(bubble()?.textContent).toBe("Sent");
+    show("Nothing to send");
+    expect(isOpen(0)).toBe(false);
+    expect(bubble()?.textContent).toBe("Sent");
+    act(() => {
+      bubble()?.dispatchEvent(new Event("transitionend"));
+    });
+    show("Nothing to send");
+    expect(bubble()?.textContent).toBe("Nothing to send");
+  });
 });
 
 /** Triggers measured at 300, 200 (100 × 24); a tooltip's bubble, fixed at 0, 0, at `origin`. */

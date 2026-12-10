@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinColor, parseColor, parseOpacity, splitColor } from "./colors.ts";
+import { colorText, joinColor, parseColor, parseOpacity, splitColor } from "./colors.ts";
 
 describe("colors", () => {
   it("splits a value into its color and opacity", () => {
@@ -26,6 +26,10 @@ describe("colors", () => {
 
   it("reads a typed color: hex with or without #, 3 to 8 digits; other CSS colors as typed", () => {
     expect(parseColor("000")).toBe("#000000");
+    // One digit, repeated.
+    expect(parseColor("f")).toBe("#ffffff");
+    expect(parseColor("#A")).toBe("#aaaaaa");
+
     expect(parseColor("#FfF")).toBe("#ffffff");
     expect(parseColor("1cf69e")).toBe("#1cf69e");
     expect(parseColor("00000080")).toBe("#00000080");
@@ -48,5 +52,19 @@ describe("colors", () => {
     expect(splitColor("oklch(0.7 0.1 280)")).toEqual({ color: "oklch(0.7 0.1 280)", opacity: 100 });
     expect(joinColor("oklch(0.7 0.1 280)", 50)).toBe("oklch(0.7 0.1 280 / 50%)");
     expect(joinColor("oklch(0.7 0.1 280)", 100)).toBe("oklch(0.7 0.1 280)");
+  });
+});
+
+describe("colorText", () => {
+  it("shows a hex in capitals without its #, anything else as written", () => {
+    expect(colorText("#0f172a")).toBe("0F172A");
+    expect(colorText("#fff")).toBe("FFF");
+    expect(colorText("#00000080")).toBe("00000080");
+    // A tooltip's: with its #.
+    expect(colorText("#0f172a", { hash: true })).toBe("#0F172A");
+    expect(colorText("var(--brand)", { hash: true })).toBe("--brand");
+    expect(colorText("var(--brand)")).toBe("--brand");
+    expect(colorText("red")).toBe("red");
+    expect(colorText("oklch(0.5 0.1 200)")).toBe("oklch(0.5 0.1 200)");
   });
 });

@@ -17,6 +17,11 @@ export type ListEntry = string | { id: string; rows: Readonly<Record<string, rea
 
 export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEntry[] }> = [
   {
+    // An `<img>`'s own: the image and what's said for it, first (the owner's ask, 2026-12-03). Only for images.
+    group: "Image",
+    entries: ["image-src", "image-alt"],
+  },
+  {
     // A ::before's or ::after's content, first: it's what makes one drawn (placed first, 2026-11-26, for the owner to move).
     group: "Content",
     entries: ["content"],
@@ -75,7 +80,8 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
   },
   {
     group: "Appearance",
-    entries: ["background-color", "border", "border-radius", "opacity"],
+    // bg-clip after bg-image (placed for the owner to review, 2026-12-02): it clips the color too.
+    entries: ["background-color", "background-image", "background-clip", "border", "border-radius", "opacity"],
   },
   {
     // What's applied on top of how it looks.

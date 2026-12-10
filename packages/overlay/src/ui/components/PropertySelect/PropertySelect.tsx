@@ -2,6 +2,7 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
+import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { useCloseOnScroll } from "../../useCloseOnScroll.ts";
@@ -40,7 +41,8 @@ interface PropertySelectProps {
   hintFor?(value: string): string | undefined;
   /**
    * The trigger shows only the value's icon (iconFor), centered, no text and
-   * no chevron: a 24px button (border's style). The menu is as usual.
+   * no chevron: a 24px button (border's style), its value (or the
+   * placeholder) in a tooltip instead, none while the menu is open. The menu is as usual.
    */
   iconOnly?: boolean;
   /**
@@ -177,9 +179,11 @@ export function PropertySelect({
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Tab") {
-      e.preventDefault();
       close();
-      onTab?.(e.shiftKey ? -1 : 1);
+      // Without onTab, Tab goes on as the dialog does it (to the editor's next control): kept, it stuck here.
+      if (!onTab) return;
+      e.preventDefault();
+      onTab(e.shiftKey ? -1 : 1);
       return;
     }
     if (!open) {
@@ -209,33 +213,44 @@ export function PropertySelect({
     e.preventDefault();
   };
 
+  const button = (
+    <button
+      ref={trigger}
+      type="button"
+      class="trigger field-box"
+      role="combobox"
+      aria-label={label}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-controls={open ? `${id}-menu` : undefined}
+      aria-activedescendant={open ? optionId(active) : undefined}
+      onClick={() => (open ? close() : show())}
+      onKeyDown={onKeyDown}
+      onBlur={close}
+    >
+      {iconFor && <span class="option-icon">{iconFor(value)}</span>}
+      {iconOnly ? null : value ? (
+        <span class="value">
+          <span class="text">{value}</span>
+          {hintFor?.(value) && <span class="hint">{hintFor(value)}</span>}
+        </span>
+      ) : (
+        <span class="value placeholder">{placeholder}</span>
+      )}
+      {!iconOnly && <Icon name="chevron-down" class="chevron" />}
+    </button>
+  );
+
   return (
     <div class="property-select" data-icon-only={iconOnly || undefined}>
-      <button
-        ref={trigger}
-        type="button"
-        class="trigger field-box"
-        role="combobox"
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? `${id}-menu` : undefined}
-        aria-activedescendant={open ? optionId(active) : undefined}
-        onClick={() => (open ? close() : show())}
-        onKeyDown={onKeyDown}
-        onBlur={close}
-      >
-        {iconFor && <span class="option-icon">{iconFor(value)}</span>}
-        {iconOnly ? null : value ? (
-          <span class="value">
-            <span class="text">{value}</span>
-            {hintFor?.(value) && <span class="hint">{hintFor(value)}</span>}
-          </span>
-        ) : (
-          <span class="value placeholder">{placeholder}</span>
-        )}
-        {!iconOnly && <Icon name="chevron-down" class="chevron" />}
-      </button>
+      {iconOnly ? (
+        // No text on the trigger: its value in a tooltip instead.
+        <Tooltip text={open ? "" : value || placeholder} block>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
       {open && (
         // The menu's box (placed, not scrolling), the list that scrolls inside it, and Pilot's scroll thumb over its edge.
         <div

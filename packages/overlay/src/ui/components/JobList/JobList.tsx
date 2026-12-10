@@ -29,8 +29,8 @@ export function listPlacement(toolbar: ToolbarSpot, viewport: { width: number; h
 /** The changes a job carries: its properties and its texts. */
 function changeCounts(job: JobRecord): ChangeCounts {
   return job.changeSet.edits.reduce(
-    (n, e) => ({ styles: n.styles + e.changes.length, texts: n.texts + (e.texts?.length ?? 0) }),
-    { styles: 0, texts: 0 },
+    (n, e) => ({ styles: n.styles + e.changes.length, texts: n.texts + (e.texts?.length ?? 0), images: (n.images ?? 0) + (e.attributes?.length ?? 0) }),
+    { styles: 0, texts: 0, images: 0 } as ChangeCounts,
   );
 }
 
@@ -56,7 +56,7 @@ const WORDS = 60;
 export function jobAbout(job: JobRecord): string {
   const request = job.changeSet.request;
   const edits = changeCounts(job);
-  const withEdits = edits.styles || edits.texts ? `, with ${changesLabel(edits)}` : "";
+  const withEdits = edits.styles || edits.texts || edits.images ? `, with ${changesLabel(edits)}` : "";
   if (request?.kind === "comment") {
     const latest = [...request.thread].reverse().find((m) => m.from === "designer");
     const words = latest?.text.replace(/\s+/g, " ").trim() ?? "";

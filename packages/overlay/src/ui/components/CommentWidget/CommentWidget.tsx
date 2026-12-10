@@ -3,6 +3,7 @@ import {
   attachmentKind,
   attachmentType,
   type CommentAction,
+  type ElementTarget,
   type ProjectComponent,
   type ProjectSkill,
   type PropChange,
@@ -14,12 +15,14 @@ import { LEVEL_NAMES, setVariantLevel, variantLevel } from "../../../edits/varia
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { CommentThread } from "../../../bridge/session.ts";
-import type { PlacedRect } from "../../../select/useElementRect.ts";
+import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, raisedSpot } from "../PropertyDialog/PropertyDialog.tsx";
+import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "../PropertyDialog/PropertyDialog.tsx";
+import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { toolbarBox } from "../../toolbarSpot.ts";
 import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
 import { PropsList } from "../PropsList/PropsList.tsx";
 import { VariantList } from "../VariantList/VariantList.tsx";
@@ -78,9 +81,16 @@ interface CommentWidgetProps {
    * Adjust what the agent did by hand: the latest reply, once a job's done,
    * has a button that switches to Select, with the thread's elements
    * selected, so the property dialog opens on them (its width chip and state
-   * pills reach what a comment can't).
+   * pills reach what a comment can't). With `allCopies`, the reply's job was
+   * answered All of them: they're selected, every look-alike with the element.
    */
-  onAdjust?(): void;
+  onAdjust?(allCopies?: ElementTarget[]): void;
+  /**
+   * What the agent added, under its latest reply (ThreadMessage.added):
+   * Show in DOM selects it, shown on the page or not, and opens the DOM tree
+   * on it, Comment still on (the comment box opens on it).
+   */
+  onShowAdded?(added: ElementTarget[]): void;
   /**
    * Sends the comment: its words, the files attached, and the action picked
    * from the `/` menu (Make responsive) or the agent's skill picked there;
@@ -229,6 +239,7 @@ export function CommentWidget({
   onSend,
   onResolve,
   onAdjust,
+  onShowAdded,
   onClose,
   autoFocus = true,
   agentOn = true,
@@ -321,19 +332,26 @@ export function CommentWidget({
       if (spot) return setSpot(null);
     }
     if (spot || !ref.current) return;
-    const box = beside.isConnected ? beside.getBoundingClientRect() : anchor;
-    setSpot(dialogSpot(box, ref.current.offsetWidth, vw, scroll));
+    // Dragged there with the other tool's panel (the property dialog): the same spot (panelSpot.ts).
+    const box = beside.isConnected ? shownRect(beside) : anchor;
+    setSpot(draggedSpot(beside) ?? dialogSpot(box, ref.current.offsetWidth, vw, scroll));
   });
   useEffect(() => {
-    const repick = () => setSpot(null);
+    const repick = () => {
+      forgetDragged();
+      setSpot(null);
+    };
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const spotNow = spot ?? dialogSpot(anchor, size.width, vw, scroll);
-  const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll);
+  const spotNow = spot ?? draggedSpot(beside) ?? dialogSpot(anchor, size.width, vw, scroll);
+  // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it (its thread scrolls).
+  const toolbar = toolbarBox(ref.current);
+  const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll, toolbar);
+  const room = panelRoom(left, size.width, { width: vw, height: vh }, toolbar);
   useLayoutEffect(() => {
     if (!spot) return;
-    const raised = raisedSpot(spot, size, { width: vw, height: vh }, scroll);
+    const raised = raisedSpot(spot, size, { width: vw, height: vh }, scroll, toolbar);
     if (raised !== spot) setSpot(raised);
   }, [size.height]);
 
@@ -365,16 +383,29 @@ export function CommentWidget({
       size,
       { width: vw, height: vh },
       scroll,
+      toolbar,
     );
-    setSpot({ left: shown.left + scroll.x, top: shown.top + scroll.y });
+    const next = { left: shown.left + scroll.x, top: shown.top + scroll.y };
+    setSpot(next);
+    // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
+    rememberDragged(beside, next);
   };
   const onDragEnd = () => {
     drag.current = null;
     setDragging(false);
   };
 
+  // Focused, a draft reopens with the caret at its end, read as typed: the
+  // lists open for what's right before it, so a box closed on `@` or `/`
+  // (after Esc or not) reopens with its list, as when it was typed. Esc's
+  // dismissal is for that moment, not for the next time the box opens.
   useEffect(() => {
-    if (autoFocus) fieldRef.current?.focus();
+    const field = fieldRef.current;
+    if (!autoFocus || !field) return;
+    field.focus();
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+    setCaret(end);
   }, []);
   // The latest message in view: the thread opens scrolled to the bottom, and
   // stays there while its content settles (fonts loading, a reply arriving)
@@ -560,7 +591,7 @@ export function CommentWidget({
   const [level, setLevel] = useState<SystemLevel>(variantLevel);
   // The edits chip: on until the designer takes it off, for this message.
   const [withEdits, setWithEdits] = useState(true);
-  const editsCount = edits.styles + edits.texts;
+  const editsCount = edits.styles + edits.texts + (edits.images ?? 0);
   const editsGo = editsCount > 0 && withEdits;
 
   // Words, files, an action, or any of them together; files upload first, so sending can take a moment.
@@ -581,7 +612,8 @@ export function CommentWidget({
         .filter(([name, to]) => String(to) !== String(pageProps[name]))
         .map(([name, to]) => ({ name, ...(name in pageProps ? { from: pageProps[name] } : {}), to }));
 
-  // The edits alone can go too: a version picked from the agent's (pilot-variants), or the designer's own.
+  // Words, files, a `/` pick, or just the edits chip (then they go as a Send of their own: App's sendComment; a version
+  // picked from the agent's goes as the thread's reply, pilot-variants).
   const canSend = agentOn && !sending && (!!text.trim() || attachments.length > 0 || !!action || !!skill || editsGo);
   const send = async () => {
     if (!canSend) return;
@@ -700,7 +732,8 @@ export function CommentWidget({
       <div
         ref={ref}
         class="comment-widget"
-        style={{ left: px(left), top: px(top) }}
+        // No taller than the window, less the toolbar's side (panelRoom): its thread scrolls.
+        style={{ left: px(left), top: px(top), maxHeight: px(roomHeight(room)) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
@@ -811,13 +844,20 @@ export function CommentWidget({
                           ))}
                         </div>
                       ) : null}
-                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). And a reply whose run was refused something the designer can allow: the request for their agent, copied, never shown. */}
+                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). A reply whose run was refused something the designer can allow has only the request for their agent, copied, never shown: allowing it and asking again is the next step, not tweaking a run that couldn't do it all. The same reply, once its job added elements: show them, selected, in the DOM tree. */}
                       {(() => {
-                        const adjust = onAdjust && i === count - 1 && m.restyled && !m.choices?.length && !m.propList && !m.variants && !m.early && !m.stopped;
-                        return adjust || m.allow ? (
+                        const latestDone = i === count - 1 && !m.allow && !m.choices?.length && !m.propList && !m.variants && !m.early && !m.stopped;
+                        const adjust = onAdjust && latestDone && m.restyled;
+                        const added = onShowAdded && latestDone && m.added?.length ? m.added : null;
+                        return adjust || added || m.allow ? (
                           <div class="choices">
+                            {added && (
+                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onShowAdded?.(added)}>
+                                Show in DOM
+                              </button>
+                            )}
                             {adjust && (
-                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={onAdjust}>
+                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onAdjust?.(m.allCopies)}>
                                 Edit manually
                               </button>
                             )}

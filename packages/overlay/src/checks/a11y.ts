@@ -14,7 +14,8 @@ import { inFrame, labelOf } from "./widths.ts";
  *   the root. Behind a background image or gradient it can't be told: left out.
  * - **Names** of controls (links, buttons, fields, ARIA roles) and images: the
  *   accessible name as a screen reader computes it, simplified; a field with
- *   only a placeholder; an image without `alt`.
+ *   only a placeholder; an image without `alt` (not one the designer gave it
+ *   in Pilot, not in the code yet: theirs to make, `alt=""` included).
  * - **Focus**: a visible change when it's focused (the browser's ring, or the
  *   project's focus style), for everything that can be tabbed to.
  * - **Tap targets** on a phone: 24×24px at least, unless it's a link in a
@@ -48,7 +49,16 @@ const PHONE = 375;
 const MIN_TARGET = 24;
 
 /** The audit of `selector` (see the module's comment): its problems at the designer's width, tap targets on a phone, and the boxes at `widths`. */
-export async function auditAccessibility(url: string, selector: string, widths: readonly number[], designerWidth: number, html?: string): Promise<AuditResult | null> {
+export async function auditAccessibility(
+  url: string,
+  selector: string,
+  widths: readonly number[],
+  designerWidth: number,
+  /** Images whose `alt` the designer gave in Pilot (their selectors), not in the code yet: not flagged. */
+  altGiven: readonly string[] = [],
+  /** A prepared copy of the page (a version's, pilot-variants) instead of the page as it is. */
+  html?: string,
+): Promise<AuditResult | null> {
   // The project's dark mode as a token on the root, read on the page (the copy has the same stylesheets).
   const dark = schemeToken("dark");
   const light = schemeToken("light");
@@ -80,7 +90,7 @@ export async function auditAccessibility(url: string, selector: string, widths: 
       setScheme(doc, light, dark);
       await at(designerWidth);
     }
-    for (const p of names(root())) add(p);
+    for (const p of names(root(), altGiven)) add(p);
     for (const p of focus(root(), doc)) add(p);
     for (const p of motion(root(), doc)) add(p);
     await at(PHONE);
@@ -302,7 +312,9 @@ function nameOf(el: HTMLElement): string {
   return el.getAttribute("title") ?? "";
 }
 
-function names(root: Element): A11yProblem[] {
+/** The names problems (exported for tests); not an image in `altGiven`, whose `alt` the designer gave in Pilot. */
+export function names(root: Element, altGiven: readonly string[] = []): A11yProblem[] {
+  const given = new Set(altGiven.flatMap((selector) => matching(root.ownerDocument, selector)));
   const out: A11yProblem[] = [];
   for (const el of controls(root)) {
     if (!el.getClientRects().length) continue;
@@ -321,10 +333,35 @@ function names(root: Element): A11yProblem[] {
     });
   }
   for (const img of [root, ...Array.from(root.querySelectorAll("img"))].filter((e) => e.tagName === "IMG")) {
-    if (img.hasAttribute("alt") || img.getAttribute("aria-hidden") === "true" || ["presentation", "none"].includes(img.getAttribute("role") ?? "")) continue;
-    out.push({ key: `alt:${pathOf(img, root)}`, text: `${labelOf(img, img === root)} has no \`alt\`: describe it, or \`alt=""\` if it's decorative.` });
+    if (given.has(img) || img.hasAttribute("alt") || img.getAttribute("aria-hidden") === "true" || ["presentation", "none"].includes(img.getAttribute("role") ?? "")) continue;
+    // Which image, by its file (`hero.jpg`): its label alone can't tell an image apart.
+    const file = imageFile(img.getAttribute("src") ?? "");
+    out.push({
+      key: `alt:${pathOf(img, root)}`,
+      text: `${labelOf(img, img === root)}${file ? `, \`${file}\`,` : ""} has no \`alt\`: describe it, or \`alt=""\` if it's decorative.`,
+    });
   }
   return out;
+}
+
+function matching(doc: Document, selector: string): Element[] {
+  try {
+    return Array.from(doc.querySelectorAll(selector));
+  } catch {
+    return [];
+  }
+}
+
+/** An image's file name from its `src` (`/images/hero.jpg?v=2` → `hero.jpg`); none for a `data:` one. */
+export function imageFile(src: string): string {
+  if (!src || src.startsWith("data:")) return "";
+  const path = src.split(/[?#]/)[0] ?? "";
+  const name = path.split("/").pop() ?? "";
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
 }
 
 // Focus

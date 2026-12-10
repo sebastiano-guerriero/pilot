@@ -18,9 +18,9 @@ describe("the comment box's / menu", () => {
     expect(withoutQuery("/resp two columns", { start: 0, query: "resp" })).toEqual({ text: "two columns", caret: 0 });
   });
 
-  it("Pilot's own: its four tasks always, Props only on a component's instance (after pilot-variants); the previews left", () => {
+  it("Pilot's own: its four tasks always, pilot-props only on a component's instance (first, pilot-variants after); the previews left", () => {
     expect(matchActions("").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible"]);
-    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["variants", "props", "responsive", "break-and-fix", "accessible"]);
+    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible"]);
     expect(matchActions("vers").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("variants").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("prop").map((a) => a.id)).toEqual([]);
@@ -31,6 +31,7 @@ describe("the comment box's / menu", () => {
     expect(matchActions("break").map((a) => a.id)).toEqual(["break-and-fix"]);
     expect(matchActions("access").map((a) => a.id)).toEqual(["accessible"]);
     expect(matchActions("pilot").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible"]);
+    expect(matchActions("pilot", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible"]);
     expect(matchActions("container")).toEqual([]);
     expect(actionName("responsive")).toBe("pilot-make-responsive");
     expect(actionName("accessible")).toBe("pilot-make-accessible");

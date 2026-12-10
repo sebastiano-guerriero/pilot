@@ -180,3 +180,12 @@ export function angleText(text: string): string | null {
   if (typeof CSS !== "undefined" && typeof CSS.supports === "function") return CSS.supports("rotate", angle) ? angle : null;
   return /^-?\d*\.?\d+(deg|turn|rad|grad)$|^(var|calc)\(/.test(angle) ? angle : null;
 }
+
+/** An angle field's text one step on (`delta` degrees; a hundredth of a turn or a radian per degree), its unit kept; null when it isn't a number with a unit. */
+export function stepAngle(text: string, delta: number): string | null {
+  const m = /^(-?\d*\.?\d+)(deg|turn|rad|grad)?$/.exec(text.trim());
+  if (!m) return null;
+  const unit = m[2] ?? "deg";
+  const step = unit === "deg" || unit === "grad" ? delta : delta / 100;
+  return `${Math.round((Number(m[1]) + step) * 100) / 100}${unit}`;
+}

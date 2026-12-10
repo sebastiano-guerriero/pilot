@@ -1,5 +1,7 @@
 import { type CommentReference, type ComponentFile, mentionText } from "@pilot/protocol";
 import type { Mentionables } from "../../../dom/mentions.ts";
+import type { TokenKind } from "../../../dom/tokens.ts";
+import { shownValue } from "../TokenMenu/tokens.ts";
 
 /**
  * `@` in the comment box: what's being typed after it, and the matching
@@ -22,6 +24,8 @@ export interface MentionOption {
   detail?: string;
   /** A color token's value, for a swatch. */
   swatch?: string;
+  /** A token's kind (dom/tokens.ts): what a query naming it lists (`color`, `font`, see KIND_WORDS). */
+  kind?: TokenKind;
   /** The component's first instance, or the element: described when the comment is sent (App). */
   element?: Element;
   /** A component of the project's (not on the page): where it's declared, from Pilot's server. */
@@ -32,8 +36,52 @@ export interface MentionOption {
   breakpoint?: number;
 }
 
-/** At most this many per group: the list narrows as you type. */
+/** At most this many per group while nothing's typed after `@`: once something is, every match. */
 export const PER_GROUP = 5;
+
+/**
+ * The words that list a kind of token, whatever its name: `color` lists every
+ * color token (`--brand`, `--surface` too), `font` every font stack. Typed
+ * from three letters (`col`, `fon`), or plural (`colors`). Only the kinds a
+ * designer names this way: lengths and numbers have no one word.
+ */
+export const KIND_WORDS: Partial<Record<TokenKind, string[]>> = {
+  color: ["color", "colour"],
+  font: ["font", "typeface"],
+  shadow: ["shadow"],
+  easing: ["easing"],
+  time: ["duration"],
+};
+
+/** The kinds `q` (already bare, lowercase) names, as a word in KIND_WORDS or its start. */
+export function kindsNamed(q: string): TokenKind[] {
+  if (q.length < 3) return [];
+  const word = q.replace(/s$/, "");
+  return (Object.entries(KIND_WORDS) as Array<[TokenKind, string[]]>)
+    .filter(([, words]) => words.some((w) => w.startsWith(q) || w === word))
+    .map(([kind]) => kind);
+}
+
+/**
+ * The words that list a whole group, whatever the names: `com` (or
+ * `components`) lists every component, `ele` every element, `tok` or `var`
+ * every variable. Typed from three letters, or plural, as KIND_WORDS. Not the
+ * breakpoints: they're listed with the tokens, but aren't variables.
+ */
+export const GROUP_WORDS: Record<"Tokens" | "Components" | "Elements", string[]> = {
+  Tokens: ["token", "variable"],
+  Components: ["component"],
+  Elements: ["element"],
+};
+
+/** The groups `q` (already bare, lowercase) names, as a word in GROUP_WORDS or its start. */
+export function groupsNamed(q: string): Array<keyof typeof GROUP_WORDS> {
+  if (q.length < 3) return [];
+  const word = q.replace(/s$/, "");
+  return (Object.entries(GROUP_WORDS) as Array<[keyof typeof GROUP_WORDS, string[]]>)
+    .filter(([, words]) => words.some((w) => w.startsWith(q) || w === word))
+    .map(([group]) => group);
+}
 
 /** The page's mentionables as the list's options, by group. */
 export function mentionOptions({ tokens, breakpoints = [], components, elements }: Mentionables): MentionOption[] {
@@ -43,8 +91,9 @@ export function mentionOptions({ tokens, breakpoints = [], components, elements 
       // A file's token as the file names it (`color.brand.primary`, `$brand`).
       label: t.source?.name ?? t.name,
       insert: t.source?.name ?? t.name,
-      detail: t.value,
+      detail: shownValue(t.value, t.kind),
       swatch: t.kind === "color" ? t.value : undefined,
+      kind: t.kind,
       ...(t.source ? { tokenFile: { file: t.source.file, ...(t.source.line ? { line: t.source.line } : {}) } } : {}),
     })),
     // The page's breakpoints with the tokens, after them (the owner's call, 2026-11-26): what a comment about layout names.
@@ -64,22 +113,43 @@ export function mentionAt(text: string, caret: number): { start: number; query: 
 
 /**
  * The options matching `query`, by group in their order (Tokens,
- * Components, Elements), the ones starting with it first, at most PER_GROUP
- * each. Matched without case and without the names' own prefixes (`--`, `@`);
- * a token's value matches too (`#1cf69e`).
+ * Components, Elements). Matched without case and without the names' own
+ * prefixes (`--`, `@`); a token's value matches too (`#1cf69e`), and so does
+ * its kind when the query names one (`color`, `font`: kindsNamed), and a
+ * whole group when it names one (`com`, `elements`: groupsNamed). Ranked:
+ * the names starting with it, then the ones containing it, then those
+ * matched only by value, kind or group. With nothing typed, at most PER_GROUP each;
+ * once something is, every match (the list scrolls), so none is out of reach
+ * when many share the start the designer typed.
  */
 export function matchMentions(options: readonly MentionOption[], query: string): MentionOption[] {
   const bare = (s: string) => s.toLowerCase().replace(/^(--|@)/, "");
   const q = bare(query);
+  const kinds = kindsNamed(q);
+  const groups = groupsNamed(q);
+  // A kind in the plural (`colors`) matches names by the word too (`--color-surface`).
+  const words = kinds.length && q.endsWith("s") ? [q, q.slice(0, -1)] : [q];
+  /** 0 a name starting with it, 1 containing it, 2 the value or the kind; -1 no match. */
+  const rank = (o: MentionOption) => {
+    const name = bare(o.label);
+    if (words.some((w) => name.startsWith(w))) return 0;
+    if (words.some((w) => name.includes(w))) return 1;
+    if ((o.detail ?? "").toLowerCase().includes(q) || (o.kind && kinds.includes(o.kind))) return 2;
+    if (o.group !== "Unlisted" && groups.includes(o.group) && o.breakpoint === undefined) return 2;
+    return -1;
+  };
+  const cap = (list: MentionOption[]) => (q ? list : list.slice(0, PER_GROUP));
   const out: MentionOption[] = [];
   for (const group of ["Tokens", "Components", "Elements"] as const) {
-    const matching = options.filter(
-      (o) => o.group === group && (!q || bare(o.label).includes(q) || (o.detail ?? "").toLowerCase().includes(q)),
-    );
-    matching.sort((a, b) => Number(!bare(a.label).startsWith(q)) - Number(!bare(b.label).startsWith(q)));
+    const matching = options
+      .filter((o) => o.group === group)
+      .map((o) => ({ o, rank: rank(o) }))
+      .filter((m) => m.rank >= 0)
+      .sort((a, b) => a.rank - b.rank)
+      .map((m) => m.o);
     // Breakpoints count apart from the variables: the few of them never push the variables out, nor the reverse.
-    out.push(...matching.filter((o) => o.breakpoint === undefined).slice(0, PER_GROUP));
-    out.push(...matching.filter((o) => o.breakpoint !== undefined).slice(0, PER_GROUP));
+    out.push(...cap(matching.filter((o) => o.breakpoint === undefined)));
+    out.push(...cap(matching.filter((o) => o.breakpoint !== undefined)));
   }
   return out;
 }

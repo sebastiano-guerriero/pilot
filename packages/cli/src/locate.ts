@@ -31,6 +31,8 @@ export interface Location {
   snippet: string;
   /** A second place as likely (copies of the same markup): the agent looks at both. */
   also?: Omit<Location, "also">;
+  /** The loop it's in (a `foreach`, a `.map(`, a `v-for`…): a change to its line reaches every element the loop renders (loopAround). */
+  loop?: { line: number; text: string };
 }
 
 /** Escapes text for a RegExp. */
@@ -599,7 +601,7 @@ export function locate(target: ElementTarget, root: string, options: LocateOptio
   const all = found.list;
   const best = all[0];
   if (!best || !convincing(best)) return null;
-  const at = (c: Candidate) => ({ file: c.file.rel, line: c.index + 1, snippet: snippetAt(c.file.lines, c.index) });
+  const at = (c: Candidate) => ({ file: c.file.rel, line: c.index + 1, snippet: snippetAt(c.file.lines, c.index), ...loopAround(c.file.lines, c.index) });
   // The next place: any other tag (two alike on the next line are two places).
   const apart = (a: Candidate, b: Candidate) => a.file !== b.file || a.index !== b.index || a.column !== b.column;
   const elsewhere = all.filter((c) => apart(c, best));
@@ -645,7 +647,7 @@ export function candidates(
     if (file) {
       const own = scoreFile(n, file, from, from + 200).sort((a, b) => b.score - a.score)[0];
       const index = own && own.score >= 2 ? own.index : from;
-      return { known: { file: known, line: index + 1, snippet: snippetAt(file.lines, index) } };
+      return { known: { file: known, line: index + 1, snippet: snippetAt(file.lines, index), ...loopAround(file.lines, index) } };
     }
   }
   if (!n.id && !n.texts.length && !n.attrs.length && !n.classes.length) return null;
@@ -661,6 +663,40 @@ export function candidates(
     for (const c of scoreFile(n, file)) list.push({ ...c, score: c.score + route.score, facts: new Set([...c.facts, ...route.facts]) });
   }
   return { list: list.sort((a, b) => b.score - a.score) };
+}
+
+/**
+ * A loop that renders the line: in markup, the templating's (`foreach`,
+ * `@foreach`, `{#each}`, `{% for %}`, `v-for`, `*ngFor`, `x-for`, `.each do`),
+ * in code, `.map(`/`.forEach(`, `for (…)`, `for … in/of`. On the line itself
+ * (`<li v-for=…>`, `{items.map((i) => <li …`), or on a line enclosing it:
+ * each line above that's less indented than the last one found, within
+ * LOOP_LINES. For the agent: a change there reaches every element the loop
+ * renders, not just the one the designer changed (whereSection).
+ */
+export function loopAround(lines: readonly string[], index: number): { loop: { line: number; text: string } } | Record<string, never> {
+  const indent = (l: string) => /^\s*/.exec(l)?.[0].length ?? 0;
+  const found = (i: number) => ({ loop: { line: i + 1, text: cut((lines[i] as string).trim()) } });
+  if (LOOP.test(lines[index] ?? "")) return found(index);
+  let level = indent(lines[index] ?? "");
+  for (let i = index - 1; i >= Math.max(0, index - LOOP_LINES) && level > 0; i--) {
+    const line = lines[i] as string;
+    if (!line.trim() || indent(line) >= level) continue;
+    if (LOOP.test(line)) return found(i);
+    level = indent(line);
+  }
+  return {};
+}
+
+/** A loop's opening, in the templating languages and code Pilot finds elements in (see loopAround). */
+const LOOP =
+  /\bforeach\s*\(|@foreach\b|@for\b|\{[#{]\s*#?each\b|\{%-?\s*for\b|\bv-for=|\*ngFor=|\bx-for=|\.each\s+do\b|\.each\s*\{|\.(map|forEach|flatMap)\(|\bfor\s*\(|\bfor\s+(\w+|\(.*?\))\s+(in|of)\b|\{\{-?\s*range\b/;
+/** How far above its line a loop that renders an element is looked for. */
+const LOOP_LINES = 40;
+
+/** A loop's line, as the prompt shows it: long ones cut. */
+function cut(text: string): string {
+  return text.length > 100 ? `${text.slice(0, 99)}…` : text;
 }
 
 /** The lines around `index` (0-based), long ones cut. */
@@ -808,6 +844,22 @@ export function jobLocations(job: Job, root: string): Array<{ target: ElementTar
 }
 
 /**
+ * Said under an element whose line is in a loop (loopAround), before its
+ * snippet: a change there reaches every element the loop renders. With
+ * look-alikes left out of the job, the agent singles this one out, then asks
+ * (the prompt's look-alikes guideline): an agent once gave a chip rendered by
+ * a `foreach` a special case, the others left as they were, without asking.
+ */
+function loopNote(target: ElementTarget, at: Location): string[] {
+  if (!at.loop) return [];
+  const where = at.loop.line === at.line ? "on this line" : `line ${at.loop.line}`;
+  const ask = target.lookAlikes
+    ? `: a change here reaches the ${target.lookAlikes} more like it on the page too, which this job leaves out: single this one out, then ask whether they get it too (*Look-alikes left out*)`
+    : ": a change here reaches every element it renders";
+  return ["", `  In a loop (\`${at.loop.text}\`, ${where})${ask}.`];
+}
+
+/**
  * A job's elements and where their code probably is, as a section for the
  * job's prompt; empty when none was found (or the project can't be searched).
  */
@@ -831,7 +883,7 @@ export function whereSection(job: Job, root: string, located = jobLocations(job,
         `  \`${at.also.file}:${at.also.line}\`:`,
         ...snippet(at.also),
       );
-    else found.push(`- \`${target.path}\` → \`${at.file}:${at.line}\`:`, ...snippet(at));
+    else found.push(`- \`${target.path}\` → \`${at.file}:${at.line}\`:`, ...loopNote(target, at), ...snippet(at));
   }
   if (!found.length) return "";
   return [

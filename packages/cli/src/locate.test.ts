@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ElementTarget, Job } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { componentFile, locate, whereSection, withComponentFiles } from "./locate.ts";
+import { componentFile, locate, loopAround, whereSection, withComponentFiles } from "./locate.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -226,5 +226,50 @@ describe("finding a component's file by its name", () => {
     // And "Where the code probably is" goes straight to the declaration.
     // And "Where the code probably is" goes to the element's own line in it: its classes are enough there.
     expect(whereSection(withComponentFiles(job, root), root)).toContain("→ `app/components/ProductCard.tsx:3`");
+  });
+});
+
+describe("a loop that renders the element", () => {
+  it("found on a line enclosing it, in templates and code alike", () => {
+    const php = [
+      '<ul class="flex flex-wrap">',
+      "  <?php foreach ($categories as $slug => $name) { ?>",
+      "    <?php if ($page != $slug) { ?>",
+      '      <li><a class="inline-flex px-3">x</a></li>',
+      "    <?php } ?>",
+      "  <?php } ?>",
+      "</ul>",
+    ];
+    expect(loopAround(php, 3)).toEqual({ loop: { line: 2, text: "<?php foreach ($categories as $slug => $name) { ?>" } });
+    const jsx = ["<ul>", "  {plans.map((plan) => (", '    <li key={plan.id} className="card">', "      {plan.name}", "    </li>", "  ))}", "</ul>"];
+    expect(loopAround(jsx, 2)).toMatchObject({ loop: { line: 2 } });
+    expect(loopAround(['<template v-for="tag in tags">', '  <a class="chip">{{ tag }}</a>', "</template>"], 1)).toMatchObject({ loop: { line: 1 } });
+    expect(loopAround(["{#each items as item}", "  <li>{item}</li>", "{/each}"], 1)).toMatchObject({ loop: { line: 1 } });
+    expect(loopAround(["{% for post in posts %}", "  <article>{{ post.title }}</article>", "{% endfor %}"], 1)).toMatchObject({ loop: { line: 1 } });
+    expect(loopAround(["@foreach ($items as $item)", "  <li>{{ $item }}</li>", "@endforeach"], 1)).toMatchObject({ loop: { line: 1 } });
+  });
+
+  it("or on the element's own line (v-for, *ngFor, a map)", () => {
+    expect(loopAround(["<ul>", '  <li v-for="item in items" class="chip">{{ item }}</li>', "</ul>"], 1)).toMatchObject({ loop: { line: 2 } });
+    expect(loopAround(["<ul>", '  <li *ngFor="let item of items">{{ item }}</li>', "</ul>"], 1)).toMatchObject({ loop: { line: 2 } });
+  });
+
+  it("none for an element after a loop, beside it, or written out by hand", () => {
+    const after = ["<ul>", "  <?php foreach ($a as $b) { ?>", "    <li><?= $b ?></li>", "  <?php } ?>", '  <li class="last">Last</li>', "</ul>"];
+    expect(loopAround(after, 4)).toEqual({});
+    expect(loopAround(["<ul>", '  <li class="card">One</li>', '  <li class="card">Two</li>', "</ul>"], 2)).toEqual({});
+  });
+
+  it("the job's section says it, and with look-alikes left out, to single this one out, then ask", async () => {
+    await files({
+      "package.json": "{}",
+      "banner.php": '<ul class="flex flex-wrap">\n  <?php foreach ($categories as $slug => $name) { ?>\n    <li><a class="inline-flex text-sm px-3 chip-link" href="#"><?= $name ?></a></li>\n  <?php } ?>\n</ul>\n',
+    });
+    const chip = target({ tag: "a", classes: ["inline-flex", "text-sm", "px-3", "chip-link"], lookAlikes: 43 });
+    const job = { id: "j", changeSet: { edits: [{ target: chip, changes: [] }] } } as unknown as Job;
+    const section = whereSection(job, root);
+    expect(section).toContain("`main > a.btn` → `banner.php:3`:\n\n  In a loop (`<?php foreach ($categories as $slug => $name) { ?>`, line 2): a change here reaches the 43 more like it on the page too, which this job leaves out: single this one out, then ask whether they get it too (*Look-alikes left out*).");
+    const every = { id: "j", changeSet: { edits: [{ target: { ...chip, lookAlikes: undefined }, changes: [] }] } } as unknown as Job;
+    expect(whereSection(every, root)).toContain("line 2): a change here reaches every element it renders.");
   });
 });

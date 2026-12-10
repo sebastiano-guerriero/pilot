@@ -147,6 +147,15 @@ export function Tooltip({
   const bubble = useRef<HTMLSpanElement>(null);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
   const shown = (open || forceOpen) && !!text;
+  // Fading out, it keeps the words it showed: what the trigger says next isn't for a tooltip on
+  // its way out (Send's "Sent" ending as the button empties would flash "Nothing to send", the
+  // pointer long gone). Faded, it follows the trigger again.
+  const now = { text, detail, shortcut, aside };
+  const said = useRef<typeof now | null>(null);
+  const showing = useRef(shown);
+  showing.current = shown;
+  if (shown) said.current = now;
+  const words = shown ? now : (said.current ?? now);
   useLayoutEffect(() => {
     if (!shown) return;
     const place = () => {
@@ -216,9 +225,12 @@ export function Tooltip({
         class="tooltip"
         data-side={side}
         data-align={align === "center" ? undefined : align}
-        data-open={((open || forceOpen) && !!text) || undefined}
+        data-open={shown || undefined}
         data-instant={instant || undefined}
-        data-detail={detail ? "" : undefined}
+        data-detail={words.detail ? "" : undefined}
+        onTransitionEnd={() => {
+          if (!showing.current) said.current = null;
+        }}
         style={
           spot
             ? { position: "fixed", left: px(spot.left), top: px(spot.top), right: "auto", bottom: "auto", margin: "0", translate: "none" }
@@ -230,18 +242,18 @@ export function Tooltip({
         }
         aria-hidden="true"
       >
-        {detail ? (
+        {words.detail ? (
           <>
-            <span class="title">{text}</span>
-            <span class="detail">{detail}</span>
+            <span class="title">{words.text}</span>
+            <span class="detail">{words.detail}</span>
           </>
-        ) : shortcut || aside ? (
+        ) : words.shortcut || words.aside ? (
           <>
-            {text}
-            <span class="shortcut">{shortcut || aside}</span>
+            {words.text}
+            <span class="shortcut">{words.shortcut || words.aside}</span>
           </>
         ) : (
-          text
+          words.text
         )}
       </span>
     </span>

@@ -138,12 +138,11 @@ describe("SplitEditor (padding)", () => {
     expect(element.style.paddingTop).toBe("12px");
   });
 
-  it("clearing one value clears every side, as one undo step", () => {
+  it("clearing one value clears the shorthand, which takes the sides with it (the dialog's applyChange), as one undo step", () => {
     history.apply(element, "padding", "12px");
     mount();
     commit(inputs()[0] as HTMLInputElement, "");
-    expect(changes.map(([p]) => p)).toEqual(["padding", "padding-top", "padding-right", "padding-bottom", "padding-left"]);
-    expect(new Set(gestures).size).toBe(1);
+    expect(changes.map(([p]) => p)).toEqual(["padding"]);
     expect(element.style.cssText).toBe("");
     history.undo();
     expect(element.style.padding).toBe("12px");

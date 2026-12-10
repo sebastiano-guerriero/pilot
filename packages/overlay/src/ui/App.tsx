@@ -1,11 +1,13 @@
 import { type Condition, conditionLabel } from "../edits/condition.ts";
 import type { CommentAction, CommentReference, ElementState, ElementTarget, PropChange, SystemLevel, WidthRange } from "@pilot/protocol";
+import { sameStates, withState } from "../edits/states.ts";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import { type BoxArea, hidesSelection } from "../dom/boxModel.ts";
 import { measuredBoxes } from "../dom/measure.ts";
 import { revealInWindow } from "../dom/reveal.ts";
 import { componentName, componentProps } from "../dom/component.ts";
 import { mentionables } from "../dom/mentions.ts";
+import { setProjectImages } from "../dom/images.ts";
 import { setFileTokens } from "../dom/tokens.ts";
 import { findSimilar } from "../dom/similar.ts";
 import { describeElement, type EditableElement, findTarget, isEditable } from "../dom/target.ts";
@@ -23,7 +25,7 @@ import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
 import { GridOverlay } from "./components/GridOverlay/GridOverlay.tsx";
 import { Highlight } from "./components/Highlight/Highlight.tsx";
 import { PropertyDialog, type Reach, type WidthPick } from "./components/PropertyDialog/PropertyDialog.tsx";
-import { awaitsAnswer, type CommentThread, type JobRecord, needsYou, type PilotSession, within } from "../bridge/session.ts";
+import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
 import { DomTree } from "./components/DomTree/DomTree.tsx";
 import { actionsBox, type Busy, SelectionActions } from "./components/SelectionActions/SelectionActions.tsx";
@@ -37,7 +39,10 @@ import { countChanges } from "./changesLabel.ts";
 import { draftFor, keepDraft } from "./drafts.ts";
 import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
+import { forgetDragged } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
+import { playSound } from "../sounds/output.ts";
+import { watchCues } from "../sounds/cues.ts";
 
 interface AppProps {
   /** Pilot's Shadow DOM host, so the picker can ignore events from Pilot's own UI. */
@@ -136,6 +141,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   useEffect(() => {
     if (!selected) lastQuery.current = "";
   }, [selected]);
+  // A panel dragged somewhere stays there for this selection, Comment and Select alike (panelSpot.ts); another one is placed beside it again.
+  useEffect(() => forgetDragged(), [selected?.element]);
 
   // The width chip: the viewport widths changes are for (null: the rule that applies at the window's width).
   // Set in the search (`from-1200 `) or by clicking the viewport width; it
@@ -152,6 +159,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     setStateList(next);
     setDefaultState(false);
   }, []);
+  const statesRef = useRef(states);
+  statesRef.current = states;
+  const defaultStateRef = useRef(defaultState);
+  defaultStateRef.current = defaultState;
   const setWidths = useCallback((next: WidthChip | null | ((current: WidthChip | null) => WidthChip | null)) => {
     setWidthChip(next);
     setDefaultState(false);
@@ -190,7 +201,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     setDomPseudo(pseudo ?? null);
   }, []);
   // In the DOM tree: Cmd/Ctrl+click adds a row's element (or takes it out), Shift+click selects a range of rows.
-  const pickFromDom = useCallback((element: Element, how?: { add?: boolean; range?: readonly Element[] }) => {
+  const pickFromDom = useCallback((element: Element, how?: { add?: boolean; range?: readonly Element[]; pseudo?: "::before" | "::after" | null }) => {
     if (!isEditable(element)) return;
     onReattach?.();
     // The window only, never the page's own containers: they'd move its elements (dom/reveal.ts).
@@ -204,7 +215,16 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       setOthers(range.filter((e) => e !== first));
       setLatest(element);
     } else if (several && how?.add) toggleSelected(element, "dom");
-    else selectOnly(element, "dom");
+    else {
+      selectOnly(element, "dom");
+      // A ::before / ::after row: the element, with that pill on (one pseudo-element at a time, withState); its own row: neither.
+      const pseudo = how?.pseudo;
+      if (pseudo !== undefined) {
+        const now = statesRef.current;
+        const next = pseudo ? withState(now, pseudo === "::before" ? "before" : "after") : now.filter((s) => s !== "before" && s !== "after");
+        if (!sameStates(now, next) || (pseudo && defaultStateRef.current)) setStates(next);
+      }
+    }
   }, []);
   useEffect(() => {
     if (!domOpen) setDomHover(null);
@@ -261,6 +281,29 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const [bursts, setBursts] = useState<{ key: number; from: DOMRect }[]>([]);
   const burstKey = useRef(0);
   useEffect(() => session?.subscribe(() => setSessionTick((n) => n + 1)), [session]);
+  // The agent wrote in a thread (the reply sound's moment, sounds on or not): the comment icon on its element
+  // wiggles (SelectionActions `nudge`), by thread id: when it started. Once: gone a second later, so the icon
+  // drawn again (the element selected, the page scrolled) doesn't wiggle again; drawn again partway (selected by a
+  // click on it), it joins the wiggle where it is. The toolbar's pill already counts the threads.
+  const [nudges, setNudges] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!session) return;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const stop = watchCues(session, (_, threads) => {
+      if (!threads.length) return;
+      const at = performance.now();
+      setNudges((all) => ({ ...all, ...Object.fromEntries(threads.map((id) => [id, at])) }));
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setNudges((all) => Object.fromEntries(Object.entries(all).filter(([, k]) => k !== at)));
+      }, NUDGE_MS);
+      timers.add(timer);
+    });
+    return () => {
+      stop();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [session]);
   useEffect(() => history.subscribe(() => setSessionTick((n) => n + 1)), [history]);
   // Pilot runs for this site (`npx usepilot`): Send and comments go to the agent. Without it, both
   // say so (the toolbar's red pills, PilotSession.stuck): there's no other way to hand changes over.
@@ -324,9 +367,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   };
   // Jobs not finished yet: waiting, an agent applying, checking the page. Not one whose question waits for the
   // designer (awaitsAnswer): nothing runs until they answer, then it's running again.
-  const pending = (session?.jobs ?? []).filter(
+  const pendingJobs = (session?.jobs ?? []).filter(
     (j) => !awaitsAnswer(j) && (j.status === "queued" || j.status === "working" || (j.status === "done" && !j.checked && !j.error)),
-  ).length;
+  );
+  const pending = pendingJobs.length;
   // The toolbar's alerts. Pilot not running for the site (or an older one in the way): on Comment and Send both, jobs
   // or not (whatever goes next can't go), so cancelling the stuck jobs doesn't hide it. A run that failed or went
   // quiet: on Comment for stuck jobs asked in a thread (comments, tasks from the comment box), on Send for the rest.
@@ -339,8 +383,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           ...(stuck.jobs.some(inThread) ? { comment: stuckAlert } : {}),
           ...(stuck.jobs.some((id) => !inThread(id)) ? { send: stuckAlert } : {}),
         };
-  // Every job stuck: none is being worked on, so the jobs button (its agent at work) goes.
-  const running = stuck && stuck.jobs.length >= pending ? 0 : pending;
+  // The jobs being worked on, the stuck ones left out: with every job stuck, the jobs button (its agent at work)
+  // goes. Counted by job, not by number: a run that failed (stuck, but no longer pending) once hid the button
+  // of another job still running.
+  const running = stuck ? pendingJobs.filter((j) => !stuck.jobs.includes(j.id)).length : pending;
   // Where the designer dragged the toolbar (null: centered at the bottom), kept through reloads.
   const [toolbarSpot, setToolbarSpot] = useState<ToolbarSpot | null>(loadSpot);
   const moveToolbar = (spot: ToolbarSpot) => {
@@ -499,6 +545,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     if (!session || !sendToAgent) return;
     let current = true;
     void session.projectTokens().then((tokens) => current && setFileTokens(tokens));
+    // And the images its dev server serves, for the url fields' images list (dom/images.ts).
+    void session.projectImages().then((images) => current && setProjectImages(images));
     return () => {
       current = false;
     };
@@ -632,6 +680,12 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     level?: SystemLevel,
   ): Promise<CommentOutcome> => {
     if (!session || !sendToAgent) return false;
+    // No words, nothing else, just the edits chip: those edits as a Send of their own (the toolbar's count goes down by them).
+    // A version of the agent's among them goes as the thread's reply instead, named (pilot-variants).
+    if (!text && !files.length && !action && !props.length && !skill && withEdits && !session.holdsVersion([element, ...othersRef.current])) {
+      session.sendOn([element, ...othersRef.current]);
+      return "sent";
+    }
     const attachments = files.length ? await session.uploadFiles(files, thumbnail) : [];
     if (!attachments) return { title: "The file couldn't be attached", detail: "Try again, or send it without the file" };
     // Props picked from the agent's `/props` list: set on this instance, where it's written.
@@ -643,10 +697,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined), picture, level);
     return "sent";
   };
-  // How many of them there are, for the chip (the history's changes re-render this).
-  const unsentOnSelection = countChanges(
-    selected ? history.changes({ unsent: true }).filter((c) => within([selected.element, ...others], c.element)) : [],
-  );
+  // How many of them there are, for the chip: on the selection and inside it (the history's changes re-render this).
+  const unsentOnSelection = countChanges(selected ? history.changes({ unsent: true }).filter(inside([selected.element, ...others])) : []);
 
   // Changing how the element looks (an Appearance property: dragging its
   // wheel, or a value changed a moment ago): every highlight goes, so the
@@ -683,7 +735,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       ? actionsBox(
           selectedRect,
           Number(!!similar) + Number(!others.length) + Number(!!selectedThread) + Number(!!selectedJob),
-          true,
         )
       : null;
   /**
@@ -701,9 +752,14 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     // left edge, see actionsBox), they're where the label starts, so it goes below (no room).
     const icons = marksOn(element);
     const own = cornerWidth(icons);
-    if (own) room = actionsBox(rect, icons).flipped ? 0 : rect.width - own;
-    const box = element === selected?.element ? null : selectionActions;
     const top = rect.top < 24 ? rect.top + 4 : rect.top - 24;
+    if (own) {
+      const mine = actionsBox(rect, icons);
+      room = mine.flipped ? 0 : rect.width - own;
+      // Lined up with them (they sit by the selection's line, 1px higher than the label's).
+      if (!mine.flipped && mine.top < top + 20 && mine.bottom > top) shift = mine.top - top;
+    }
+    const box = element === selected?.element ? null : selectionActions;
     if (box && box.top < top + 20 && box.bottom > top && box.right > start) {
       room = Math.min(room, box.left - 4 - start);
       // On one row with them: lined up, not a pixel or two off.
@@ -723,6 +779,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
             element={element}
             busy={job && busyOf(job)}
             onOpenThread={thread && (() => openThread(element))}
+            nudge={thread && nudges[thread.id]}
           />
         ),
       )}
@@ -738,7 +795,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       {selected && selectedRect && (
         <>
           {/* Grid containers also show their grid lines, under the selection
-              highlight and the gap stripes; their numbers go on top (below).
+              highlight and the gap stripes; their numbers go on top (after the hover, below).
               A grid item shows its parent's grid (orParent). */}
           {!hideSelection && <GridOverlay element={selected.element} part="lines" orParent />}
           {/* While some properties are edited (padding…) their areas replace the
@@ -759,7 +816,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           {/* On every selected element: an edit changes them all (only the first's showed before). */}
           {inspected &&
             [selected.element, ...others].map((element) => <BoxAreas key={elementKey(element)} element={element} areas={inspected} />)}
-          {!hideSelection && <GridOverlay element={selected.element} part="numbers" orParent />}
           {/* The other selected elements: the selection's outline, and dots. */}
           {!bare &&
             others.map((element) => <SelectedOutline key={elementKey(element)} element={element} working={workingOn(element)} />)}
@@ -768,14 +824,15 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           {!hideSelection && (
             <SelectionActions
               rect={selectedRect}
-              selected
               domOpen={domOpen}
+              commentOpen={commenting}
               similar={similar}
               // Several selected: no Show in DOM (it would point at the first one only); the tree marks them all.
               onShowInDom={others.length ? undefined : () => setDomOpen((open) => !open)}
               busy={selectedBusy}
-              // A thread waiting for the designer: its icon switches to Comment, which opens it.
-              onOpenThread={selectedThread ? () => setTool("comment") : undefined}
+              // A thread on the element: its icon switches to Comment, which opens it, and back to Select, which closes it.
+              onOpenThread={selectedThread ? () => setTool(commenting ? "select" : "comment") : undefined}
+              nudge={selectedThread ? nudges[selectedThread.id] : undefined}
             />
           )}
           {commenting ? (
@@ -810,11 +867,32 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
                       dismiss();
                       // A little celebration, from Mark as solved (the widget is gone, so App draws it).
                       if (from) setBursts((all) => [...all, { key: ++burstKey.current, from }]);
+                      // And its sound, with mountPilot's `sounds` (the button or Option+Enter alike).
+                      playSound("solved");
                     }
                   : undefined
               }
-              // Adjust by hand: Select keeps the selection (the thread's elements), so the dialog opens on them.
-              onAdjust={() => setTool("select")}
+              // Adjust by hand: Select keeps the selection (the thread's elements), so the dialog opens on them. After All
+              // of them, every look-alike joins it: the designer chose them all, so a tweak goes to each.
+              onAdjust={(allCopies) => {
+                const found = (allCopies ?? []).map((t) => findTarget(t)).filter(isEditable);
+                if (found.length > 1) setOthers(found.filter((e) => e !== selected.element));
+                setTool("select");
+              }}
+              // What the agent added (shown or not): all of it selected, and the DOM tree open on it. Comment stays on (the
+              // owner's call: a thread got here, so the comment box opens on them; Select is the designer's to pick).
+              onShowAdded={(added) => {
+                const found = added.map((t) => findTarget(t)).filter(isEditable);
+                const [first, ...rest] = found;
+                if (!first) return;
+                onReattach?.();
+                // The window only, never the page's own containers (dom/reveal.ts).
+                void revealInWindow(first);
+                setSelected((prev) => ({ element: first, key: (prev?.key ?? 0) + 1, from: "dom" }));
+                setOthers(rest);
+                setLatest(first);
+                setDomOpen(true);
+              }}
               onClose={dismiss}
               autoFocus={selected.from !== "dom"}
               variantOn={(jobId) => session?.variantOn(jobId) ?? null}
@@ -891,6 +969,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           <GridOverlay element={hovered} part="lines" />
         </>
       )}
+      {/* The selection's grid numbers, after the hover: on top of a hovered parent's padding, margin and lines. */}
+      {selected && selectedRect && !hideSelection && <GridOverlay element={selected.element} part="numbers" orParent />}
       {/* The selection's corner dots, after the hover: on top of a hovered parent's lines. Measuring (Alt), none, with either tool. */}
       {selected && selectedRect && !measuring && (commenting || !hideSelection) && (
         <Highlight element={selected.element} rect={selectedRect} variant="dots" label={false} />
@@ -900,6 +980,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         <DomTree
           selected={selected?.element ?? null}
           also={others}
+          pseudo={pseudoPill(defaultState ? [] : states)}
           onHover={hoverInDom}
           onSelect={pickFromDom}
           onClose={() => setDomOpen(false)}
@@ -922,7 +1003,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         sendCount={sendCount}
         onSend={sendChanges}
         discardCount={session?.unsent ?? history.changes({ unsent: true }).length}
-        onDiscard={() => (session ? session.discard() : history.discard())}
+        onDiscard={() => {
+          if (session) session.discard();
+          else history.discard();
+          playSound("discard");
+        }}
         pending={running}
         alerts={toolbarAlerts}
         onNextJob={nextJob}
@@ -984,13 +1069,13 @@ export function toolShortcut(code: string): Exclude<Tool, null> | null {
  * top-right corner a job's loader (hover for an X that cancels it) and the
  * comment icon of an unresolved thread (which opens it).
  */
-function CornerMarks({ element, busy, onOpenThread }: { element: Element; busy?: Busy; onOpenThread?(): void }) {
+function CornerMarks({ element, busy, onOpenThread, nudge }: { element: Element; busy?: Busy; onOpenThread?(): void; nudge?: number }) {
   const rect = useElementRect(element);
   if (!rect) return null;
   return (
     <>
       <Highlight element={element} rect={rect} variant="busy" label={false} working={!!busy && !busy.stuck} />
-      <SelectionActions rect={rect} busy={busy} onOpenThread={onOpenThread} />
+      <SelectionActions rect={rect} busy={busy} onOpenThread={onOpenThread} nudge={nudge} />
     </>
   );
 }
@@ -1013,6 +1098,8 @@ const HOVER_AREAS: BoxArea[] = [
 
 /** How long the jobs button's flash lasts, in ms (Highlight.css, `flash`). */
 const FLASH_MS = 900;
+/** How long a comment icon's wiggle lasts (0.8s, SelectionActions.css), and a little more: then it's gone. */
+const NUDGE_MS = 1000;
 
 /** Another selected element (several selected): the selection's outline, no label, no actions. */
 function SelectedOutline({ element, working }: { element: Element; working: boolean }) {
@@ -1055,4 +1142,9 @@ function toReference(o: MentionOption): CommentReference[] {
   const target = o.element?.isConnected ? describeElement(o.element) : undefined;
   if (o.group === "Components") return [{ kind: "component", name: o.label, ...(target ? { target } : {}), ...(o.source ? { source: o.source } : {}) }];
   return target ? [{ kind: "element", name: o.label, target }] : [];
+}
+
+/** The before / after pill that's on, as the DOM tree's rows name it (`::before`); null with neither. */
+function pseudoPill(states: readonly ElementState[]): "::before" | "::after" | null {
+  return states.includes("before") ? "::before" : states.includes("after") ? "::after" : null;
 }

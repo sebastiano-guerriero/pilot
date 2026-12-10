@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type GridModel, drawnPositions, gapRects, gridLines, parseTracks } from "./gridLines.ts";
+import { type GridModel, drawnLines, drawnPositions, gapRects, gridLines, parseTracks } from "./gridLines.ts";
 
 describe("parseTracks", () => {
   it("reads resolved track sizes, ignoring line names", () => {
@@ -91,5 +91,44 @@ describe("drawnPositions", () => {
 
   it("keeps outer lines inside padding", () => {
     expect(drawnPositions({ number: 1, start: 124, end: 124 }, 100, 400)).toEqual([124]);
+  });
+});
+
+describe("drawnLines", () => {
+  // A padded card (64px all round, border box 0..1430 × 0..680) with one 576px
+  // column (minmax(0, 36rem)) in a 1302px content box, and 4 rows of 100.
+  const card: GridModel = {
+    box: { left: 0, top: 0, width: 1430, height: 680 },
+    content: { left: 64, top: 64, width: 1302, height: 552 },
+    columns: gridLines({ start: 64, size: 1302, tracks: [576], gap: 0, align: "normal" }),
+    rows: gridLines({ start: 64, size: 552, tracks: [100, 100, 100, 100], gap: 0, align: "normal" }),
+  };
+
+  it("draws every line of a padded grid, the last column line included", () => {
+    const columns = drawnLines(card).filter((l) => l.axis === "column");
+    expect(columns.map((l) => [l.number, l.at])).toEqual([
+      [1, 64],
+      [2, 640],
+    ]);
+    expect(drawnLines(card).filter((l) => l.axis === "row").map((l) => l.number)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("runs the lines across the tracks, not past the grid's last line into the rest of the content box", () => {
+    for (const row of drawnLines(card).filter((l) => l.axis === "row")) {
+      expect([row.from, row.to]).toEqual([64, 640]);
+    }
+    for (const column of drawnLines(card).filter((l) => l.axis === "column")) {
+      expect([column.from, column.to]).toEqual([64, 464]);
+    }
+  });
+
+  it("tracks filling a box without padding: the outer lines are the outline, the inner ones run edge to edge", () => {
+    const flush: GridModel = {
+      box: { left: 0, top: 0, width: 300, height: 100 },
+      content: { left: 0, top: 0, width: 300, height: 100 },
+      columns: gridLines({ start: 0, size: 300, tracks: [100, 200], gap: 0, align: "normal" }),
+      rows: gridLines({ start: 0, size: 100, tracks: [100], gap: 0, align: "normal" }),
+    };
+    expect(drawnLines(flush)).toEqual([{ axis: "column", number: 2, at: 100, from: 0, to: 100 }]);
   });
 });

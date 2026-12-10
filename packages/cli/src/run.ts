@@ -704,7 +704,7 @@ function describeJob(job: Job): string {
     return `${follow}comment on ${nameOf(request.target)}: "${latest.length > 60 ? `${latest.slice(0, 60)}…` : latest}"`;
   }
   if (request) return `${follow}${request.kind} on ${requestTargets(request).map(nameOf).join(", ")}`;
-  const changes = job.changeSet.edits.reduce((n, e) => n + e.changes.length + (e.texts?.length ?? 0), 0);
+  const changes = job.changeSet.edits.reduce((n, e) => n + e.changes.length + (e.texts?.length ?? 0) + (e.attributes?.length ?? 0), 0);
   return `${follow}${changes} change${changes === 1 ? "" : "s"} on ${job.changeSet.edits.map((e) => nameOf(e.target)).join(", ")}`;
 }
 

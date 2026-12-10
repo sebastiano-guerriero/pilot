@@ -261,12 +261,27 @@ export interface TextChange {
   to: string;
 }
 
+/**
+ * An image's attribute the designer changed (the Image section, for an
+ * `<img>`): `src`, the image it shows (an address on the site, as the page
+ * loads it: `/images/hero.jpg`), or `alt`, what a screen reader says for it.
+ * For every width and state.
+ */
+export interface AttributeChange {
+  name: "src" | "alt";
+  /** The attribute as the page's code gives it; absent when the element has none. */
+  from?: string;
+  to: string;
+}
+
 export interface ElementEdit {
   target: ElementTarget;
-  /** CSS changes; empty when only the text changed. */
+  /** CSS changes; empty when only the text or an attribute changed. */
   changes: StyleChange[];
   /** New texts for the element, when the designer edited them (one per text run). */
   texts?: TextChange[];
+  /** An image's new `src` or `alt` (see AttributeChange). */
+  attributes?: AttributeChange[];
 }
 
 /**

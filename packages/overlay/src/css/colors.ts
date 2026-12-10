@@ -1,4 +1,4 @@
-import { withVars } from "./values.ts";
+import { bareToken, withVars } from "./values.ts";
 /**
  * Colors, as the color editor shows and writes them: a color and an opacity
  * (0–100), edited in two fields, written back as one CSS value.
@@ -53,14 +53,27 @@ export function joinColor(color: string, opacity: number | null): string {
 }
 
 /**
+ * A color as the fields show it (the owner's call, 2026-12-02): a hex in capitals without its # (`#0f172a` →
+ * `0F172A`; with `hash`, a tooltip's, `#0F172A`); anything else as written, a variable by its name (bareToken).
+ * What's written to the page stays as it was: this is only how it reads.
+ */
+export function colorText(color: string, { hash = false } = {}): string {
+  const c = bareToken(color.trim());
+  if (!/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c)) return c;
+  return `${hash ? "#" : ""}${c.slice(1).toUpperCase()}`;
+}
+
+/**
  * What's typed in the color field, as a color: hex with or without `#`, in
- * 3, 4, 6 or 8 digits (`000`, `#000000`, `00000080`); or any other CSS color
+ * 1 (repeated: `f` is `#ffffff`, the owner's ask), 3, 4, 6 or 8 digits (`000`, `#000000`, `00000080`); or any other CSS color
  * the browser accepts, as typed. Null for anything else. A hex with alpha
  * keeps its alpha (splitColor takes it apart).
  */
 export function parseColor(text: string): string | null {
   const t = withVars(text.trim()); // a token typed by its name, as the field shows it
   if (!t) return null;
+  const single = /^#?([0-9a-f])$/i.exec(t)?.[1];
+  if (single) return `#${single.toLowerCase().repeat(6)}`;
   const hex = expandHex(t);
   if (hex) return hex;
   if (/^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|var|light-dark)\(.+\)$/i.test(t) || /^[a-z]+$/i.test(t)) {

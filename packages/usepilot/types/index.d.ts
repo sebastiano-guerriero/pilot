@@ -22,6 +22,14 @@ export interface PilotOptions {
    * `npx usepilot init`. `npx usepilot` runs for its own project's pages only.
    */
   project?: string;
+  /**
+   * Play a short sound when changes are sent or discarded, when a job is done, when the
+   * agent replies in a thread (or asks something), when something's stuck,
+   * and when a comment is marked solved; and soft clicks while a field's
+   * wheel or dial is dragged. Default false. Sounds play once the page has
+   * had a click or a key.
+   */
+  sounds?: boolean;
 }
 
 export interface PilotInstance {

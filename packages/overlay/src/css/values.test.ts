@@ -22,6 +22,15 @@ describe("parseValue", () => {
     expect(stepValue("will-change", "opacity", 1, undefined)).toBeNull();
   });
 
+  it("position and size (background's): a variable or math as one of the parts", () => {
+    expect(parseValue("background-position", "var(--space-4) center")).toBe("var(--space-4) center");
+    expect(parseValue("background-position", "calc(100% - 10px) top")).toBe("calc(100% - 10px) top");
+    expect(parseValue("background-size", "var(--space-4) 20")).toBe("var(--space-4) 20px");
+    expect(parseValue("background-size", "50%_auto")).toBe("50% auto");
+    expect(parseValue("background-size", "10px 20px 30px")).toBeNull();
+    expect(parseValue("background-size", "abc")).toBeNull();
+  });
+
   it("position (object-position): sides, lengths and percentages, Tailwind's _ as a space", () => {
     expect(parseValue("object-position", "Top Left")).toBe("top left");
     expect(parseValue("object-position", "25%_75%")).toBe("25% 75%");
@@ -156,9 +165,31 @@ describe("CSS property db", () => {
 
 describe("scrubIncrement", () => {
   it("0.1 for font-relative units, 1 otherwise", () => {
-    expect(["2rem", "1.5em", "3lh", "12px", "50%", "10vw", "", "auto"].map(scrubIncrement)).toEqual([
+    expect(["2rem", "1.5em", "3lh", "12px", "50%", "10vw", "", "auto"].map((t) => scrubIncrement(t))).toEqual([
       0.1, 0.1, 0.1, 1, 1, 1, 1, 1,
     ]);
+  });
+
+  it("a property's own step where 1 is too coarse: letter-spacing by 0.1px, 0.01em; from empty or normal, in px", () => {
+    expect(["1px", "0.05em", "0.02rem", "", "normal", "2ch"].map((t) => scrubIncrement(t, "letter-spacing"))).toEqual([0.1, 0.01, 0.01, 0.1, 0.1, 0.1]);
+    // Others as before.
+    expect(scrubIncrement("12px", "padding-top")).toBe(1);
+  });
+});
+
+describe("stepping keeps the value's decimals", () => {
+  it("0.025em by 0.01 is 0.035em up and 0.015em down, never rounded to 0.04 or 0.02", () => {
+    expect(stepValue("letter-spacing", "0.025em", 0.01, undefined)).toBe("0.035em");
+    expect(stepValue("letter-spacing", "0.025em", -0.01, undefined)).toBe("0.015em");
+    expect(stepValue("letter-spacing", "0.025em", -0.03, undefined)).toBe("-0.005em");
+    // Many steps at once (a drag's total): no floating-point noise.
+    expect(stepValue("letter-spacing", "0.025em", 7 * 0.01, undefined)).toBe("0.095em");
+    expect(stepValue("padding-top", "1.5rem", 3 * 0.1, undefined)).toBe("1.8rem");
+    expect(stepValue("padding-top", "12.125px", 1, undefined)).toBe("13.125px");
+  });
+
+  it("a computed value (an empty field) still steps from 2 decimals", () => {
+    expect(stepValue("padding-top", "", 1, "16.66667px")).toBe("17.67px");
   });
 });
 

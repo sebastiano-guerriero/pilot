@@ -2,11 +2,13 @@
 # its docs say, never signed in, its sign-in run as Pilot runs it (no terminal, nothing typed), and stopped after a
 # moment. Pilot can help only when it prints its page's address and waits for the browser. No secrets, no agent
 # runs. On macOS too: it can't run on a machine someone uses (it would start a real sign-in there). Runs on pushes
-# that change how agents are run or signed in, or by hand (Actions → Sign-in → Run workflow).
+# that change how agents are run or signed in, or by hand (Actions → Sign-in → Run workflow). Branch pushes only:
+# GitHub ignores `paths` for a tag push, so every release ran it.
 name: Sign-in
 
 on:
   push:
+    branches: ["**"]
     paths:
       - scripts/sign-in-check.mjs
       - .github/workflows/sign-in.yml

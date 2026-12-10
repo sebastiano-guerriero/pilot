@@ -2,11 +2,11 @@ import type { CommentAction } from "@pilot/protocol";
 
 /**
  * What the comment box's `/` menu offers: the designer's skills (see
- * matchSkills), after Pilot's own, listed as skills: pilot-variants first,
- * then Props, on a component's instance (Pilot's name in the row's corner,
- * where a skill's author goes), then pilot-make-responsive,
- * pilot-break-and-fix and pilot-make-accessible (named as skills): Pilot's
- * own tasks, each checked by Pilot on the page. The rest of Pilot's tasks
+ * matchSkills), after Pilot's own, all named as skills (no author in the
+ * row's corner): pilot-props, on a component's instance, then
+ * pilot-variants, pilot-make-responsive, pilot-break-and-fix and
+ * pilot-make-accessible: Pilot's own tasks, each checked by Pilot on the
+ * page. The rest of Pilot's tasks
  * (Break and fix) and the previews of what was planned left the menu (the
  * owner's call, 2026-11-24): the designer's skills, their team's own
  * workflows, are what `/` is for. `/` at the start of any word opens it
@@ -30,26 +30,24 @@ export interface Action {
   also?: string[];
 }
 
-/** Who made Pilot's own (the row's corner, as a skill's author). */
-export const PILOT_AUTHOR = "Pilot";
-
 export const ACTIONS: Action[] = [
   {
-    // First of Pilot's (the owner's call, 2026-12-04). The agent proposes versions as plain CSS (no code); Pilot
+    // Named as a skill, as the tasks below (the owner's call, 2026-12-04; it was "Props", with Pilot in the corner).
+    // First on a component's instance, pilot-variants right after it (the owner's call, 2026-12-10).
+    id: "props",
+    command: "pilot-props",
+    name: "pilot-props",
+    description: "Change the component's props from a list",
+    forComponent: true,
+  },
+  {
+    // First of Pilot's tasks (the owner's call, 2026-12-04). The agent proposes versions as plain CSS (no code); Pilot
     // shows them on the page and checks each.
     id: "variants",
     command: "pilot-variants",
     name: "pilot-variants",
     description: "Three versions to try on the page, compared by Pilot's checks",
     also: ["versions"],
-  },
-  {
-    id: "props",
-    command: "props",
-    name: "Props",
-    description: "Change the component's props from a list",
-    forComponent: true,
-    author: PILOT_AUTHOR,
   },
   {
     // Named as a skill is, Pilot's in the name (the owner's call, 2026-11-30): it reads as one of the designer's
@@ -96,7 +94,7 @@ export function withoutQuery(text: string, at: { start: number; query: string })
 /** The actions for what's typed after `/`: by command or name, those that start with it first. */
 export function matchActions(typed: string, context: { component?: boolean } = {}): Action[] {
   const query = typed.toLowerCase();
-  // A component's (Props) only on a component's instance, right after pilot-variants: it's what that selection is most likely for.
+  // A component's (pilot-props) only on a component's instance, and first there, pilot-variants right after: it's what that selection is most likely for.
   const offered = ACTIONS.filter((a) => !a.forComponent || context.component);
   if (!query) return offered;
   // A word of its name or command finds it, as a skill's (`responsive`, `make`, `pilot`).
@@ -106,19 +104,18 @@ export function matchActions(typed: string, context: { component?: boolean } = {
   return [...starts, ...contains];
 }
 
-/** What's typed for an action (`props`; a task asked before they left the menu, by its kind): a sent message shows it as `/props`. */
+/** What's typed for an action (`pilot-props`; a task asked before they left the menu, by its kind): a sent message shows it as `/pilot-props`. */
 export function actionCommand(id: CommentAction): string {
   return ACTIONS.find((a) => a.id === id)?.command ?? id;
 }
 
-/** An action's name, for its chip ("Props"). */
+/** An action's name, for its chip ("pilot-props"). */
 export function actionName(id: CommentAction): string {
   return ACTIONS.find((a) => a.id === id)?.name ?? id;
 }
 
 /**
- * The agent's skills for what's typed after `/`, listed after Props (on a
- * component), in the same rows: by name, those whose name (or a word of it: `ui` finds
+ * The agent's skills for what's typed after `/`, listed after Pilot's own, in the same rows: by name, those whose name (or a word of it: `ui` finds
  * `better-ui`) starts with it first. Names only: a description says what a
  * skill is for, not what it's called.
  */

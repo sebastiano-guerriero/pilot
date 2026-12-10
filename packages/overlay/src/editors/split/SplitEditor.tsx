@@ -201,13 +201,12 @@ export function SplitEditor({
     return computed && Number.isFinite(Number.parseFloat(computed)) ? computed : "0px";
   };
 
-  // The one value: written as the shorthand; cleared on every part (each a
-  // removal where the page sets it), as one undo step.
+  // The one value: written as the shorthand; cleared as the shorthand, which
+  // takes its parts with it (the dialog's applyChange: the parts the page
+  // declares on their own are removals of their own).
   const commitAll = (text: string) => {
     if (!text.trim()) {
-      const gesture = {};
-      onChange(config.shorthand, "", { gesture });
-      for (const p of parts) onChange(p.property, "", { gesture });
+      onChange(config.shorthand, "");
       return;
     }
     const next = parseValue(first.property, text);

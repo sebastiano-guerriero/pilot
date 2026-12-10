@@ -8,6 +8,7 @@ import { currentStyle, tokensNow } from "../dom/currentStyle.ts";
 import { similarOf } from "../dom/similar.ts";
 import { innerElements } from "../dom/inside.ts";
 import { describeElement } from "../dom/target.ts";
+import { attributeOf, attributeValue, pageAttribute } from "../dom/attributes.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
 import { sourceOf } from "./clear.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
@@ -23,6 +24,7 @@ import type { EditHistory, RecordedChange } from "./history.ts";
  * - `widths`, when the change is for some widths only.
  * - `equivalents`: the page's tokens and classes that give the new value now.
  * - Text changes are the edit's `texts`: per text run, the page's own text and the new one.
+ * - An image's `src` and `alt` are its `attributes`: the page's own and the new one.
  * Elements still on the page are described afresh; one that isn't (another
  * page of the app, or re-rendered) keeps the description taken when it was
  * first changed. `unsent`: only the changes not sent to the agent yet (what
@@ -41,6 +43,13 @@ export function buildChangeSet(
     if (!edit) {
       edit = { target: element.isConnected ? describeElement(element) : change.target, changes: [] };
       edits.set(element, edit);
+    }
+    const name = attributeOf(property);
+    if (name) {
+      // The page's own (Pilot never sets it), or as it was when changed for an element that isn't on the page.
+      const from = element.isConnected ? pageAttribute(element, name) : (change.from ?? null);
+      (edit.attributes ??= []).push({ name, ...(from !== null ? { from } : {}), to: attributeValue(value) });
+      continue;
     }
     const run = textRunOf(property);
     if (run !== null) {

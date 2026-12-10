@@ -2,6 +2,7 @@ import type { WidthCheck } from "./bridge.ts";
 import { attachmentKind, mentionText, requestTargets } from "./types.ts";
 import type {
   AccessibleRequest,
+  AttributeChange,
   BreakFixRequest,
   ChangeSet,
   CommentAction,
@@ -102,7 +103,13 @@ function advancedTask(): string {
  */
 const DESIGN_INTENT =
   "**These are design instructions, not code**: the designer's intent, shown as plain CSS values. Use your judgment and write production code the way this project already styles things, whatever it uses (Tailwind, CSS or Sass modules, StyleX, vanilla-extract, Panda, styled-components, Emotion, a component library's props…). First look at how each element's component is styled, and follow that: its tokens and scale, its variants and props, and the rule that already styles it rather than a new override.";
-const PRODUCTION_CODE = "No inline styles, no new `!important` (keep the ones the project has), no hard-coded values where a token or utility fits.";
+/**
+ * The designer's units are theirs (the owner's call, 2026-12-07): a lab written in rem had every px edit come back
+ * as rem, its fields then showing `12.5rem` for the `200px` typed. Tokens are another matter: one with the same
+ * value is still used.
+ */
+const PRODUCTION_CODE =
+  "No inline styles, no new `!important` (keep the ones the project has), no hard-coded values where a token or utility fits. A value no token matches keeps the designer's unit (`200px` stays `200px`, not `12.5rem`), whatever unit the project usually writes: the unit is their choice, not a convention to translate.";
 /**
  * The answers to "all of them, or only this one?" (shared code the
  * designer changed in only some copies), and what each asks of the code,
@@ -110,16 +117,20 @@ const PRODUCTION_CODE = "No inline styles, no new `!important` (keep the ones th
  * buttons, short enough to sit on one line.
  */
 export const SHARED_CHOICES = {
-  all: { label: "All of them", means: "change the component (or the shared code) itself, so every instance gets it." },
+  all: {
+    label: "All of them",
+    means:
+      "every one gets it: change the component (or the shared code) itself, taking out what you added for this one alone. Copies with no component (plain HTML, repeated by hand): every look-alike on this page, not other pages.",
+  },
   one: {
     label: "Only this",
     means:
-      "change it where this instance is used, with what the component already accepts: classes passed through its `className` (merged the way the project does, `cn`, `twMerge`), or one of its props. If it accepts neither, add the smallest pass-through (accept a `className`), not a variant. Never inline styles.",
+      "only this one keeps it, changed where this instance is used, with what the component already accepts: classes passed through its `className` (merged the way the project does, `cn`, `twMerge`), or one of its props. If it accepts neither, add the smallest pass-through (accept a `className`), not a variant. Never inline styles. If it's so already, there's nothing more to change.",
   },
   variant: {
     label: "New variant",
     means:
-      "add a named option to the component, the way it defines its variants (a `cva` variant, a `variant` or `size` prop, a modifier class), named for its purpose, and use it here. Say its name in your notes.",
+      "add a named option to the component, the way it defines its variants (a `cva` variant, a `variant` or `size` prop, a modifier class), named for its purpose, and use it here in place of the one-off change. Say its name in your notes.",
   },
 } as const;
 
@@ -131,16 +142,19 @@ export function sharedChoiceMeaning(answer: string): string | null {
 }
 
 /**
- * Shared code the designer changed in only some copies: the agent asks
- * (in its reply, or a run's `pilot` block) rather than guess, unless the designer already
- * said. Every job says it, edits, comments and tasks alike; Pilot counts
- * each element's look-alikes.
+ * Look-alikes the job leaves out: the agent changes only the designer's
+ * copies, then asks whether the others get it too (in its reply, or a run's
+ * `pilot` block), whether they share code or are repeated by hand, unless the
+ * designer already said. Every job says it, edits, comments and tasks alike;
+ * Pilot counts each element's look-alikes. The owner's call, 2026-12-03:
+ * before, it asked only for shared code, leaving that part unchanged until
+ * the answer, so plain HTML's copies never brought the question.
  */
 function sharedCode(): string {
   return [
-    `**Shared code, only some copies:** an element's "Look-alikes" line counts the elements like it that this job leaves out (other instances of its component, or the same part of other copies). If they come from the same code (a shared component, a loop over data), and the designer didn't say which they meant, don't guess: do the rest of the job, leave that part, and ask in one short sentence, the component's name in **bold**, with three choices, your suggestion first: "${SHARED_CHOICES.all.label}", "${SHARED_CHOICES.one.label}", "${SHARED_CHOICES.variant.label}" (as the question in your reply's \`pilot\` block). Start it by saying that part hasn't changed yet (the page shows nothing new for it until they answer), and ask about what the designer did: "only this one" for a comment or a task, "only the ones you changed" for their edits ("Not changed yet: every **FeatureCard**, or only this one?"). Their answer comes back to you as this job. You can ask once per job: when it changes some copies of several components (or several parts that repeat), ask one question naming each in **bold** ("Not changed yet: every **PlanCard** and **FeatureCard**, or only the ones you changed?"), leave all those parts until the answer, and apply it to each.`,
+    `**Look-alikes left out:** an element's "Look-alikes" line counts the elements like it that this job leaves out (other instances of its component, or the same part of other copies). The designer changed only some copies: change only those, then ask whether the others get it too. Only those: in a component, where this instance is used (what "${SHARED_CHOICES.one.label}" below says); copies written out one by one (plain HTML), this copy's own markup and classes, not a class or rule the others share; in a loop over data, this item alone. Then ask in one short sentence, the component's name (or what the copies are: the tags, the cards) in **bold**, with three choices, your suggestion first: "${SHARED_CHOICES.all.label}", "${SHARED_CHOICES.one.label}", "${SHARED_CHOICES.variant.label}" (as the question in your reply's \`pilot\` block), saying what you did: "only this one" for a comment or a task, "only the ones you changed" for their edits ("Changed only this one: every **FeatureCard** too?"). Ask it in both cases: copies that share code, and copies repeated by hand. Their answer comes back to you as this job. You can ask once per job: when it changes some copies of several components (or several parts that repeat), ask one question naming each in **bold** ("Changed only the ones you changed: every **PlanCard** and **FeatureCard** too?"), and apply the answer to each.`,
     ...Object.values(SHARED_CHOICES).map((c) => `**${c.label}**: ${c.means}`),
-    'Don\'t ask when the designer already said (in the comment or note: "only here", "every card", "as a variant"), or when nothing else uses that code: just change it.',
+    'Don\'t ask when the designer already said (in the comment or note: "only here", "every card", "as a variant"): do what they said.',
     `**Every copy in the job:** an element's "Every instance" line means the designer picked every instance of its component on the page together (with Pilot's Select similar, or one by one): they mean the component. Change the component itself, in its own file, so the change reaches wherever it's used, other pages included: not each instance where it's used, not a new variant, and don't ask. An "Every copy" line (no component: copies Pilot matched by the page's structure, plain HTML) means every one on this page only: change them here; if the only way is code other pages share too (a class in a global stylesheet, a partial or include), ask first, with the three choices above, before changing it there.`,
   ].join(" ");
 }
@@ -343,7 +357,7 @@ function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): str
   if (request.references?.length) lines.push("", ...referenceLines(request.references));
   lines.push("", ...elementsSection(request), "", "## What Pilot's audit found", "");
   if (!request.found)
-    lines.push("Pilot couldn't audit a copy of the page this time. Check contrast, names, focus, tap targets and motion from the code, then review it (step 2).");
+    lines.push("Pilot couldn't audit a copy of the page this time. Check contrast, names, images without `alt`, focus, tap targets and motion from the code, then review it (step 2).");
   else if (!request.found.length)
     lines.push(`Pilot audited a copy of the page${tested}: nothing it measures needs fixing. Review the code (step 2) and fix only what it finds.`);
   else lines.push(`Pilot audited a copy of the page${tested}. Fix each of these:`, "", ...request.found.map((f) => `- ${f}`));
@@ -353,14 +367,15 @@ function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): str
     "",
     "1. **Fix what Pilot found**, the way this project does it (its utilities, its components, its tokens):",
     "   - **Contrast:** change the text color (or, when the text color is the brand's, the background) to the nearest shade that passes, in the project's palette or tokens, keeping the hue. Check it in both color schemes when the project has a dark mode. Say each color you changed, old → new, in your reply: the designer decides brand colors.",
-    "   - **Names:** an `aria-label` for controls with only an icon (and `aria-hidden=\"true\"` on the icon); `alt` text for meaningful images, saying what they show or do, and `alt=\"\"` for decorative ones; a `<label>` for each field (visually hidden with the project's `sr-only` utility when there's no visible one; a placeholder isn't a label). Never add visible text without asking.",
+    "   - **Names:** an `aria-label` for controls with only an icon (and `aria-hidden=\"true\"` on the icon); a `<label>` for each field (visually hidden with the project's `sr-only` utility when there's no visible one; a placeholder isn't a label). Never add visible text without asking.",
+    "   - **Images without `alt`:** give every one an `alt`. A meaningful image gets a short phrase saying what it shows, from the image itself (open its file to look at it if you can), its file name and what's around it (a caption, a heading, the product or person it's for); an image in a link or a button says where it goes or what it does instead. A decorative one (an ornament, or one that repeats the text beside it) gets `alt=\"\"`. Where the images come from data (a list, a CMS, props), write the `alt` from the same data (the product's name), not one fixed text for all. List each `alt` you wrote in your reply, so the designer can check the wording.",
     "   - **Focus:** a visible `:focus-visible` style (`focus-visible:` in Tailwind) for everything that can be tabbed to, in the project's style (its ring or outline utilities); don't remove the browser's outline without a replacement.",
     "   - **Tap targets:** make the hit area at least 24×24px on phones **without changing how it looks or moving anything**: a transparent pseudo-element over it (`after:absolute after:-inset-2`, with `relative` on the control), never a bigger visible control or new spacing.",
     "   - **Motion:** keep animations for people who haven't asked for reduced motion (`motion-safe:`, or a `prefers-reduced-motion` media query) and stop or shorten them for those who have.",
     "   Then see your focus styles focused and your colors on the page, if this run lets you look (how is at the end), and fix what doesn't look right.",
     "2. **Review the code for what Pilot can't measure**, in these elements only: clickable `div`s or `span`s that should be a `button` or a link (with the keyboard working); ARIA that's wrong or redundant (a `role` without its required states, `aria-hidden` on something focusable, ARIA where a native element would do); headings out of order; link text that says nothing out of context (\"click here\", \"read more\" without a visible or hidden label); state shown by color alone; form errors not tied to their field. Fix what's clearly wrong; ask about anything that would change how it looks.",
     "3. **Don't change the layout.** Every element must keep its size and position at every width: no new padding, margins, borders, font sizes or line heights, no wrapping or reordering, nothing added that takes space. Colors, focus styles, and attributes are fine. When you report it done, Pilot audits it again and compares every element's box at a phone width, each breakpoint and a wide desktop with before: anything moved or resized comes back to you, with what's left of the audit, once.",
-    "4. **Your reply is the designer's comment**: tell them what you changed, a short line per fix, grouped (contrast, names, focus, tap targets, motion, code), with each color change old → new; then anything they should decide or check. No preamble.",
+    "4. **Your reply is the designer's comment**: tell them what you changed, a short line per fix, grouped (contrast, names, alt text, focus, tap targets, motion, code), with each color change old → new; then anything they should decide or check. No preamble.",
     "",
     several > 1
       ? `Change only these elements and what they need. If they come from a shared component, fix it there, so every instance gets the fix, as long as its look doesn't change; ask before anything that would. ${firstChecked()}`
@@ -648,6 +663,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
     several > 1 ? "- Change only what the comment is about, on each of these elements." : "- Change only what the comment is about.",
     `- ${sharedCode()}`,
     "- **A question, not a change:** answer it, and change nothing.",
+    "- **Elements you add that won't show on the page as it is now** (empty, or shown only in a state: a closed menu's items, a tooltip on hover, a closed dialog): say in your reply what makes them show. Pilot offers the designer a button that selects what you added.",
     latest?.skill
       ? "- **Your notes are your reply in the designer's thread:** reply as the skill says (findings, a report, options to pick from), as long as it needs to be. Markdown shows (lists, bold, inline `code`, code blocks); headings show as bold lines."
       : "- **Your notes are your reply in the designer's thread, a small chat box for quick design back-and-forth:** keep it concise, like a chat message: what you changed, or your answer, or what you need from them, in a few short sentences at most. No headings, and not a report: the designer sees the result on the page.",
@@ -810,6 +826,11 @@ function insideLines(request: VariantsRequest, n: number): string[] {
 /** How to find an element: selector, text, source hint. */
 function targetLines(target: ElementTarget): string[] {
   const out = [`- Selector: \`${target.selector}\``];
+  // Selected where the page has nothing (an empty page, to build on): in a framework, the body is the HTML file it mounts in.
+  if (target.tag === "body")
+    out.push(
+      "- It's the page itself, its `<body>`: build what goes on it in the page's own code (the route's page, or the app's root component, what renders into `#root`, `#app` or the root layout), not in the `index.html` a framework app mounts into; only a site without one has its HTML file for that. Its style goes where the project styles the whole page.",
+    );
   if (target.text) out.push(`- Text: "${target.text}"`);
   if (target.source?.component || target.source?.file) {
     const { component, file, line } = target.source;
@@ -818,7 +839,11 @@ function targetLines(target: ElementTarget): string[] {
   }
   if (target.lookAlikes) {
     const of = target.lookAlikesOf ? `other instances of \`${target.lookAlikesOf}\`, the same part of each` : "the same part of other copies";
-    out.push(`- Look-alikes: ${target.lookAlikes} more on the page (${of}), not in this job`);
+    // What to do, said on the element itself too: a guideline far above it was skipped (a chip in a loop, changed
+    // for that one alone, without asking).
+    out.push(
+      `- Look-alikes: ${target.lookAlikes} more on the page (${of}), not in this job: change only this one, then ask whether they get it too (*Look-alikes left out*, above)`,
+    );
   }
   if (target.everyCopy) {
     out.push(
@@ -843,9 +868,10 @@ function styleLine(st: CurrentStyle): string {
 }
 
 function formatEdit(edit: ElementEdit, n: number): string[] {
-  const { target, changes, texts } = edit;
+  const { target, changes, texts, attributes } = edit;
   const out = [`## ${n}. \`${target.path}\``, "", ...targetLines(target)];
   if (texts?.length) out.push("", "Text (from → to):", "", ...texts.map((t) => `- ${JSON.stringify(t.from)} → ${JSON.stringify(t.to)}`));
+  if (attributes?.length) out.push("", ...attributeLines(attributes));
   if (!changes.length) return out;
   // The State column only when a change has one, so most prompts stay as they were.
   const withStates = changes.some((c) => c.states?.length);
@@ -864,6 +890,29 @@ function formatEdit(edit: ElementEdit, n: number): string[] {
     [c.removed && removalNote(c), mediaNote(c), conditionNote(c), importantNote(c), equivalentsNote(c)].filter((n): n is string => !!n),
   );
   if (notes.length) out.push("", ...notes.map((n) => `- ${n}`));
+  return out;
+}
+
+/**
+ * An image's `src` and `alt` changes (the Image section), with what each asks of the code: said only in a job that
+ * has one, so other prompts stay as they were.
+ */
+function attributeLines(attributes: readonly AttributeChange[]): string[] {
+  const out = [
+    "Image (from → to), for every width and state:",
+    "",
+    ...attributes.map((a) => `- \`${a.name}\`: ${a.from === undefined ? "*not set*" : JSON.stringify(a.from)} → ${JSON.stringify(a.to)}`),
+    "",
+  ];
+  if (attributes.some((a) => a.name === "src"))
+    out.push(
+      "- `src` is the image the designer picked, by its address on the site as the page loads it: a file in the folder the dev server serves at the root (`/images/hero.jpg` is `public/images/hero.jpg`, or `static/` in SvelteKit), or a built asset (`/assets/hero-a1b2c3.jpg`) whose name gives its source file away, imported the project's way. Change it where the image's address comes from (the markup, a prop, data, a CMS fixture), through the project's image component if it uses one (Next.js's `<Image>`), and keep `srcset`, `sizes`, `width` and `height` in line with the new image.",
+    );
+  if (attributes.some((a) => a.name === "alt"))
+    out.push("- `alt` is what a screen reader says for the image: set it as written, where the image's markup or props come from.");
+  if (attributes.some((a) => a.name === "alt" && a.to === ""))
+    out.push("- `alt` → `\"\"` marks the image decorative, so screen readers skip it: write `alt=\"\"`, the attribute kept and empty, never left out.");
+  out.push("- If the same image element is rendered elsewhere, change only this one's, unless the designer's note says otherwise.");
   return out;
 }
 

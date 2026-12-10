@@ -51,6 +51,11 @@ export interface PropertyEditor {
    * `display` doesn't find line-clamp.
    */
   reads?: string[];
+  /**
+   * Only for some elements: an image's own (src, alt) for an `<img>`. Elsewhere it isn't listed or found by
+   * the search. None: every element.
+   */
+  appliesTo?(element: Element): boolean;
   component: ComponentType<PropertyEditorProps>;
 }
 

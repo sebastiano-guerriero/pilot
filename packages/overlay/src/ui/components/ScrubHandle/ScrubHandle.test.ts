@@ -2,7 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { degreesOf, ScrubHandle, recoil } from "./ScrubHandle.tsx";
+import { degreesOf, ScrubHandle, recoil, wheelClicks, dialStarts } from "./ScrubHandle.tsx";
 
 const DEG_PER_PX = 22 / 3;
 
@@ -18,6 +18,41 @@ describe("recoil", () => {
     expect(recoil(50)).toBeGreaterThan(recoil(10));
     // Signed: below a minimum, it stretches down.
     expect(recoil(-10)).toBe(-recoil(10));
+  });
+});
+
+describe("wheelClicks", () => {
+  const lines = (before: number, now: number, clicked = before) => ({ before, now, clicked });
+
+  it("never clicks on a move where the number doesn't change, in range", () => {
+    // A line turning past the middle between two numbers: silent.
+    expect(wheelClicks(null, false, lines(0, 1))).toBe(false);
+    expect(wheelClicks(null, false, lines(0, 0))).toBe(false);
+  });
+
+  it("clicks on every change of a slow drag", () => {
+    expect(wheelClicks(60, false, lines(0, 0))).toBe(true);
+    expect(wheelClicks(25, false, lines(0, 0))).toBe(true);
+  });
+
+  it("clicks a faster drag's changes once a line has turned since the last click", () => {
+    expect(wheelClicks(10, false, lines(0, 0, 0))).toBe(false);
+    expect(wheelClicks(10, false, lines(1, 1, 0))).toBe(true);
+    expect(wheelClicks(10, false, lines(0, 1, 0))).toBe(true);
+  });
+
+  it("clicks per line while the number is held at a limit", () => {
+    expect(wheelClicks(null, true, lines(-1, -2))).toBe(true);
+    expect(wheelClicks(null, true, lines(-2, -2))).toBe(false);
+  });
+});
+
+describe("dialStarts", () => {
+  it("is the drag's first change only, never again after a pause, nor a move without a change", () => {
+    expect(dialStarts(5, false)).toBe(true);
+    expect(dialStarts(30, true)).toBe(false);
+    expect(dialStarts(2000, true)).toBe(false);
+    expect(dialStarts(null, false)).toBe(false);
   });
 });
 

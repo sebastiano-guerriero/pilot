@@ -16,9 +16,11 @@ pnpm dev
 | `pnpm build` | Builds `packages/*` (`overlay` with Vite, `cli` with tsup) |
 | `pnpm test` | Vitest across packages, plus the docs' links |
 | `pnpm typecheck` | `tsc` in every workspace package |
+| `.githooks/pre-push` | Runs `pnpm typecheck` and `pnpm test` before every push, and stops it if either fails: what the **Tests** workflow checks first, so a push doesn't turn CI red (the owner got its failure emails, 2026-12-08). `pnpm install` turns it on (`prepare`: [scripts/install-hooks.mjs](../scripts/install-hooks.mjs) sets `core.hooksPath`). Skip once with `git push --no-verify`. The workflow runs for branch pushes only: a release tag's commit was just tested on main (it ran twice per release) |
 | `pnpm dev:experiments` | The overlay's source on :5199 and the CLI rebuilt on change, for linked projects (below) |
 | `pnpm link-experiment <folder>` | Links another project to this checkout (below) |
-| `node scripts/agent-runs-check.mjs` | Checks that Pilot can run each agent's command-line tool here: a job, a resumed follow-up, what its chat would ask about (a file written outside the project) refused without the run hanging, and a skill picked from the `/` list used; the internet and shell commands shown, as the agent's settings say. `--agents claude,codex,cursor` picks them. The **Agent runs** workflow (`.github/workflows/agent-runs.yml`) runs it on Windows and Linux, with the repo secrets `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY` |
+| `node scripts/keyboard-audit.mjs` | Checks that every property can be edited from the keyboard alone, in the playground (`pnpm dev` first): *Keyboard audit*, below |
+| `node scripts/agent-runs-check.mjs` | Checks that Pilot can run each agent's command-line tool here: a job, a resumed follow-up, what its chat would ask about (a file written outside the project) refused without the run hanging, and a skill picked from the `/` list used; the internet and shell commands shown, as the agent's settings say. `--agents claude,codex,cursor` picks them. The **Agent runs** workflow (`.github/workflows/agent-runs.yml`) runs it on Windows and Linux, with the repo secrets `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY`, each run billed to them: on branch pushes that change how agents are run, or by hand. Never on tags (`branches` set): GitHub ignores `paths` for a tag push, so every release tag ran it, with real Codex runs billed to the OpenAI key (found 2026-12-03) |
 
 Before finishing a change, run `pnpm typecheck` and `pnpm test`.
 
@@ -43,6 +45,10 @@ The workspace packages (`@pilot/overlay`, `@pilot/protocol`, `@pilot/cli`) are i
 **The modifiers demo**, http://localhost:5180/modifiers.html ([modifiers.html](../apps/playground/modifiers.html)): components whose CSS changes at a breakpoint, in a state or under a condition, each with its rules shown under it, and the window's width live at the top: a padding at two breakpoints (768px, 1200px), a button with hover, focus-visible and active, a toggle whose dot changes under the parent's `data-checked`, a breakpoint nested in its rule, Tailwind-style utilities in a layer (`p-4 md:p-8`), a hover that changes at 768px and 1200px, inside `(hover: hover)` as Tailwind v4 writes `hover:` (`?select=.demo-chip`, then the hover pill), a card with a dark mode (`prefers-color-scheme`: `?select=.demo-theme`, then `dark:`), a quote mark drawn with `::before` (`?select=.demo-quote`, then `before:`) and a field's placeholder (`?select=.demo-input`, then `placeholder:`). To try how Pilot edits on top of the project's modifiers (base edits, the width chip, state pills, and the cue to come). The dialog opens on the padding card (`?select=` picks another).
 
 **The icon gallery**, http://localhost:5180/icons.html ([icons.html](../apps/playground/icons.html)): every icon in `ICONS` (`ui/components/Icon/Icon.tsx`), at 4× and at its own size, on Pilot's background, filtered by name, each with a **Copy SVG** button: as hex (the tokens' values, `currentColor` as contrast-high: what a design tool takes) or as written in `Icon.tsx` (tokens and `currentColor`). For redrawing icons; new ones go back into `ICONS` as usual.
+
+**The Tailwind colors page**, http://localhost:5180/tailwind.html?select=.tw-text ([tailwind.html](../apps/playground/tailwind.html)): a card on Tailwind v4's default colors as its theme writes them (oklch), a few long names among them (`--color-background-lightest`), for how the variables list shows colors and how wide it gets: type `color`, then the field's variable button.
+
+**The sounds page**, http://localhost:5180/sounds.html ([sounds.html](../apps/playground/sounds.html)): each of Pilot's sounds (`mountPilot({ sounds: true })`, [handoff.md](handoff.md), *Sounds*) with a button to play it, for tuning them in `sounds/synth.ts`, Pilot's wheel on a field from 0 to 100, and its dial on an angle, to drag for theirs. The playground plays them with `?sounds` in its address.
 
 **Designing the dialog.** Saving a CSS file reloads the page, which normally closes everything. To keep the dialog on screen while styling it, the playground mounts Pilot with a `dev` option ([apps/playground/src/main.ts](../apps/playground/src/main.ts)):
 
@@ -110,6 +116,17 @@ Pilot runs other people's command-line tools, and an update of one can change ho
 6. Stop a job from its loader: the terminal says it stopped.
 7. Sign the agent out (or pass an agent that isn't installed): the toolbar says what to run.
 8. With Pilot started by the dev server (the Vite plugin, `withPilot` or `usepilot dev`) and the agent signed out: Pilot opens anyway, Send opens the agent's sign-in page, and the job runs once you've signed in.
+
+## Keyboard audit
+
+Adding styles in Pilot should feel as fast as writing Tailwind classes, from the keyboard alone. `node scripts/keyboard-audit.mjs` checks it on the playground (`pnpm dev`, :5180; `--page` for another address or page), in a headless Chrome driven over the DevTools protocol, so its key presses are real ones and Tab moves the focus as it does for the designer (Chrome is found where it's installed; `--chrome <path>` otherwise). For every editor in the registry:
+
+- **landing**: each search term (its label, CSS properties, Tailwind's class names: `py`, `rounded-tl`, `border-t`), then Tab, and Enter: the focus must land in that editor, or a panel it opened.
+- **walk**: Tab from its first control on, until the focus leaves it: never stuck, never out of Pilot to the page.
+- **popovers**: Enter on each control that isn't a text field: a select opens on its trigger, a panel takes the focus; Esc closes it and gives the focus back.
+- **panels**: in each panel a control opens (a +, a color), Tab stays in it, and Enter on its controls likewise.
+
+`all` runs them all (about 20 minutes: it reloads the page for each popover), or name one. It prints each problem on a line and exits with 1 if there's any; everything it saw goes to a JSON file (`--out`). Editors shown only for some elements need one selected: `/keyboard.html?select=.kbd-image` (an image's), `.kbd-circle` (SVG), `.kbd-item` (a list's). Not in `pnpm test`: it needs the dev server and Chrome. Run it after changing how an editor takes or hands on the focus. The first run (2026-12-07) found a + whose Tab left Pilot for the page, selects that kept Tab, border queries that all landed on its width, the transition's rows taking no focus, and panels closing with the focus nowhere.
 
 ## Measuring the code search
 

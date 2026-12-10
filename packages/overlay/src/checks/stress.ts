@@ -19,6 +19,8 @@ interface Scenario {
   id: string;
   /** How a problem's line starts: "With long text". */
   name: string;
+  /** In Pilot's line in the reply, short: "long words". */
+  short: string;
   /** Only when the element has what it changes (images). */
   applies(root: Element): boolean;
   apply(root: Element, doc: Document): void;
@@ -86,6 +88,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "long-text",
     name: "long text",
+    short: "long text",
     applies: (root) => textNodes(root).length > 0,
     apply: (root) => {
       for (const node of textNodes(root)) node.nodeValue = lengthen(node.nodeValue ?? "");
@@ -94,6 +97,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "long-word",
     name: "a long word with no spaces (a URL)",
+    short: "long words",
     applies: (root) => textNodes(root).length > 0,
     apply: (root) => {
       for (const node of textNodes(root)) node.nodeValue = `${(node.nodeValue ?? "").trim()} ${LONG_WORD}`;
@@ -102,6 +106,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "many-items",
     name: "many more items",
+    short: "many items",
     applies: (root) => lists(root).length > 0,
     apply: (root) => {
       let added = 0;
@@ -117,18 +122,21 @@ const SCENARIOS: Scenario[] = [
   {
     id: "broken-images",
     name: "images that fail to load",
+    short: "broken images",
     applies: (root) => images(root).length + backgrounds(root).length > 0,
     apply: (root) => swapImages(root, BROKEN),
   },
   {
     id: "wide-images",
     name: "very wide images",
+    short: "wide images",
     applies: (root) => images(root).length + backgrounds(root).length > 0,
     apply: (root) => swapImages(root, WIDE),
   },
   {
     id: "tall-images",
     name: "very tall images",
+    short: "tall images",
     applies: (root) => images(root).length + backgrounds(root).length > 0,
     apply: (root) => swapImages(root, TALL),
   },
@@ -169,6 +177,8 @@ export interface StressResult {
   count: number;
   /** For the agent and the designer: what it put in, at which widths. */
   tested: string;
+  /** What it put in, short, for Pilot's line in the reply: "long text", "long words"… */
+  kinds: string[];
 }
 
 /** Most problems listed (the rest counted), and per kind of content. */
@@ -210,11 +220,11 @@ export async function stressTest(url: string, selector: string, widths: readonly
       if (there) there.widths.push(width);
       else found.set(id, { scenario, text, widths: [width] });
     };
-    const tried: string[] = [];
+    const tried: Scenario[] = [];
     for (const scenario of SCENARIOS) {
       const root = doc.querySelector(selector) as Element;
       if (!scenario.applies(root)) continue;
-      tried.push(scenario.name);
+      tried.push(scenario);
       const fresh = pristine.cloneNode(true) as Element;
       root.replaceWith(fresh);
       scenario.apply(fresh, doc);
@@ -249,7 +259,7 @@ export async function stressTest(url: string, selector: string, widths: readonly
     }
     const listed = lines.slice(0, MAX_LINES);
     if (lines.length > MAX_LINES) listed.push(`…and ${lines.length - MAX_LINES} more.`);
-    return { lines: listed, count: found.size, tested: `${tried.join(", ")}; at ${widthList([...widths])}` };
+    return { lines: listed, count: found.size, kinds: tried.map((s) => s.short), tested: `${tried.map((s) => s.name).join(", ")}; at ${widthList([...widths])}` };
   }, html);
 }
 

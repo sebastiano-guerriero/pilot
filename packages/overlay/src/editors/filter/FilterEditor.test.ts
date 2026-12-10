@@ -113,7 +113,7 @@ describe("filter", () => {
     mount();
     act(() => (container.querySelector(".layer-chip-open") as HTMLButtonElement).click());
     const value = (label: string) => (container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement | null)?.value;
-    expect([value("shadow x"), value("shadow y"), value("shadow blur"), value("color")]).toEqual(["0px", "4px", "4px", "#000000"]);
+    expect([value("shadow x"), value("shadow y"), value("shadow blur"), value("color")]).toEqual(["0px", "4px", "4px", "000000"]);
     const y = container.querySelector('input[aria-label="shadow y"]') as HTMLInputElement;
     act(() => y.focus());
     act(() => {

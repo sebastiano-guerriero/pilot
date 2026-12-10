@@ -20,7 +20,10 @@ const changeSet = (id: string): ChangeSet => ({
 });
 
 /** A free port for one test, shared by its hub and agents. */
-let nextPort = 47000 + Math.floor(Math.random() * 2000);
+// Below 32768: Linux hands out 32768–60999 for outgoing connections (the tests' own fetches), so a port there may be
+// held when the hub listens (EADDRINUSE, CI 2026-12-02); macOS and Windows hand out 49152 and up, and Windows reserves
+// blocks there too (EACCES).
+let nextPort = 25000 + Math.floor(Math.random() * 2000);
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
@@ -136,6 +139,11 @@ describe("the bridge between Pilot's processes and the page", () => {
     await writeFile(join(project, "tokens/colors.json"), JSON.stringify({ brand: { $value: "#1cf69e" } }));
     const tokens = await (await app.post("/tokens", {})).json();
     expect(tokens).toEqual({ tokens: [{ name: "brand", value: "#1cf69e", file: "tokens/colors.json", line: 1 }] });
+    // And the images its dev server serves (images.ts): addresses and file names; another site gets nothing.
+    await mkdir(join(project, "public/images"), { recursive: true });
+    await writeFile(join(project, "public/images/hero.jpg"), "");
+    expect(await (await app.post("/images", {})).json()).toEqual({ images: [{ url: "/images/hero.jpg", file: "public/images/hero.jpg" }] });
+    expect((await fakePage(port, "https://evil.example").post("/images", {})).status).toBe(403);
     // The folder stays in the hub: the page's events (agents, launch) never carry it.
     await until(() => app.events.some((e) => e.type === "agents" && e.agents.length > 0));
     expect(JSON.stringify(app.events)).not.toContain(project);
@@ -197,6 +205,23 @@ describe("the bridge between Pilot's processes and the page", () => {
     await app.ready;
     await app.post("/jobs", { id: "j1", changeSet: changeSet("j1") });
     expect((await waiting).job?.id).toBe("j1");
+  });
+
+  it("a runner that joins a hub another one hosts finds its page (it waited forever in 0.26.0)", async () => {
+    const port = nextPort++;
+    const first = agentOn(port);
+    await first.launch("http://localhost:5184");
+    const second = agentOn(port);
+    // The page of the second one's project, its loader naming it.
+    const abort = new AbortController();
+    cleanup.push(() => abort.abort());
+    await fetch(`http://127.0.0.1:${port}/events?project=lab`, { headers: { origin: APP }, signal: abort.signal });
+    const pages = await second.pages();
+    expect(second.isHub).toBe(false);
+    expect(pages).toContainEqual({ origin: APP, project: "lab" });
+    // And from a runner of 0.26.0, which asked without its agent.
+    const res = await fetch(`http://127.0.0.1:${port}/agents/pages`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect(((await res.json()) as { pages: unknown[] }).pages).toContainEqual({ origin: APP, project: "lab" });
   });
 
   it("a job done carries the agent's session and a run's error", async () => {

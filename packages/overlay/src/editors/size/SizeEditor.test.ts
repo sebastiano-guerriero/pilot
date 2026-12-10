@@ -84,6 +84,8 @@ describe("size", () => {
     type(search(), "size");
     key(search(), "Tab");
     key(fields()[0] as HTMLInputElement, "Tab");
+    // Through width's variables button, a Tab stop of its own.
+    key(document.activeElement as HTMLInputElement, "Tab");
     const height = fields()[1] as HTMLInputElement;
     expect(document.activeElement).toBe(height);
     type(height, "30");

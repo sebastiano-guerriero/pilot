@@ -1,4 +1,5 @@
 import { type ComponentChildren, createContext } from "preact";
+import { FOCUSABLE, deepActive, focusablesIn } from "../../focusable.ts";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
@@ -18,6 +19,11 @@ interface PropertyPanelProps {
   onClose(replaced?: boolean): void;
   /** The rows (PropertyRow), first focused when it opens. */
   children: ComponentChildren;
+  /**
+   * What the panel is showing (a list's item: LayerList's open one). Changed while it's open (the + pressed with
+   * another item's panel open, or another chip picked), its first field has the focus again, as when it opened.
+   */
+  item?: unknown;
   /** A line of help under the rows, in the property dialog's footer (a dotted line above, dimmed text). */
   footer?: ComponentChildren;
   /** The title with × (default). Without (the color picker): the title is only its accessible name; the drag strip stays. */
@@ -39,14 +45,42 @@ const WIDTH = 260;
 /** An open panel, and the one it was opened from (a shadow's color picker: the shadow's panel). */
 interface OpenPanel {
   close(): void;
+  /** Closed by Esc: as the × does (the editor's own onClose), then on to `exit`. */
+  escape(): void;
   parent: OpenPanel | null;
+  /** Where Esc sends the focus once it's closed (PanelExit): set in the property dialog. */
+  exit: (() => void) | null;
 }
 /** The panels open now. One opening closes the others, except those it was opened from (the owner's call). */
 const openPanels = new Set<OpenPanel>();
 /** The panel the rows are in, for a panel opened from them. */
 const ParentPanel = createContext<OpenPanel | null>(null);
 
-const FOCUSABLE = 'button:not([tabindex="-1"]):not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+/**
+ * Where Esc sends the focus from a panel it closed: the property dialog gives its search, so the next property
+ * is typed at once (the owner's call, 2026-12-08: Esc left it open, or on its chip). Only for a panel of its own:
+ * one opened from another (a shadow's color picker) goes back to where it was opened, in the one still open.
+ */
+export const PanelExit = createContext<(() => void) | null>(null);
+
+/** After the editors' own refocus on close (a frame, then their effects): the focus moves on last. */
+function afterClose(fn: () => void): void {
+  requestAnimationFrame(() => setTimeout(fn));
+}
+
+/**
+ * Esc in the property dialog with a panel of it open: the panels close first, the dialog's own steps after.
+ * Whether any closed; the focus then goes to the panel's exit (the search).
+ */
+export function escapePanels(): boolean {
+  const own = [...openPanels].filter((p) => p.exit);
+  if (!own.length) return false;
+  const exit = own.find((p) => !p.parent)?.exit ?? own[0]?.exit;
+  for (const p of own.reverse()) p.escape();
+  if (exit) afterClose(exit);
+  return true;
+}
+
 
 /**
  * A property too rich for one row (a mask; later filters, shadows) is edited
@@ -55,15 +89,21 @@ const FOCUSABLE = 'button:not([tabindex="-1"]):not(:disabled), input:not(:disabl
  * opens next to the property's row (its title level with the row's label),
  * over the dialog's scrollbar and 2px more, on the side with room; it follows the dialog (and
  * so the page's scroll), and can be dragged by the strip along its top edge.
- * Esc closes it (only it), Tab stays in it.
+ * Esc closes it (only it) and, in the property dialog, moves the focus to its search; Tab stays in it.
  */
-export function PropertyPanel({ title, beside, anchor, onClose, children, footer, header = true, top: above }: PropertyPanelProps) {
+export function PropertyPanel({ title, beside, anchor, onClose, children, footer, header = true, top: above, item }: PropertyPanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   // One panel at a time (the owner's call): opening, it closes the others, but not the one it was
   // opened from, nor that one's (a color picker in a shadow's panel keeps the shadow's open).
   const parent = useContext(ParentPanel);
-  const self = useRef<OpenPanel>({ close: () => {}, parent }).current;
+  const exit = useContext(PanelExit);
+  const self = useRef<OpenPanel>({ close: () => {}, escape: () => {}, parent, exit }).current;
   self.close = () => onClose(true);
+  self.escape = () => onClose();
+  self.exit = exit;
+  // What had the focus when it opened (its swatch, its +): Esc gives it back there when the editor didn't.
+  const opener = useRef<HTMLElement | null>(null);
+  if (!opener.current) opener.current = deepActive() as HTMLElement | null;
   useLayoutEffect(() => {
     const from = new Set<OpenPanel>();
     for (let p = parent; p; p = p.parent) from.add(p);
@@ -114,7 +154,8 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     };
   }, [layer]);
   // Open: the first field has the focus, unless one in it took it already (Transform's panel, opened on the row a
-  // search named: translate's Y for `translate-y`).
+  // search named: translate's Y for `translate-y`). Again for another item: the panel stays, its rows change, and the
+  // focus was left on the + or the chip that switched it (2026-12-07).
   useEffect(() => {
     if (layer === undefined) return;
     const active = (ref.current?.getRootNode() as ShadowRoot | Document | undefined)?.activeElement;
@@ -122,7 +163,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     // Without scrolling: the panel keeps itself on screen, and on its first frame (its height not measured yet) it
     // may still reach past the window's bottom, which the browser scrolled the page to show (2026-11-28).
     ref.current?.querySelector<HTMLElement>(`.panel-rows ${FOCUSABLE}`)?.focus({ preventScroll: true });
-  }, [layer]);
+  }, [layer, item]);
 
   const box = beside();
   const vw = window.innerWidth;
@@ -154,17 +195,33 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
       e.preventDefault();
       e.stopPropagation();
       onClose();
+      // A panel of its own: on to the dialog's search (PanelExit); one opened from a panel stays with that one, on
+      // what opened it if the editor left the focus nowhere (a shadow's color picker: the next Esc closed the dialog).
+      if (!parent && exit) afterClose(exit);
+      else
+        afterClose(() => {
+          const now = deepActive();
+          if ((!now || now === document.body) && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+        });
       return;
     }
     if (e.key !== "Tab") return;
-    // Tab stays in the panel: from the last field to the first, and back.
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-    const at = all.indexOf(e.composedPath()[0] as HTMLElement);
-    const wrap = e.shiftKey ? at <= 0 : at === all.length - 1;
-    if (!all.length || !wrap) return;
-    e.preventDefault();
+    // Tab stays in the panel, going round: from the last field to the first, and back. A field that moved
+    // the focus itself (to its next part) is kept; one that sent it out of the panel (a field's "next
+    // editor", meant for the dialog's rows) or that left Tab alone, the panel moves it to its next control.
+    const panel = ref.current;
+    if (!panel) return;
     e.stopPropagation();
-    (e.shiftKey ? all.at(-1) : all[0])?.focus({ preventScroll: true });
+    const all = focusablesIn(panel);
+    const at = all.indexOf(e.composedPath()[0] as HTMLElement);
+    const step = e.shiftKey ? -1 : 1;
+    const wraps = at >= 0 && (at + step < 0 || at + step >= all.length);
+    const root = panel.getRootNode() as ShadowRoot | Document;
+    if (!wraps && e.defaultPrevented && panel.contains(root.activeElement)) return;
+    e.preventDefault();
+    if (!all.length) return;
+    const next = at < 0 ? (e.shiftKey ? all.length - 1 : 0) : (at + step + all.length) % all.length;
+    all[next]?.focus({ preventScroll: true });
   };
 
   // Focus gone nowhere (Enter in a field blurs it): the panel keeps it, so

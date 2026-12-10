@@ -1,4 +1,4 @@
-import type { AgentInfo, ChangeResult, CommentAttachment, FileToken, Job, LookRequest, LookResult, PageEvent, Variant, ProjectComponent, ProjectSkill, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, ChangeResult, CommentAttachment, FileToken, Job, LookRequest, LookResult, PageEvent, Variant, ProjectComponent, ProjectImage, ProjectSkill, WidthCheck } from "@pilot/protocol";
 import { BRIDGE_VERSION, DEFAULT_BRIDGE_PORT } from "@pilot/protocol";
 
 /** Where the hub listens (see packages/cli: `npx usepilot`). */
@@ -174,6 +174,18 @@ export class BridgeClient {
       return Array.isArray(tokens)
         ? tokens.filter((t): t is FileToken => typeof t?.name === "string" && typeof t?.value === "string" && typeof t?.file === "string")
         : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** The images the project's dev server serves (Pilot's server lists them); none when the hub can't say (as for components). */
+  async images(): Promise<ProjectImage[]> {
+    try {
+      const res = await fetch(`${this.url}/images`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      if (!res.ok) return [];
+      const { images } = (await res.json()) as { images?: unknown };
+      return Array.isArray(images) ? images.filter((i): i is ProjectImage => typeof i?.url === "string" && typeof i?.file === "string") : [];
     } catch {
       return [];
     }

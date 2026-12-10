@@ -81,7 +81,7 @@ describe("color picker", () => {
     expect(picker()?.querySelector(".color-area .color-handle")).toBeTruthy();
     expect(picker()?.querySelector(".hue-strip .hue-handle")).toBeTruthy();
     expect(labels()).toEqual(["model", "value", "opacity"]);
-    expect(field("color value").value).toBe("#FF0000");
+    expect(field("color value").value).toBe("FF0000");
     expect(field("opacity").value).toBe("100%");
     // The value field has the variables button (the page's color tokens).
     expect(field("color value").closest("[data-tokens]")).toBeTruthy();

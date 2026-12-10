@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { currentToken, insertToken, matchTokens, stepToken, tokenAlong, tokenAt, tokenKindsFor, tokenScale } from "./tokens.ts";
+import { currentToken, insertToken, matchTokens, shownValue, stepToken, tokenAlong, tokenAt, tokenKindsFor, tokenScale } from "./tokens.ts";
 
 const tokens = [
   { name: "--space-2", value: "8px", kind: "length" as const },
@@ -113,5 +113,27 @@ describe("currentToken", () => {
     expect(currentToken(math, 22, 22)).toBeNull(); // on the 2
     expect(currentToken(math, 0, math.length)).toBeNull();
     expect(currentToken("16px", 0, 4)).toBeNull();
+  });
+});
+
+describe("shownValue", () => {
+  it("shows hex colors in uppercase, as the color fields do; the rest as it is", () => {
+    expect(shownValue("#fff")).toBe("#FFF");
+    expect(shownValue("#0f172a")).toBe("#0F172A");
+    expect(shownValue("#6366f180")).toBe("#6366F180");
+    expect(shownValue("0 1px 2px #0000001a, inset 0 0 0 1px #e2e8f0")).toBe("0 1px 2px #0000001A, inset 0 0 0 1px #E2E8F0");
+    expect(shownValue("rgb(255 0 0 / 50%)")).toBe("rgb(255 0 0 / 50%)");
+    expect(shownValue("oklch(0.7 0.1 250)")).toBe("oklch(0.7 0.1 250)");
+    expect(shownValue("1.5rem")).toBe("1.5rem");
+  });
+
+  it("shows a color variable as hex, whatever its CSS: Tailwind's oklch, short hex, rgb, alpha", () => {
+    expect(shownValue("oklch(98.4% 0.003 247.858)", "color")).toBe("#F8FAFC");
+    expect(shownValue("oklch(63.7% 0.237 25.331)", "color")).toMatch(/^#[0-9A-F]{6}$/);
+    expect(shownValue("#fff", "color")).toBe("#FFFFFF");
+    expect(shownValue("rgb(15 23 42)", "color")).toBe("#0F172A");
+    expect(shownValue("rgb(0 0 0 / 50%)", "color")).toBe("#00000080");
+    // Not a color it can read (another variable): as written.
+    expect(shownValue("var(--color-blue-500)", "color")).toBe("var(--color-blue-500)");
   });
 });

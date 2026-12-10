@@ -4,6 +4,9 @@ import { isProbeFrame } from "./checks/widths.ts";
 import { DEFAULT_BRIDGE_URL } from "./bridge/client.ts";
 import { PilotSession } from "./bridge/session.ts";
 import { persistentHistory, resolveTarget } from "./edits/persist.ts";
+import { playCues } from "./sounds/cues.ts";
+import { setSoundPlayer } from "./sounds/output.ts";
+import { SoundPlayer } from "./sounds/synth.ts";
 import { App } from "./ui/App.tsx";
 import { registerFonts } from "./ui/fonts.ts";
 import styles from "./ui/styles/index.css?inline";
@@ -43,6 +46,15 @@ export interface PilotOptions {
    * only when started with its address (`--url`).
    */
   project?: string;
+  /**
+   * Play a sound at the moments of the handoff: changes sent, a job done and
+   * checked, the agent replying in a thread (or asking), something stuck; Mark
+   * as solved in a comment; and the drag handles' (ScrubHandle): the wheel's
+   * soft clicks, the dial's tap as it starts turning.
+   * Default false. Synthesized in the browser (sounds/synth.ts); they play once
+   * the page has had a click or a key since it loaded (browsers' autoplay rule).
+   */
+  sounds?: boolean;
 }
 
 export interface PilotDevOptions {
@@ -128,6 +140,12 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     onQuit: () => setRunning(false),
   });
 
+  // Sounds, if asked for: while Pilot runs (hidden too, when they matter most), not after Quit.
+  const sounds = options.sounds ? new SoundPlayer() : null;
+  const stopCues = sounds ? playCues(session, (name) => sounds.play(name), () => running) : () => {};
+  // The UI's own (the wheel's clicks while it's dragged).
+  setSoundPlayer(sounds);
+
   // Hidden: running, but out of sight in this tab (the shortcut, or the toolbar's Hide), everything kept as
   // it is: the selection, its panel with its search and pills, the edits on the page. A look at the page,
   // its hover and focus tried for real, and back to where you were. Remembered over reloads, like running.
@@ -209,6 +227,9 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     },
     destroy() {
       render(null, container);
+      stopCues();
+      if (sounds) setSoundPlayer(null);
+      sounds?.destroy();
       session.destroy();
       host.remove();
       unregisterFonts();

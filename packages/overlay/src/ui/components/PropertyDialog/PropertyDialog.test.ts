@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EDIT_ATTRIBUTE, PREVIEW_ATTRIBUTE } from "../../../dom/preview.ts";
 import { EditHistory } from "../../../edits/history.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../../../editors/types.ts";
-import { PropertyDialog, type WidthPick, dialogPosition, dialogSpot, raisedSpot } from "./PropertyDialog.tsx";
+import { PropertyDialog, type WidthPick, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "./PropertyDialog.tsx";
 
 // Stub editors: render their id and the values they receive, expose onChange,
 // record the focus requests they get, and can hand focus back to the search.
@@ -201,6 +201,31 @@ describe("PropertyDialog", () => {
       act(() => (container.querySelector(".back") as HTMLButtonElement).click());
       expect(document.activeElement).toBe(search());
       expect([search().selectionStart, search().selectionEnd]).toEqual([0, "opacity".length]);
+    });
+
+    it("an editor that takes no focus when asked: its first control has it (its last, Shift+Tabbed into)", async () => {
+      mount();
+      type("padding");
+      key(search(), "Tab");
+      await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+      expect(document.activeElement).toBe(container.querySelector('.editor[data-editor="padding"] .stub'));
+    });
+
+    it("Tab no editor handled goes through the editor's controls, then on to the next editor; never out to the page", () => {
+      mount();
+      type("p");
+      const ids = editorIds();
+      const first = container.querySelector(`.editor[data-editor="${ids[0]}"]`) as HTMLElement;
+      const controls = [...first.querySelectorAll("button")];
+      act(() => controls[0]!.focus());
+      key(controls[0]!, "Tab");
+      expect(document.activeElement).toBe(controls[1]);
+      key(controls[1]!, "Tab", { shiftKey: true });
+      expect(document.activeElement).toBe(controls[0]);
+      act(() => controls.at(-1)!.focus());
+      key(controls.at(-1)!, "Tab");
+      // Past its last: on to the next editor (or the search, with none after it).
+      expect(ids.length > 1 ? focusedEditors.at(-1) : document.activeElement).toBe(ids.length > 1 ? `${ids[1]}@first` : search());
     });
 
     it("Esc steps back: editor → search → clear search → close", () => {
@@ -765,6 +790,8 @@ describe("placement", () => {
     expect(dialogSpot({ left: 100, right: 200, top: 50 }, 260, 1000, noScroll)).toEqual({ left: 208, top: 50 });
     expect(dialogSpot({ left: 700, right: 900, top: 50 }, 260, 1000, noScroll)).toEqual({ left: 432, top: 50 });
     expect(dialogSpot({ left: 100, right: 950, top: 50 }, 260, 1000, noScroll)).toEqual({ left: 732, top: 50 });
+    // Too wide, at the window's top (the page itself): below the selection's actions, inside its corner then.
+    expect(dialogSpot({ left: 0, right: 1000, top: 0 }, 260, 1000, noScroll)).toEqual({ left: 732, top: 32 });
   });
 
   it("the spot is in page coordinates: scrolling moves the dialog with the page", () => {
@@ -793,6 +820,29 @@ describe("placement", () => {
       left: 208,
       top: 108,
     });
+  });
+
+  it("stays clear of the toolbar: above it when in line with it, shorter when it doesn't fit; beside it, the whole window", () => {
+    // Where it starts: centered 24px above the bottom edge.
+    const toolbar = { left: 350, top: 728, right: 650, bottom: 776 };
+    // In line with it (across): its room ends 8px above the toolbar.
+    expect(panelRoom(400, 280, viewport, toolbar)).toEqual({ top: 0, bottom: 728 });
+    expect(roomHeight(panelRoom(400, 280, viewport, toolbar))).toBe(712);
+    // 300px tall at 600: moved up, its bottom 8px above the toolbar.
+    expect(dialogPosition({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({ left: 400, top: 420 });
+    // Beside it: the whole window, as before.
+    expect(panelRoom(660, 280, viewport, toolbar)).toEqual({ top: 0, bottom: 800 });
+    expect(dialogPosition({ left: 660, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar).top).toBe(492);
+    // As tall as its room (its max-height): at the window's top, its bottom still clear.
+    const tall = dialogPosition({ left: 400, top: 300 }, { width: 280, height: 712 }, viewport, noScroll, toolbar);
+    expect(tall.top).toBe(8);
+    expect(tall.top + 712).toBeLessThanOrEqual(toolbar.top - 8);
+    // Pushed up by the toolbar, the spot moves up with it (shrinking keeps its top).
+    expect(raisedSpot({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({ left: 400, top: 420 });
+    // The toolbar dragged to the top: below it.
+    const high = { left: 350, top: 8, right: 650, bottom: 56 };
+    expect(panelRoom(400, 280, viewport, high)).toEqual({ top: 56, bottom: 800 });
+    expect(dialogPosition({ left: 400, top: 20 }, { width: 280, height: 300 }, viewport, noScroll, high).top).toBe(64);
   });
 
   it("editing the element doesn't move the dialog: its box changing later is ignored", () => {
@@ -845,6 +895,58 @@ describe("placement", () => {
     expect(container.querySelector(".group-divider")).toBeNull(); // one group: nothing to separate
     type("pad");
     expect(labels()).toEqual([]);
+  });
+
+  it("an image has an Image section first, its src and alt, which edit the history, not the element; nothing else has one", async () => {
+    const { editors: registry } = await import("../../../editors/registry.ts");
+    const img = document.createElement("img");
+    img.setAttribute("src", "/images/a.png");
+    document.body.append(img);
+    const history = new EditHistory();
+    act(() => {
+      render(h(PropertyDialog, { element: img, anchor: img.getBoundingClientRect(), editors: registry, history, listAll: false }), container);
+    });
+    const labels = () => [...container.querySelectorAll(".group-label")].map((l) => l.textContent);
+    expect(labels()[0]).toBe("Image");
+    expect(editorIds().slice(0, 2)).toEqual(["image-src", "image-alt"]);
+    const field = (label: string) => container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    expect(field("image source").value).toBe("/images/a.png");
+    // Previewed at the field's left, as background-image's chips.
+    expect((container.querySelector(".input-icon .bg-fill") as HTMLElement | null)?.style.backgroundImage).toContain("/images/a.png");
+    expect(field("image alt text").value).toBe("");
+    act(() => field("image alt text").focus());
+    act(() => {
+      field("image alt text").value = "A cat";
+      field("image alt text").dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    key(field("image alt text"), "Enter");
+    expect(history.changes().map((c) => [c.property, c.value, c.widths, c.states])).toEqual([["attr:alt", "A cat", undefined, undefined]]);
+    expect(img.getAttribute("alt")).toBeNull();
+    const typeIn = (label: string, text: string) => {
+      act(() => field(label).focus());
+      act(() => {
+        field(label).value = text;
+        field(label).dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      key(field(label), "Enter");
+    };
+    // Emptied, alt is `alt=""`: decorative, said in the empty field.
+    typeIn("image alt text", "");
+    expect(history.changes().map((c) => [c.property, c.value])).toEqual([["attr:alt", '""']]);
+    expect(field("image alt text").value).toBe("");
+    expect(field("image alt text").placeholder).toBe("decorative");
+    // Emptied, src isn't a change: the field shows its image again.
+    typeIn("image source", "");
+    expect(history.changes().map((c) => c.property)).toEqual(["attr:alt"]);
+    expect(field("image source").value).toBe("/images/a.png");
+    img.remove();
+    // A div: no Image section, and the search doesn't find src or alt.
+    act(() => {
+      render(h(PropertyDialog, { element, anchor: element.getBoundingClientRect(), editors: registry, listAll: false }), container);
+    });
+    expect(labels()).not.toContain("Image");
+    type("alt");
+    expect(editorIds()).not.toContain("image-alt");
   });
 
   it("with nothing typed, a reset's values (a `*` rule) aren't listed; the element's own rules and Pilot's edits are", async () => {

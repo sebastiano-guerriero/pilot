@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { markSetUp } from "./config.ts";
 import { devGuard, projectFolder, RUNNER_ENV, startWithDevServer } from "./dev.ts";
 
-// Below 49152: Windows reserves blocks of the dynamic range above it (listening there fails with EACCES).
-let nextPort = 44000 + Math.floor(Math.random() * 900);
+// Below 32768: Linux hands out 32768–60999 for outgoing connections (the tests' own fetches), so a port there may be
+// held when the hub listens (EADDRINUSE, CI 2026-12-02); macOS and Windows hand out 49152 and up, and Windows reserves
+// blocks there too (EACCES).
+let nextPort = 24000 + Math.floor(Math.random() * 900);
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();

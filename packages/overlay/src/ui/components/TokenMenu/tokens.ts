@@ -1,3 +1,4 @@
+import { colorOf, hexOf } from "../../../css/colorSpace.ts";
 import { cssProperty } from "../../../css/properties.ts";
 import type { Token, TokenKind } from "../../../dom/tokens.ts";
 
@@ -193,4 +194,19 @@ export function stepToken(text: string, delta: number, tokens: readonly Token[],
   if (!scale) return null;
   const next = scale[scale.indexOf(token) + Math.sign(delta)];
   return next ? `var(${next.name})` : text;
+}
+
+/**
+ * A token's value as the lists show it (the variables list, the comment box's `@` list): a color as hex, in
+ * capitals with its #, whatever the CSS writes (`oklch(98.4% 0.003 247.858)` → `#F8FAFC`, `#fff` → `#FFFFFF`;
+ * with alpha, eight digits), as the color field shows colors: short, all one length, so they line up (the
+ * owner's call, 2026-12-03, on Tailwind's oklch colors, cut after their first numbers). A color sRGB can't show
+ * is its nearest (the swatch's). Anything else as written, its hex colors in capitals (a shadow's).
+ */
+export function shownValue(value: string, kind?: TokenKind): string {
+  if (kind === "color") {
+    const color = colorOf(value);
+    if (color) return `${hexOf(color.rgb)}${color.alpha < 1 ? Math.round(color.alpha * 255).toString(16).padStart(2, "0") : ""}`.toUpperCase();
+  }
+  return value.replace(/#[0-9a-f]{3,8}\b/gi, (hex) => hex.toUpperCase());
 }

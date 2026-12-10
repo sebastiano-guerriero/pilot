@@ -40,3 +40,15 @@ export function saveSpot(spot: ToolbarSpot | null): void {
     // Not saved: it still moves, for this page load.
   }
 }
+
+/**
+ * The toolbar's box (viewport px), for the panels to stay clear of
+ * (`panelRoom()` in PropertyDialog.tsx): found from any element in Pilot's
+ * shadow root, null when it isn't shown.
+ */
+export function toolbarBox(from: Element | null | undefined): { left: number; top: number; right: number; bottom: number } | null {
+  const root = from?.getRootNode();
+  const toolbar = root && "querySelector" in root ? (root as ParentNode).querySelector(".toolbar") : null;
+  const r = toolbar?.getBoundingClientRect();
+  return r && r.width && r.height ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+}

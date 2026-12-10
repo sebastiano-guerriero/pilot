@@ -3,6 +3,7 @@ import type { AgentInfo, ChangeResult, PageEvent, WidthCheck } from "@pilot/prot
 import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, lookResultsOf, looksOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
 import { attachmentAt, attachmentsDir, extensionOf, MAX_ATTACHMENT_BYTES, saveAttachment, sweepAttachments, withAttachmentPaths } from "./attachments.ts";
 import { projectComponents } from "./components.ts";
+import { projectImages } from "./images.ts";
 import { findSkills } from "./skills.ts";
 import { fileTokens } from "./tokenFiles.ts";
 import { Hub, type JobPost } from "./hub.ts";
@@ -31,7 +32,7 @@ import { Hub, type JobPost } from "./hub.ts";
  * - POST /agents/register | /agents/launch | /agents/wait | /agents/done | /agents/activity | /agents/check | /agents/look | /agents/leave
  * - POST /agents/setup          whether the designer asked to sign in (taken: once per click)
  * - POST /agents/job            a job as the hub has it (a run polls it, to stop when it's cancelled)
- * - POST /agents/pages          the pages with Pilot open: each site and the project its loader names, but sites Pilot runs for
+ * - POST /agents/pages          the pages with Pilot open: each site and the project its loader names, but sites Pilot runs for (no agent needed)
  * Refused for any request with an `Origin` (browsers send one; Node doesn't).
  *
  * GET /health tells an `npx usepilot` that the port is Pilot's.
@@ -119,6 +120,8 @@ async function handle(hub: Hub, req: IncomingMessage, res: ServerResponse, attac
   if (path === "/components") return json(res, 200, { components: projectComponents(hub.folders(origin)) });
   // The project's tokens that only live in files, for the page's variables (tokenFiles.ts).
   if (path === "/tokens") return json(res, 200, { tokens: fileTokens(hub.folders(origin)) });
+  // The images the project's dev server serves, for the url fields' images list (images.ts): addresses and file names, never the files.
+  if (path === "/images") return json(res, 200, { images: projectImages(hub.folders(origin)) });
   // The skills of the agent Pilot runs for the page, for the comment box's `/` list (skills.ts): names and descriptions, never where they are.
   if (path === "/skills") return json(res, 200, { skills: findSkills(hub.skillFolders(origin)) });
 
@@ -223,14 +226,14 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     looks?: unknown;
     timeoutMs?: number;
   };
+  // Which pages are open needs no agent (it gives nothing away, and a runner of 0.26.0 that joined a hub asked without one).
+  if (action === "pages") return json(res, 200, { pages: hub.openPages() });
   if (!d?.agent?.id) return json(res, 400, { error: "agent needed" });
   switch (action) {
     case "register":
       if (!d.origin) return json(res, 400, { error: "origin needed" });
       hub.register(d.agent, d.origin);
       return json(res, 200, { ok: true });
-    case "pages":
-      return json(res, 200, { pages: hub.openPages() });
     case "launch":
       if (!d.origin) return json(res, 400, { error: "origin needed" });
       return json(res, 200, { pages: hub.launch(d.agent, d.origin) });

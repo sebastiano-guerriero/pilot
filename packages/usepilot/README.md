@@ -1,6 +1,6 @@
 # Pilot
 
-**Design in your running app. Your agents write the code.**
+**Design in your codebase. Your agents write the code.**
 
 Pilot turns the page you're building into a design surface for your agents. You edit, ask for changes or run tasks, they write the code while you keep going, and Pilot checks the real page to show you what landed, not what the agent says it did.
 
@@ -75,6 +75,7 @@ mountPilot({
   launch: false,                  // true: open on load
   nameAttributes: ["data-block"], // attributes your project names elements with
   project: "my-app",              // your package.json's name: npx usepilot runs for its own project's pages
+  sounds: true,                   // sounds for sent, discarded, done, replies, stuck, solved, and dragging values. Default false
 });
 ```
 

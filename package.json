@@ -14,7 +14,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "dev:experiments": "pnpm --parallel --filter @pilot/overlay --filter @pilot/cli experiments",
-    "link-experiment": "node scripts/link-experiment.mjs"
+    "link-experiment": "node scripts/link-experiment.mjs",
+    "prepare": "node scripts/install-hooks.mjs"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

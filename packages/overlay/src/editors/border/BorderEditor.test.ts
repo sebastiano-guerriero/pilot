@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EditHistory } from "../../edits/history.ts";
 import { clearsView, groupOf } from "../listOrder.ts";
 import { matchEditors } from "../registry.ts";
-import { borderEditor } from "./BorderEditor.tsx";
+import { borderEditor, borderLanding } from "./BorderEditor.tsx";
 
 let element: HTMLElement;
 let container: HTMLElement;
@@ -82,6 +82,41 @@ describe("border", () => {
     expect(container.querySelector(".action .split-toggle")?.getAttribute("aria-pressed")).toBe("false");
     // No drag handle: no room for it.
     expect(container.querySelector(".border-line .scrub-handle, .border-line [data-scrub]")).toBeNull();
+  });
+
+  it("takes the focus from the search: the width, selected; from the editor after, its last field", () => {
+    declared = { "border-width": "2px" };
+    const focusTo = (focusRequest: object) =>
+      act(() => {
+        render(h(borderEditor.component, { element, values: {}, declared: { ...declared }, reset, onChange: () => {}, focusRequest } as never), container);
+      });
+    focusTo({ query: "border" });
+    const width = container.querySelector('input[aria-label="border width"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(width);
+    expect(width.selectionEnd! - width.selectionStart!).toBe(width.value.length);
+    focusTo({ query: "", edge: "last" });
+    expect(document.activeElement).not.toBe(width);
+    expect(container.contains(document.activeElement)).toBe(true);
+  });
+
+  it("the search's query lands on the side and the part it names: border-t the top's width, border-dashed the style, border-color the color", () => {
+    expect(borderLanding("border")).toEqual({ part: "width" });
+    expect(borderLanding("border-t")).toEqual({ where: "top", part: "width" });
+    expect(borderLanding("border-left-style")).toEqual({ where: "left", part: "style" });
+    expect(borderLanding("border-dashed")).toEqual({ part: "style" });
+    expect(borderLanding("border-none")).toEqual({ part: "style" });
+    expect(borderLanding("border-bottom-color")).toEqual({ where: "bottom", part: "color" });
+    const focusTo = (query: string) =>
+      act(() => {
+        render(h(borderEditor.component, { element, values: {}, declared: { ...declared }, reset, onChange: () => {}, focusRequest: { query } } as never), container);
+      });
+    focusTo("border-dashed");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("border style");
+    focusTo("border-color");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("border color");
+    focusTo("border-r");
+    expect(container.querySelector(".border-editor")?.getAttribute("data-view")).toBe("sides");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("border right width");
   });
 
   it("a width with no style comes with solid, one undo step, on every side", () => {

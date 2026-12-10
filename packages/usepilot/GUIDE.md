@@ -1,6 +1,6 @@
 # Pilot guide
 
-How to use Pilot, task by task. This guide is for **usepilot 0.20.0**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
+How to use Pilot, task by task. This guide is for **usepilot 0.26.1**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
 
 **Agents:** when someone asks how to do something with Pilot, answer from this file. If it isn't here, Pilot doesn't do it yet: say so rather than guessing.
 
@@ -14,6 +14,7 @@ How to use Pilot, task by task. This guide is for **usepilot 0.20.0**: it ships 
 - [Variables and tokens](#variables-and-tokens)
 - [Screen widths (breakpoints)](#screen-widths-breakpoints)
 - [Hover, focus, dark mode and other states](#hover-focus-dark-mode-and-other-states)
+- [Editing an image](#editing-an-image)
 - [Editing text](#editing-text)
 - [Undo, discard and reloads](#undo-discard-and-reloads)
 - [Sending changes to your agent](#sending-changes-to-your-agent)
@@ -70,6 +71,7 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 ## Selecting elements
 
 - **Select** (Option+V), then **hover** an element to see its name and size, and **click** to select it. The click doesn't reach the page, so links and buttons don't fire.
+- **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it has no height of its own. With **Comment**, that's how you ask your agent to build something on an empty page.
 - **Several elements:** Shift+click adds an element or takes it out. A plain click selects just one again.
 - **Select similar** (a button above the selection's corner) adds every element like the selected one: in a React or Vue app, the same part of every instance of its component (every card's title, not every heading); elsewhere, the same part of every repeated copy.
 - **Show in DOM** (`< >` on the selection's corner) opens the [DOM tree](#the-dom-tree) on it.
@@ -81,27 +83,31 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 
 Select an element and its **property dialog** opens beside it.
 
-- **With nothing typed**, it lists every property the element sets, grouped (Content, for a `::before` or `::after`; Layout, Position, Appearance, Effects, Transform, Transition, Typography, Interactivity, SVG, Visibility).
+- **With nothing typed**, it lists every property the element sets, grouped (Image, for an image; Content, for a `::before` or `::after`; Layout, Position, Appearance, Effects, Transform, Transition, Typography, Interactivity, SVG, Visibility).
 - **Search** by CSS name or Tailwind class: `p`, `pt`, `px`, `w`, `min-w`, `gap`, `display`, `items`, `aspect`, `bg`, `font`, `text`, `rounded`, `shadow`… Abbreviations work too (`mxw` is max-width). The search finds properties only: type values in the editor (`pt-4` in the search isn't a value).
 - **Tab** or **Enter** goes into the editor, **Enter** applies and goes back to the search for the next property: `pt` Tab `24` Enter.
-- **Values:** type a number (`12` is 12px), any CSS unit, a keyword (`auto`), math (`100% - 20px`), or a [variable](#variables-and-tokens). **↑/↓** step by 1, **Shift** by 10; the scroll wheel does the same on a field being edited. Some fields have a **drag handle** to scrub the value.
+- **Everything works from the keyboard:** a search that names a part lands on it (`py` on padding's top and bottom, `border-t` on the top border, `border-dashed` on its style). **Tab** moves through the editor's fields and buttons. **Enter** on a button (a +, a chip, the border's color) opens its panel with the focus inside; Tab stays in the panel. **Esc** closes it and takes you to an empty search, ready for the next property; Esc again closes the dialog.
+- **Values:** type a number (`12` is 12px), any CSS unit, a keyword (`auto`), math (`100% - 20px`), or a [variable](#variables-and-tokens). **↑/↓** step by 1, **Shift** by 10; the scroll wheel does the same on a field being edited. Some fields have a **drag handle** to scrub the value. The handle moves `em` and `rem` by 0.1. Letter spacing steps finer, with the handle and the arrows alike: 0.1px, or 0.01em.
+- **Colors** show as hex in capitals, without the `#` (`0F172A`); type them with or without it. One digit is repeated: `f` is white (`FFFFFF`), `0` black. Click the swatch for the color picker.
 - **Linked sides** work like Tailwind: `p` sets all four sides, `px` left and right, `py` top and bottom. The button beside padding, margin, inset, gap and radius switches between one value and each side.
 - **Several selected:** each change goes to all of them. A field whose value differs between them says **Mixed**; typing a value sets it on all. If they'd take it at different screen widths (one card has a rule for large screens, the other doesn't), each follows its own, and the footer says so: "Widths differ: from 1024px on 1, Base on 1".
 - **Clearing a field** (empty it and press Enter) means "this element doesn't set this property": Pilot takes the property off that element, not set to 0.
-- **Rich properties** (box shadow, filter, backdrop filter, mask image) show their values as chips: click one to edit it in a panel beside the dialog, **+** to add one.
+- **Rich properties** (background image, box shadow, filter, backdrop filter, mask image) show their values as chips: click one to edit it in a panel beside the dialog, **+** to add one.
+- **Background image** (`bg-image`): **+** adds an image. In its panel, pick the type (an image, a linear or radial gradient, custom CSS, or none). An image takes its url: type it, or hover the field and click the button on its right for the images on the page and in the project's `public` folder (it shows the first 20: type to search them all). A gradient has its **interpolation**, the color space it blends in (sRGB, HSL, OKLab, OKLCH; empty, the browser's), and for HSL and OKLCH which way round the **hue** goes (shorter, longer, increasing, decreasing; longer sweeps through the rainbow); then a row per color stop: its position (empty, the browser spreads them; the field shows where; type a percentage, or step it with the arrows and leave the field, and the stop moves to its place in the list), then its color: click it to pick one (and its opacity), or hover it and click the variables button for one of the page's color variables; **×** takes the stop off (a gradient keeps at least two, so there's no × at two). **+** under the stops adds one. Each layer's panel ends with its own **size**, **position** and **repeat** (search `bg-cover`, `bg-center` or `bg-no-repeat` to find them).
+- **Background clip** (`bg-clip`): how far the background reaches: the border, the padding, the content, or the text (`text` shows the background through the letters).
 - **Transform:** one row for everything that moves, turns, sizes or slants the element, its chip saying what's set (× takes it all off). Click it and pick its **type**: **default** has translate, rotate, scale and skew (each one value, or each axis on its own with the button at the right of its row; scale takes a factor, `1.5`, or a percentage), **custom** takes it all as CSS functions in one value (`translate(-50%, -50%) rotate(5deg)`), **none** turns them all off.
 - **3D:** turning an element around X or Y, or moving it along Z, only looks 3D with a perspective on its parent; without one, the footer says "Add perspective to the parent". Select the parent and set its perspective.
 - **Transition:** each transition is a chip (`opacity 300ms`); click it to pick what animates (or **custom** for any property, **none** for no transition) and its own duration, easing and delay. **+** adds one. The **duration**, **easing** and **delay** rows under the chips apply to every transition at once, over the chips' own (like Tailwind's `duration-300 ease-out`); a chip's footer says when they do. A bare number is milliseconds. **Easing** shows its curve: drag its two handles to make your own (**Shift** snaps a handle to the top or bottom line), or pick **spring** and set its bounce (the duration is how long it feels; the footer says when it really settles), or **custom** for anything else, your project's easing variables included.
 - **Copy and paste:** right-click a property's name for **Copy CSS**, **Copy properties** and **Paste properties** (onto the selected elements).
 - **Fields show what your CSS declares**, not computed values; hover a field to see what math or a variable comes to.
-- The dialog stays where it opened while you edit; drag it by the strip along its top edge.
+- The dialog stays where it opened while you edit; drag it by the strip along its top edge. Switching to Comment and back keeps it (and the comment box) where you dragged it, until you select another element. It never goes under the toolbar: it opens above it, shorter if it has to. Drag its bottom edge to make it shorter (its properties scroll); it stays that height for the next elements you select.
 
 ## Variables and tokens
 
 Use your project's tokens anywhere a value goes:
 
 - **Type `--`** in a field to list the page's CSS variables that fit (spacing for a padding, colors for a color…), filtered as you type, by name or value. It works inside math too: `calc(--sp`…
-- **The variable button** on the right edge of a hovered field opens the same list to browse.
+- **The variable button** on the right edge of a hovered field opens the same list to browse; type to narrow it (`brand`), and Enter picks the first match. From the keyboard, **Tab** from the field reaches it, and **Enter** opens the list.
 - **↑/↓** on a field holding a token move along its scale (`--space-3` → `--space-4`); Shift+drag on the handle does the same.
 - Tokens kept in files rather than CSS (a W3C or Style Dictionary `tokens.json`, Sass `$variables`) are listed too while Pilot runs for the project. Tailwind v3 configs aren't read.
 
@@ -149,6 +155,10 @@ For a condition no modifier lists, type `/` and describe it right there: "the pa
 - The `/` menu also lists the conditions your code already has on the element (`group-hover/hero`, `.card:hover &`, `motion-reduce`), even when they don't hold right now. Pick one to see and edit its values.
 - Backspace at the start of the search removes it, like the other modifiers.
 
+## Editing an image
+
+Select an image and its dialog starts with an **Image** section: **src**, the image it shows, and **alt**, what a screen reader says for it (search `src` or `alt` to jump there). Type a new address in **src**, or hover it and click the button on its right for the images on the page and in your project's `public` folder (type to narrow the list); the new image shows on the page at once. Type a short description in **alt**, or empty it to mark the image decorative (`alt=""`: screen readers skip it; the field then says *decorative*; type `""` for an image with no alt yet). Emptying **src** changes nothing: press Cmd/Ctrl+Z to take a new image back. Both are for every screen width and state, and are sent, undone and checked like any other change; your agent sets them where the image comes from in your code.
+
 ## Editing text
 
 With **Select** on, **double-click** a text to edit it in place. **Enter** is done, **Esc** cancels. In an element with other elements inside, you edit the run of text under the pointer. Text edits are sent and undone like any other change.
@@ -165,25 +175,28 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - While a job is on an element, it shows a **loader** on its corner; its tooltip says where the job stands. Hover the loader and click the × to **stop** the job.
 - A new change or comment on an element with a job on it **waits** ("Queued") and goes once that job is done, so two jobs never edit the same element at once.
 - **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once, with what Pilot found wrong (where the page's value comes from, a class that doesn't exist); after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
-- The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles.
+- The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles. It keeps the units you typed (`200px` stays px in a project written in rem), unless a token has the same value: then it uses the token.
+- **Sounds**, if you want them: ask your agent to turn Pilot's sounds on, or add `sounds: true` where your app loads Pilot yourself ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent or discarded, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play right away if they already played in that tab; otherwise, once you've clicked or typed on the page.
 
 ## Comments
 
-- **Comment** (Option+C), click an element (Shift+click for several), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept).
+- **Comment** (Option+C), click an element (Shift+click for several), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept, and comes back as you left it, an open `@` or `/` list included).
 - **Attach** images, text files or PDFs with the attach button, or drop them on the box.
-- **Unsent edits go along:** edits you made on those elements, or on anything inside them, show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. The chip alone can be sent too, with no words: **Enter** sends the edits. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
+- **Unsent edits go along:** edits you made on those elements, or on what's inside them, show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. Send with nothing typed sends just those edits, as the toolbar's Send would, and leaves your other edits for the toolbar; a version picked from the agent's (**pilot-variants**) goes in the thread instead, named. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
 - **Pilot reviews what you ask the agent to make:** when your comment has words, Pilot looks at the result on the page. If the agent left a careless mistake (lines too long to read, a heading with one word on its last line, edges almost aligned, a heading that doesn't stand out, too many font sizes, text against its box's edge, low contrast), Pilot sends it back once to fix, before the job finishes, with a picture of the result as your page shows it. When the agent made something new and didn't look at it during its work (below), it also looks at that picture once, as a designer would, even when Pilot found nothing wrong, and Pilot checks that the new part doesn't spill out at a phone width or your site's breakpoints. Its second reply in the thread says what it fixed, or what it kept on purpose and why. Only what the agent added: your own edits are never sent back. Edits sent on their own aren't reviewed, so they stay fast.
 - **The agent looks at what it made before it finishes**, as it would checking in a browser: when your comment asks it to make or change something, it can ask Pilot for pictures of what it made as your page shows it (your data and unsent edits in), at a phone width or your site's breakpoints, hovered or focused, then fix what looks wrong and look again, up to three times. With **pilot-variants**, it looks at each version the same way; with **pilot-make-responsive**, at each width; with **pilot-make-accessible**, at its focus styles; with **pilot-break-and-fix**, with odd content put in. Pilot draws them in your tab from a copy of the page, so nothing on your screen moves. There's nothing to allow or set up. Keep the tab open while the agent works: if it's closed, the agent finishes without looking and says so.
 - Each element has a **thread**: the agent replies in it, and you can reply to follow up ("a bit more"): the agent remembers the thread.
-- A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button.
-- **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose.
-- **Mark as solved** (or Option+Enter) closes the thread.
+- A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button, while its element is on the page: a comment on an element that was removed, or isn't on the page right now, counts again once the element is back. Click the icon to open the thread; on the selected element, it opens and closes it. When a reply or a question arrives, the comment icon on its element wiggles to catch your eye.
+- **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose. If you answered **All of them** to the agent's question, every look-alike on the page is selected with it, so your tweak goes to all of them. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
+- **Show in DOM**, under a reply whose job added elements to the page, selects what was added and opens the DOM tree on it, with the comment box on it (switch to Select to edit it), even when it doesn't show on the page (empty, or only in a state, like a closed menu's items). The agent says in its reply what makes it show.
+- **Mark as solved** (or Option+Enter) closes the thread. Sending your own edits on its element closes it too, once the agent has replied: your change comes after the agent's, so its reply is out of date. A thread with a question for you stays until you answer it or mark it solved.
 - **Stop** (beside send) cancels the job while the agent works.
 
 ## Skills and Pilot's tasks (the / list)
 
-Type `/` at the start of a word in the comment box. Pilot's own come first, **pilot-variants** at the top, then your agent's skills:
+Type `/` at the start of a word in the comment box. Pilot's own come first, then your agent's skills. On a component's instance, **pilot-props** is at the top, with **pilot-variants** right after it; elsewhere **pilot-variants** is at the top:
 
+- **pilot-props** (`/props` finds it too), on a component's instance: lists the props that change how it looks. Reply with a line like `tone: dark` to change one.
 - **pilot-variants** (`/versions` finds it too): asks for three versions of the element to try on the page, in the direction you write ("make it feel more premium"). Each version can restyle everything inside the element (its title, its price, its button), and the agent sees a picture of it and works from your design system. Before it replies, it looks at each version as Pilot draws it on your page, and fixes the ones that fall short. It doesn't touch your code: its reply lists the versions, by letter and name, under **Original**. It takes about a minute.
   - **How close to your design system**: beside its chip in the reply box, pick **Your system** (only your tokens and what your components do), **Stretch it** (your tokens first, a new value where the idea needs it) or **Explore** (new typefaces, colors and scales welcome). Pilot remembers it for this site. What you write wins over it ("try a new typeface").
   - **New typefaces** (with **Stretch it** or **Explore**) come from Google Fonts: Pilot loads them in your browser only while their version is shown, and nothing goes into your code until you send a version. Then the agent adds that version's typeface to your project, the way it loads its fonts. If a typeface can't show, its row says so ("Madeup Sans isn't on Google Fonts").
@@ -194,10 +207,9 @@ Type `/` at the start of a word in the comment box. Pilot's own come first, **pi
   - **To use one**, show it, then press **Enter** in the reply box: its changes are on the box's chip, and they go with your words or without ("C, but warmer" works too). The agent writes it in your project's code, checked like any Send; Send in the toolbar sends it too.
   - Versions change styles and text only: no new elements.
 
-- **Props**, on a component's instance: lists the props that change how it looks. Reply with a line like `tone: dark` to change one.
 - **pilot-make-responsive** (`/responsive` finds it too): makes the element work at every screen width. Before it finishes, the agent looks at it as Pilot draws it at a phone width, around your breakpoints and on a wide desktop, and fixes what looks wrong. Pilot checks the result at a phone width, each breakpoint and a wide desktop, and sends problems back to the agent once.
 - **pilot-break-and-fix**: makes the element hold up with real-world content. Pilot first puts odd content into a copy of the page (very long text, long words like URLs, many more items, images that fail to load or come in odd shapes) and measures what breaks at each width; the agent fixes exactly that, without changing how it looks with its usual content. Before it finishes, it looks at its fixes with that odd content, as Pilot draws it from a copy of the page. Pilot tests again after.
-- **pilot-make-accessible**: fixes what Pilot's audit finds: text contrast (in light and dark mode), names for icon buttons, images and fields, a visible focus style, tap targets on phones, and animations for people who prefer reduced motion. The agent also reviews the code for what can't be measured, and looks at its focus styles, focused, before it finishes. It changes nothing of your layout: Pilot checks every element's size and position at every width before and after. Its reply lists what it changed.
+- **pilot-make-accessible**: fixes what Pilot's audit finds: text contrast (in light and dark mode), names for icon buttons and fields, an `alt` for every image that has none (a short description, or empty for a decorative one; its reply lists each one so you can check the wording; an image you gave an alt in Pilot is left as you wrote it), a visible focus style, tap targets on phones, and animations for people who prefer reduced motion. The agent also reviews the code for what can't be measured, and looks at its focus styles, focused, before it finishes. It changes nothing of your layout: Pilot checks every element's size and position at every width before and after. Its reply lists what it changed.
 
 Those three always end their reply with what Pilot measured itself ("**Pilot checked it:** 4 problems before, 0 now"), and send what's left back to the agent once.
 
@@ -207,17 +219,21 @@ Those three always end their reply with what Pilot measured itself ("**Pilot che
 
 Type `@` in a comment to name things instead of describing them: the page's **tokens** and **breakpoints** (`--color-brand`, `@768px`), its **components** (`@ProductCard`, also ones not on this page while Pilot runs for the project), and its **named elements** (`@section#features`). The agent gets exactly what you picked, and where it is in the code.
 
+The list shows a few of each at first; type to narrow it, and it shows every match. Type a kind of token to list all of that kind, whatever their names: `@color` for every color, `@font` for every font, also `@shadow`, `@easing` and `@duration`. Type a group's name to list all of it: `@components`, `@elements`, `@variables` (the first three letters are enough).
+
 ## When the agent asks you something
 
-When part of a job needs your decision, the agent asks in a thread instead of guessing, and does the rest. It leaves that part unchanged until you answer, and says so ("Not changed yet: …"). The most common question: you changed one card, or commented on it, and the cards share one component. A question about several elements gets a thread of its own. Answer with a button:
+When part of a job needs your decision, the agent asks in a thread instead of guessing. The most common question: you changed one card, or commented on it, and there are other cards like it on the page (the ones **Select similar** would add). The agent changes only yours, then asks whether the others get it too ("Changed only this one: every **card** too?"), whether they come from one component or are written out one by one. A question about several elements gets a thread of its own. Answer with a button:
 
-- **All of them** changes the component itself.
-- **Only this** changes this one instance.
-- **New variant** adds a named option to the component and uses it here.
+- **All of them** changes every one: the component itself, or, on a site without components, every copy on this page.
+- **Only this** keeps it on this one.
+- **New variant** adds a named option to the component (or a modifier class) and uses it here.
 
 Or write your own answer (only the buttons' exact words are read as "every copy" for the loaders). Selecting every instance of a component (Select similar) already says "all of them", so the agent changes the component without asking.
 
 Once you answer, the loaders show where the agent works now: on the element it asked about, and with **All of them** on every instance like it on the page. The rest of the job's elements are done.
+
+Don't want to answer? **Mark as solved**: the others stay as they are, and the question isn't asked again.
 
 ## Measuring distances
 
@@ -225,7 +241,7 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 
 ## The DOM tree
 
-**Alt+D** (or Show in DOM) opens a tree of the page's elements, starting at `<html>` and `<body>`, to select what's hard to click: overlapping, zero-size or hidden elements, or the page itself (its background, colors and fonts). Click a row to select it, **↑/↓** to move, **→/←** to open and close. Cmd/Ctrl+click adds a row, Shift+click selects a range. In a React or Vue app, **Components** at the top switches to the tree of component instances. `::before` and `::after` are listed too, not selectable: hover one to see its box on the page.
+**Alt+D** (or Show in DOM) opens a tree of the page's elements, starting at `<html>` and `<body>`, to select what's hard to click: overlapping, zero-size or hidden elements, or the page itself (its background, colors and fonts). Click a row to select it, **↑/↓** to move, **→/←** to open and close. Cmd/Ctrl+click adds a row, Shift+click selects a range. In a React or Vue app, **Components** at the top switches to the tree of component instances. `::before` and `::after` are listed too: hover one to see its box on the page, click it to edit it (its element is selected with the `before:` or `after:` modifier on). Clicking the element's own row takes that modifier off.
 
 ## Keyboard shortcuts
 
@@ -235,7 +251,7 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 | **Option+V** / **Option+C** | Select tool / Comment tool |
 | **Alt+D** | DOM tree |
 | hold **Alt** | Measure distances |
-| **Esc** | One step back: editor → search → clear search → close the dialog → turn the tool off |
+| **Esc** | One step back: an open panel (closes, back to an empty search) → editor → search → clear search → close the dialog → turn the tool off |
 | **Cmd/Ctrl+Z**, **Cmd/Ctrl+Shift+Z** | Undo, redo |
 | **Tab** / **Enter** in the search | Into the editor |
 | **Enter** in an editor | Apply, back to the search |
@@ -294,5 +310,10 @@ mountPilot({
   launch: false,                  // true: open on load
   nameAttributes: ["data-block"], // attributes your project names elements with
   project: "my-app",              // your package.json's name: npx usepilot runs for its own project's pages
+  sounds: true,                   // sounds for sent, discarded, done, replies, stuck, solved, and dragging values. Default false
 });
 ```
+
+To change one, ask your agent ("turn Pilot's sounds on", "open Pilot on load"), or edit it yourself and reload the page.
+
+**Agents**, to set an option: search the app's code for `usepilot` to find where it loads Pilot, a `mountPilot({ project: … })` call (in `import("usepilot").then(…)`, or a `<script type="module">` importing `…/node_modules/usepilot/dist/pilot.js`), and add the option beside `project`, keeping the development-only check around it. An import of `usepilot/auto` takes no options: replace it with `import("usepilot").then((p) => p.mountPilot({ project: "<the package.json name>", … }))`, under the same check. `usepilot/vite` and `usepilot/next`, in the build config, don't take these options. The page picks the change up on reload.

@@ -233,11 +233,14 @@ export function findTarget(target: ElementTarget, doc: Document = document): Ele
   const sameText = (e: Element) => !target.text || textSnippet(e) === target.text;
   const sameComponent = (e: Element) => !!component && componentSource(e)?.component === component;
   // Its selector, with its text: it. (Without the text, the selector may now
-  // match another element: classes swapped between two cards.)
-  const bySelector = query(target.selector).filter(tagged)[0];
+  // match another element: classes swapped between two cards.) Matching
+  // several (another element made like it since: the icon above swapped for
+  // the same one), the one at its place: the first would be another's.
+  const byPlace = query(target.at).filter(tagged)[0];
+  const matching = query(target.selector, true).filter(tagged);
+  const bySelector = matching.length > 1 && byPlace && matching.includes(byPlace) ? byPlace : matching[0];
   if (bySelector && sameText(bySelector)) return bySelector;
   // At its place, with its text or its component (a prop may have changed the text too).
-  const byPlace = query(target.at).filter(tagged)[0];
   if (byPlace && (sameText(byPlace) || sameComponent(byPlace))) return byPlace;
   // The path's segments without their classes (`div.row` → `div`), ids kept: the one with its text and component.
   const loose = target.path

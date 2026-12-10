@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { playSound } from "../../../sounds/output.ts";
 
 interface ScrubHandleProps {
   /**
@@ -122,6 +123,41 @@ function settleEase(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
+/** The fewest ms between two clicks: a fast drag passes lines quicker than they'd sound apart. */
+const TICK_GAP_MS = 18;
+let lastTick = 0;
+
+/** A value change at least this long after the one before (ms) is a slow drag's: it clicks too (wheelClicks). */
+const SLOW_STEP_MS = 25;
+
+/**
+ * Whether the wheel clicks on this move while it's dragged (with mountPilot's `sounds`). The clicks follow the
+ * number the field shows, never landing between two of them (the owner's ask):
+ * - a slow drag (`sinceStep`, the time since the number's change before, at least SLOW_STEP_MS: under about 40px
+ *   a second) clicks on every change: the designer watches each number go by and hears each one;
+ * - a faster drag's numbers go by too quickly to follow: it clicks on a change once a line has turned past the
+ *   middle since the last click (`lines.clicked`), about one click per line (every 3px), as the drum shows them;
+ * - held at a limit, where the number stops and the drum turns on, it clicks per line the drum turns (the
+ *   owner's call: a knock there and silence after, tried first, felt strange with the wheel still turning).
+ * Tried and dropped: clicking on every line however slow, which ticked half a pixel away from the number's
+ * changes, on moves where it didn't change.
+ * `sinceStep` is null when the number didn't change on this move; `held`, whether it's held at a limit.
+ */
+export function wheelClicks(sinceStep: number | null, held: boolean, lines: { before: number; now: number; clicked: number }): boolean {
+  if (sinceStep !== null) return sinceStep >= SLOW_STEP_MS || lines.now !== lines.clicked;
+  return held && lines.now !== lines.before;
+}
+
+/**
+ * Whether a dial's change of angle is the turn starting, its one sound (a soft tap, then nothing while it turns,
+ * the owner's pick): its first change of the drag only (`turned`, false; `sinceStep` null: no change on this
+ * move). A pause mid-drag doesn't start it again: it taps once per drag (the owner's call: a tap after every
+ * pause, tried first, was annoying).
+ */
+export function dialStarts(sinceStep: number | null, turned: boolean): boolean {
+  return sinceStep !== null && !turned;
+}
+
 function reducedMotion(): boolean {
   try {
     return matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -215,6 +251,12 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
     const startDegrees = latest.current.degrees;
     // How far past a limit the drag is, in px (0: not at one).
     let past = 0;
+    // The line nearest the middle, the one at the last click, and when the value last changed (wheelClicks).
+    let line = Math.round(turn.current / SPACING);
+    let clickedLine = line;
+    let steppedAt = e.timeStamp;
+    // A dial: whether its angle changed yet in this drag (dialStarts).
+    let turned = false;
 
     const move = (m: PointerEvent) => {
       if (m.pointerId !== pointer) return;
@@ -223,14 +265,32 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
       let next = Math.trunc(dy / PX_PER_STEP) * scale;
       // A dial with Shift: the angle it reaches, at the nearest multiple of 45deg.
       if (m.shiftKey && startDegrees != null) next = Math.round((startDegrees + next) / SNAP_DEGREES) * SNAP_DEGREES - startDegrees;
+      // How long since the value last changed, when it changes on this move (not held at a limit).
+      let sinceStep: number | null = null;
       if (next !== steps) {
         steps = next;
         const overflow = latest.current.onScrub(steps, gesture, m.shiftKey);
         past = typeof overflow === "number" ? (overflow * PX_PER_STEP) / scale : 0;
+        if (!past) {
+          sinceStep = m.timeStamp - steppedAt;
+          steppedAt = m.timeStamp;
+        }
       }
       // The drum follows the pointer, past a limit too: no resistance.
       turn.current = from + dy * DEG_PER_PX;
       paint();
+      const nowLine = Math.round(turn.current / SPACING);
+      const clicks = wheelClicks(sinceStep, past !== 0, { before: line, now: nowLine, clicked: clickedLine });
+      line = nowLine;
+      // The dial taps once as it starts turning (dialStarts); the wheel clicks its detents (wheelClicks).
+      if (startDegrees != null) {
+        if (dialStarts(sinceStep, turned)) playSound("dial");
+        if (sinceStep !== null) turned = true;
+      } else if (clicks && m.timeStamp - lastTick >= TICK_GAP_MS) {
+        lastTick = m.timeStamp;
+        clickedLine = nowLine;
+        playSound("wheel");
+      }
     };
     const up = (u: PointerEvent) => {
       if (u.pointerId === pointer) stop.current?.();

@@ -4,7 +4,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 
 ## Next
 
-- [x] **One description of what Pilot is, everywhere:** "Design in your running app. Your agents write the code." in both READMEs, `usepilot help`, product.md and the loop diagram.
+- [x] **One description of what Pilot is, everywhere:** "Design in your codebase. Your agents write the code." (2026-12-08; it was "in your running app") in both READMEs, `usepilot help`, product.md and the loop diagram.
 - [x] **A user guide that ships with Pilot** ([GUIDE.md](../packages/usepilot/GUIDE.md)): every feature task by task, in the package and printed by `npx usepilot guide`, so a user's agent answers how-to questions from it; kept in line with each release ([development.md](development.md), *The user guide*)
 - [x] **Pilot runs the agent for each Send** (0.14.0), instead of a chat parked in `pilot_wait_for_edits` ([handoff.md](handoff.md), *Agent runs*). **Windows decided it** (it had to work there, or this was a dead end): Claude Code, Codex and Cursor pass on Windows, Linux and macOS.
   - [x] Tested on macOS with Claude Code, Codex and Cursor (jobs, follow-ups, two jobs at once, file and network limits); `scripts/agent-runs-check.mjs` and the Agent runs workflow
@@ -111,6 +111,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [ ] Designer note field
 - [x] `@` in the comment box: the page's tokens (its CSS variables), components and named elements, sent as exact references ([handoff.md](handoff.md), *Mentions*)
 - [x] `@` lists the project's components too (read by Pilot's process in the project, kept current), and typed `@names` count; each mention tells the agent where it is
+- [ ] `@` component preview (2026-12-04): a still image of a component's first instance on the page beside its highlighted row, so the designer sees what they're naming. Taken when the row is first highlighted and kept, with the picture code on the variants branch (`dom/picture.ts`, the review's picture: computed styles, fonts and images inlined), once it's on main. A still: no hover states, and an instance that's empty or hidden now shows as such. Only for components on the page: one that isn't has no instance, and rendering it outside the app was rejected (*`/variants`*, below). Where it goes and its size: the owner's call. Possibly with the instance outlined on the page too.
 - [x] `/props`: the agent lists a component's props (a light list in its reply), the designer replies with `name: value` lines, the agent sets them on that instance, Pilot checks them on the page
 - [x] Props: each component's list remembered (shown at once, refreshed by the agent behind)
 - [ ] Props: several instances at once
@@ -138,6 +139,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [ ] Border: a new component is being designed
 - [ ] Inset areas on the page (none designed)
 - [x] mask-composite
+- [ ] background-image: chips and + in the row, a panel per layer: image (its url), linear and radial gradients with a row per color stop (position and a color chip, the owner's design), custom and none. Size, position and repeat per layer, in its panel only, written as the longhands, and bg-clip. Not yet: icons for repeat and clip (the owner's), conic gradients
+- [x] An image's url picked from a list: the images the page loaded, then the project's served folder's (`public/`), behind the variables button ([property-dialog.md](property-dialog.md), *Images*)
+- [x] An image's Image section: its `src` (with that list) and `alt`, not CSS, shown through the preview stylesheet and checked by what the image shows ([edits.md](edits.md), *Image attributes*). Not yet: an empty `alt` on purpose, Firefox tried
 - [x] mask-image: chips and + in the row, a panel per mask (PropertyPanel), linear (sides, corners, axes, angle) and radial (nine positions) fades, custom and none; mask-composite: intersect with them
 - [ ] Clip-path and other properties about what's drawn
 
@@ -213,6 +217,8 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [ ] Tailwind v3 configs' tokens (JavaScript: they'd have to run)
 - [x] *(chat loop)* `/pilot` in any agent with skills: `init` wrote the skill for Codex and Cursor (`.agents/skills`), Claude Code and Copilot
 - [x] Comment threads keep the agent's session: each reply resumes it, so the agent remembers the thread (agent runs)
+- [x] Sounds, opt-in (`mountPilot({ sounds: true })`): sent, done, reply, stuck ([handoff.md](handoff.md), *Sounds*)
+- [x] The drag handles' sounds: the wheel clicks soft detents while dragged, the dial taps once as it starts
 
 ## Distribution
 

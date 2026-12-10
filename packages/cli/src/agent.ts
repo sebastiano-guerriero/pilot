@@ -16,7 +16,7 @@ export interface HubApi {
   register(agent: AgentInfo, origin: string): Promise<void>;
   launch(agent: AgentInfo, origin: string): Promise<number>;
   /** The sites with Pilot open in a browser (their origins). */
-  pages(): Promise<OpenPage[]>;
+  pages(agent: AgentInfo): Promise<OpenPage[]>;
   wait(agent: AgentInfo, origin: string, timeoutMs: number, signal?: AbortSignal): Promise<WaitResult>;
   done(agent: AgentInfo, jobId: string, notes?: string, question?: AgentQuestion, props?: PropSpec[], extra?: DoneExtra): Promise<Job | null>;
   /** A job as the hub has it (null: it doesn't know it). */
@@ -92,10 +92,11 @@ class RemoteApi implements HubApi {
   async launch(agent: AgentInfo, origin: string) {
     return (await this.post<{ pages: number }>("launch", { agent, origin })).pages;
   }
-  async pages() {
-    // A hub from before this route (same bridge version): it can't say.
+  async pages(agent: AgentInfo) {
+    // A hub from before this route (same bridge version): it can't say. The agent goes along: a hub of 0.26.0
+    // refuses an agent route without one, and a runner that joined it waited for its page forever.
     try {
-      return (await this.post<{ pages?: OpenPage[] }>("pages", {})).pages ?? [];
+      return (await this.post<{ pages?: OpenPage[] }>("pages", { agent })).pages ?? [];
     } catch (error) {
       if (isConnectionError(error)) throw error;
       return [];
@@ -162,7 +163,7 @@ export class Bridge {
 
   /** The sites with Pilot open in a browser (their origins). */
   pages(): Promise<OpenPage[]> {
-    return this.call((api) => api.pages());
+    return this.call((api) => api.pages(this.agent));
   }
 
   /** Tells the hub how the agent stands now (its `setup` changed): the pages show it at once. */

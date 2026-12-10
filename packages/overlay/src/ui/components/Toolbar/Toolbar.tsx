@@ -9,6 +9,12 @@ import { Tooltip } from "../Tooltip/Tooltip.tsx";
 const SENT_FOR = 1500;
 /** How long the jobs button takes to leave (its exit animation, see Toolbar.css). */
 const LEAVE_MS = 200;
+/**
+ * How long no job runs before the jobs button leaves, in ms: one job handing
+ * over to the next (a follow-up, a comment queued after edits) can leave none
+ * for a moment, and the button would shrink away and pop back in.
+ */
+const IDLE_MS = 600;
 /** Tooltips clear the toolbar: its 8px padding, then the usual 4px. */
 const TIP_GAP = 12;
 
@@ -110,13 +116,20 @@ export function Toolbar({
   const action = "Send to agent";
   const idle = "Nothing to send";
 
-  // The jobs button stays through its exit animation, showing the last count.
-  const [jobs, setJobs] = useState<{ count: number; leaving: boolean } | null>(pending ? { count: pending, leaving: false } : null);
+  // The jobs button stays through its exit animation, showing the last count;
+  // it leaves once no job has run for IDLE_MS. Already there when the toolbar
+  // opens with jobs running (`still`: after a reload, which the agent's edit
+  // can cause, it doesn't arrive again, growing the toolbar from nothing).
+  const [jobs, setJobs] = useState<{ count: number; leaving: boolean; still?: boolean } | null>(
+    pending ? { count: pending, leaving: false, still: true } : null,
+  );
   useEffect(() => {
-    if (pending > 0) return setJobs({ count: pending, leaving: false });
+    if (pending > 0) return setJobs((current) => ({ count: pending, leaving: false, still: current?.still && !current.leaving }));
     if (!jobs) return;
-    setJobs({ ...jobs, leaving: true });
-    const timer = setTimeout(() => setJobs(null), LEAVE_MS);
+    let timer = setTimeout(() => {
+      setJobs((current) => current && { ...current, leaving: true, still: false });
+      timer = setTimeout(() => setJobs(null), LEAVE_MS);
+    }, IDLE_MS);
     return () => clearTimeout(timer);
   }, [pending]);
 
@@ -284,7 +297,7 @@ export function Toolbar({
         </Tooltip>
       )}
       {jobs && (
-        <span class="jobs-slot" data-leaving={jobs.leaving || undefined}>
+        <span class="jobs-slot" data-leaving={jobs.leaving || undefined} data-still={jobs.still || undefined}>
           <Tooltip text={`${jobs.count} ${jobs.count === 1 ? "job" : "jobs"} running`} gap={TIP_GAP}>
             <button
               type="button"
