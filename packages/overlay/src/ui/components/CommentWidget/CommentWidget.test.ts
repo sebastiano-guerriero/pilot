@@ -44,7 +44,7 @@ describe("CommentWidget's send", () => {
     const onStop = vi.fn();
     act(() => render(h(CommentWidget, { element, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: () => "sent" as const, onClose: () => {}, agentOn: true, onStop }), container));
     const stop = container.querySelector(".send-group .stop") as HTMLButtonElement;
-    expect(stop.getAttribute("aria-label")).toBe("Stop the job");
+    expect(stop.getAttribute("aria-label")).toBe("Stop job");
     act(() => stop.click());
     expect(onStop).toHaveBeenCalledTimes(1);
     act(() => render(h(CommentWidget, { element, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: () => "sent" as const, onClose: () => {}, agentOn: true }), container));
@@ -180,6 +180,20 @@ describe("CommentWidget's skills", () => {
     await press("Enter");
     await press("Enter");
     expect(onSend).toHaveBeenCalledWith("", [], undefined, [], false, [], "stress-test");
+  });
+
+  it("one per message: with Pilot's task or a skill picked, / opens no list (Pilot's tasks read as skills)", async () => {
+    const skills = async () => [{ name: "stress-test" }];
+    await act(async () => {
+      render(h(CommentWidget, { element, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: () => "sent" as const, onClose: () => {}, agentOn: true, skills }), container);
+    });
+    const chips = () => [...container.querySelectorAll(".composer .action-chip .action-chip-label")].map((e) => e.textContent);
+    await type("/pilot-variants");
+    await press("Enter");
+    expect(chips()).toEqual(["pilot-variants"]);
+    await type("/stress");
+    expect(container.querySelector(".action-option")).toBeNull();
+    expect(chips()).toEqual(["pilot-variants"]);
   });
 
   it("a sent message with a skill reads as typed, /name before the words", () => {

@@ -440,7 +440,7 @@ function formatVariants(changeSet: ChangeSet, request: VariantsRequest): string 
     "   - It holds up: nothing that would break at a phone width (375px) or with longer text, interactive elements still look interactive.",
     "   - It's finished: aligned, consistent spacing, nothing half-changed.",
     "6. **Don't edit any file in this job.** Pilot shows each version on the page and checks it; the designer picks one and sends it as edits, and you write it in the project's code then.",
-    "7. **Name each version** in a few words (`Compact`, `Bold headline`) and describe it in one short line, under 120 characters: what it changes, and why that answers the brief. Your reply's notes can say more.",
+    "7. **Name each version** in a few words (`Compact`, `Bold headline`) and describe it very briefly, a few words under 60 characters: what it changes (`Brand fill, white type`). Your reply's notes say more: why it answers the brief, and its new values.",
     "",
     "Put the three versions in your reply's `pilot` block as `variants` (the footer below shows the shape). Texts are found by their current text (`from`): only text that's on the page now, changed whole.",
   );
@@ -497,16 +497,16 @@ const LEVELS: Record<SystemLevel, { intro: string; build: string; review: string
   },
   stretch: {
     intro:
-      "**Start from the design system, stretch it where it helps.** Tokens first; a new value only where it makes the idea work, each one named in the version's description (\"a new 20px radius\").",
+      "**Start from the design system, stretch it where it helps.** Tokens first; a new value only where it makes the idea work, each one named in your reply's notes (\"a new 20px radius\").",
     build: "Build each version from them: the same type scale, radii, shadows, colors and spacing steps, and a new value only where the idea needs it. A version is the design system used well.",
-    review: "Every value is one of the project's tokens or a value it already uses, or a new one the idea needs, named in the description.",
+    review: "Every value is one of the project's tokens or a value it already uses, or a new one the idea needs, named in your notes.",
     fonts: "A new typeface only where the idea needs one",
   },
   explore: {
     intro:
       "**Explore beyond the design system.** The designer is exploring: new typefaces, colors, scales and treatments are welcome where they serve the direction; the project's tokens are a starting point, not a limit.",
     build: "Start from them, and go beyond where the direction calls for it. Keep each version coherent on its own: one type pairing, one palette, one rhythm.",
-    review: "What's new is deliberate, coherent within the version, and named in its description.",
+    review: "What's new is deliberate, coherent within the version, and named in your notes.",
     fonts: "A typeface that serves the direction, chosen as a designer would for it (not the safest system one)",
   },
 };

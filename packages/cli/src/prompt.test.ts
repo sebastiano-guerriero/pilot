@@ -153,6 +153,10 @@ describe("the run's footer", () => {
     expect(prompt).toContain("`element`: the number of the element it's about");
   });
 
+  it("a question's choices are asked as a button's few words", () => {
+    expect(jobPrompt(jobOf(".card"))).toContain("A question's choices are its buttons: a few words each");
+  });
+
   it("on one, no element to name", () => {
     const prompt = jobPrompt(jobOf(".card"));
     expect(prompt).not.toContain('"element"');

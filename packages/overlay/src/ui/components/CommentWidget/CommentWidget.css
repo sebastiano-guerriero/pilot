@@ -185,8 +185,9 @@
 
   .message[data-from="agent"] {
     align-self: flex-end;
-    max-width: 90%;
-    padding: 8px;
+    max-width: 240px;
+    padding: 10px;
+    line-height: 1.4;
     border-radius: 6px 6px 2px 6px;
     background: hsl(from var(--plt-color-accent) h s l / 0.15);
     box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-accent) h s l / 0.05);
@@ -199,7 +200,7 @@
     display: flex;
     flex-direction: column;
     align-self: flex-end;
-    max-width: 90%;
+    max-width: 240px;
 
     & > .message[data-from="agent"] {
       align-self: stretch;
@@ -207,13 +208,22 @@
     }
   }
 
-  /* The agent's question's one-click answers, 6px apart. The first, the
-     agent's suggestion, stands out: contrast-high with the background's
-     color for text; the others on contrast-high at 15%. */
+  /* Agent replies one after another (the review's second, a red one after a
+     reply): 8px apart, not the thread's 16px. */
+  :is(.agent-reply, .message[data-from="agent"]) + :is(.agent-reply, .message[data-from="agent"]) {
+    margin-top: -8px;
+  }
+
+  /* The agent's question's one-click answers, 6px apart, and a reply's
+     buttons (Edit manually…): 4px further from the text above than the
+     reply's blocks are. The first answer, the agent's suggestion, stands out:
+     contrast-high with the background's color for text; the others on
+     contrast-high at 15%. */
   .choices {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    margin-top: 4px;
   }
 
   .choice {
@@ -224,12 +234,14 @@
     background: hsl(from var(--plt-color-contrast-high) h s l / 0.15);
     color: var(--plt-color-contrast-high);
     font: inherit;
-    font-size: 10px;
+    font-size: 11px;
     line-height: 20px;
     cursor: pointer;
 
-    /* The first answer is the agent's suggestion; a lone secondary button (Edit manually) keeps the others' look. */
-    &:first-child:not([data-secondary]) {
+    /* The first answer is the agent's suggestion; a button alone in its reply (Edit manually, Copy instructions)
+       takes the same look (the owner's call, 2026-12-10). Beside another (Show in DOM, Edit manually), the others' look. */
+    &:first-child:not([data-secondary]),
+    &:only-child {
       background: var(--plt-color-contrast-high);
       color: var(--plt-color-background);
     }
@@ -265,18 +277,19 @@
     white-space: normal;
 
     & p,
-    & ul,
+    & ul:not(.variant-list),
     & ol,
     & pre {
       margin: 0;
     }
 
-    & ul,
+    /* Not the versions' list (pilot-variants): it lines up with the text, its rows spaced its own way. */
+    & ul:not(.variant-list),
     & ol {
       padding-left: 16px;
     }
 
-    & li + li {
+    & :not(.variant-list) > li + li {
       margin-top: 2px;
     }
 
@@ -571,33 +584,71 @@
     text-overflow: ellipsis;
   }
 
-  /* pilot-variants: how close to the design system, three choices beside its chip. Placeholder look, pending the design. */
+  /* pilot-variants: how close to the design system, three radios on a row of their own under its chip, 12px apart.
+     The radio is the versions' (VariantList.css): 14px, round, a ring of contrast-high at 30%; on, the accent with a
+     white top highlight at 50% and a 6px dot in the background color. */
   .variant-level {
-    display: inline-flex;
-    flex: none;
-    align-self: flex-start;
-    height: 18px;
-    border-radius: 4px;
-    box-shadow: inset 0 0 0 1px var(--plt-color-border);
+    position: relative;
+    display: flex;
+    gap: 12px;
+    padding-top: 8px;
+
+    /* A bracket in the padding to the left, tying the radios to the chip above (the owner's design, 2026-12-10):
+       contrast-high at 20%, from the chip's middle (9px above, half its 18px) to the radios' (8px padding, half
+       their 16px line), its ends reaching 5px toward them. */
+    &::before {
+      content: "";
+      position: absolute;
+      top: -9px;
+      left: -9px;
+      width: 5px;
+      height: 25px;
+      border: 1px solid hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+      border-right: 0;
+      pointer-events: none;
+    }
 
     button {
       all: unset;
-      padding-inline: 6px;
-      color: var(--plt-color-contrast-low);
-      font-size: 10px;
-      line-height: 18px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--plt-color-contrast-high);
+      font-size: 11px;
+      line-height: 16px;
       white-space: nowrap;
       cursor: pointer;
+    }
 
-      &:hover,
-      &:focus-visible {
-        color: var(--plt-color-contrast-high);
-      }
+    .level-radio {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.3);
+    }
 
-      &[aria-pressed="true"] {
-        border-radius: 4px;
-        background: var(--plt-color-background-light);
-        color: var(--plt-color-contrast-higher);
+    button:hover:not([aria-checked="true"]) .level-radio {
+      box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.4);
+    }
+
+    button:focus-visible .level-radio {
+      outline: 2px solid var(--plt-color-accent);
+      outline-offset: 1px;
+    }
+
+    [aria-checked="true"] .level-radio {
+      background: var(--plt-color-accent);
+      box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.5);
+
+      &::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--plt-color-background);
       }
     }
   }

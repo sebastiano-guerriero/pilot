@@ -27,6 +27,9 @@ ${runFooter(job)}
 `;
 }
 
+/** How a question's choices read: they're its buttons. */
+const QUESTION_CHOICES = 'A question\'s choices are its buttons: a few words each, like a button\'s label ("Yes, apply to all", "Only this one"), your suggestion first.';
+
 /**
  * The end of a run's prompt: the reply is the notes; a question or a props
  * list goes in a `pilot` block. And the speed rule, since nothing else in a
@@ -55,7 +58,7 @@ function runFooter(job: Job): string {
     props
       ? '{"props": [{"name": "tone", "type": "options", "options": ["light", "dark"], "default": "light", "description": "a few words, when the name doesn\'t say"}]}'
       : variants
-        ? `{"variants": [{"name": "Compact", "description": "One line: what it changes, and why", "changes": [{"element": 1, "property": "padding", "value": "var(--spacing-4, 16px) var(--spacing-6, 24px)"}, {"element": 2, "property": "font-size", "value": "var(--text-2xl, 1.5rem)", "widths": {"min": 768}}], "texts": [{"element": 2, "from": "the text on the page now", "to": "the new text"}]${newFonts ? ', "fonts": [{"family": "Fraunces", "weights": [400, 600]}]' : ""}}, {"name": "…"}, {"name": "…"}]}`
+        ? `{"variants": [{"name": "Compact", "description": "A few words: what it changes", "changes": [{"element": 1, "property": "padding", "value": "var(--spacing-4, 16px) var(--spacing-6, 24px)"}, {"element": 2, "property": "font-size", "value": "var(--text-2xl, 1.5rem)", "widths": {"min": 768}}], "texts": [{"element": 2, "from": "the text on the page now", "to": "the new text"}]${newFonts ? ', "fonts": [{"family": "Fraunces", "weights": [400, 600]}]' : ""}}, {"name": "…"}, {"name": "…"}]}`
         : several
         ? '{"question": {"text": "One short sentence?", "choices": ["Your suggestion", "Another"], "element": 2}}'
         : '{"question": {"text": "One short sentence?", "choices": ["Your suggestion", "Another"]}}',
@@ -68,6 +71,8 @@ function runFooter(job: Job): string {
         ]
       : []),
     ...(!props && !variants && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
+    // The choices are buttons, side by side in a narrow box: an agent's own long ones wrapped to a line each (the owner, 2026-12-10).
+    ...(!props ? ["", QUESTION_CHOICES] : []),
     "",
     ...lookAsk(job, several),
     ...conditionsAsk(job),

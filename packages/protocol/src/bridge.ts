@@ -354,7 +354,7 @@ export function setupOf(value: unknown): AgentSetup | undefined {
 export interface Variant {
   /** A few words (`Compact`, `Bold headline`). */
   name: string;
-  /** One line: what it changes and why. */
+  /** A few words: what it changes (the prompt asks under 60 characters; kept up to 160). */
   description?: string;
   changes: VariantChange[];
   texts?: Array<{ element: number; from: string; to: string }>;

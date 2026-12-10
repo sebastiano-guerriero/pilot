@@ -924,25 +924,6 @@ export function CommentWidget({
                   </button>
                 </span>
               )}
-              {/* pilot-variants: how close to the design system, beside its chip (plain look, for the owner to design). */}
-              {action === "variants" && (
-                <span class="variant-level" role="group" aria-label="How close to your design system">
-                  {SYSTEM_LEVELS.map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      aria-pressed={level === l}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setLevel(l);
-                        setVariantLevel(l);
-                      }}
-                    >
-                      {LEVEL_NAMES[l]}
-                    </button>
-                  ))}
-                </span>
-              )}
               {/* A skill of the agent's, picked from the `/` list: its name, as the agent calls it, in an action's chip. */}
               {skill && (
                 <span class="action-chip" data-kind="skill" title={skill}>
@@ -960,6 +941,27 @@ export function CommentWidget({
                   </button>
                 </span>
               )}
+            </div>
+          )}
+          {/* pilot-variants: how close to the design system, radios on a row of their own under its chip (the owner's call, 2026-12-10). */}
+          {action === "variants" && (
+            <div class="variant-level" role="radiogroup" aria-label="How close to your design system">
+              {SYSTEM_LEVELS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  role="radio"
+                  aria-checked={level === l}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setLevel(l);
+                    setVariantLevel(l);
+                  }}
+                >
+                  <span class="level-radio" aria-hidden="true" />
+                  {LEVEL_NAMES[l]}
+                </button>
+              ))}
             </div>
           )}
           {attachments.length > 0 && (
@@ -1113,11 +1115,11 @@ export function CommentWidget({
             <div class="send-group">
               {/* The thread's job, while it can be taken back: stop it (as the loader's × does). */}
               {onStop && (
-                <Tooltip text="Stop the job" align="end">
+                <Tooltip text="Stop job" align="end">
                   <button
                     type="button"
                     class="attach stop"
-                    aria-label="Stop the job"
+                    aria-label="Stop job"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={onStop}
                   >

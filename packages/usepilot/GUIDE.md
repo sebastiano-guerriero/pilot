@@ -197,13 +197,13 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 Type `/` at the start of a word in the comment box. Pilot's own come first, then your agent's skills. On a component's instance, **pilot-props** is at the top, with **pilot-variants** right after it; elsewhere **pilot-variants** is at the top:
 
 - **pilot-props** (`/props` finds it too), on a component's instance: lists the props that change how it looks. Reply with a line like `tone: dark` to change one.
-- **pilot-variants** (`/versions` finds it too): asks for three versions of the element to try on the page, in the direction you write ("make it feel more premium"). Each version can restyle everything inside the element (its title, its price, its button), and the agent sees a picture of it and works from your design system. Before it replies, it looks at each version as Pilot draws it on your page, and fixes the ones that fall short. It doesn't touch your code: its reply lists the versions, by letter and name, under **Original**. It takes about a minute.
-  - **How close to your design system**: beside its chip in the reply box, pick **Your system** (only your tokens and what your components do), **Stretch it** (your tokens first, a new value where the idea needs it) or **Explore** (new typefaces, colors and scales welcome). Pilot remembers it for this site. What you write wins over it ("try a new typeface").
-  - **New typefaces** (with **Stretch it** or **Explore**) come from Google Fonts: Pilot loads them in your browser only while their version is shown, and nothing goes into your code until you send a version. Then the agent adds that version's typeface to your project, the way it loads its fonts. If a typeface can't show, its row says so ("Madeup Sans isn't on Google Fonts").
+- **pilot-variants** (`/versions` finds it too): asks for three versions of the element to try on the page, in the direction you write ("make it feel more premium"). Each version can restyle everything inside the element (its title, its price, its button), and the agent sees a picture of it and works from your design system. Before it replies, it looks at each version as Pilot draws it on your page, and fixes the ones that fall short. It doesn't touch your code: its reply lists the versions, by letter and name, under **Original**, the one on the page selected. It takes about a minute.
+  - **How close to your design system**: under its chip in the reply box, pick **System** (only your tokens and what your components do), **Stretch** (your tokens first, a new value where the idea needs it) or **Explore** (new typefaces, colors and scales welcome). Pilot remembers it for this site. What you write wins over it ("try a new typeface").
+  - **New typefaces** (with **Stretch** or **Explore**) come from Google Fonts: Pilot loads them in your browser only while their version is shown, and nothing goes into your code until you send a version. Then the agent adds that version's typeface to your project, the way it loads its fonts.
   - **Click a version** to see it on the page; click **Original** to go back. Each switch is one step for **Cmd/Ctrl+Z**. Resize your browser window to see it at other widths.
   - **In Select**, the property dialog shows the same switch (**Versions: Original A B C**) at its bottom, and its fields show the version's values: tweak one, then switch to compare.
-  - **Pilot checks each one** in the background (screen widths, accessibility, odd content, the review's careless mistakes) and says how it compares with the original: "Fixes 1, adds 1", "Same as the original"; hover it for the problems.
-  - **Pilot checks each version's values** against your design system: a value that isn't one of your tokens, nor one your CSS already uses, is counted on its row ("1 value off the design system" with **Your system**, "2 new values" otherwise); hover it for which. When you send a version with new values, the agent adds them to your design system as tokens and uses those, rather than writing one-off values (with **Your system**, it uses your nearest tokens instead).
+  - Each version has a few words under its name: what it changes. The agent's reply says more (why, and the values it adds).
+  - **New values**: when you send a version with values that aren't in your design system yet, the agent adds them as tokens and uses those, rather than writing one-off values (with **System**, it uses your nearest tokens instead).
   - **To use one**, show it, then press **Enter** in the reply box: its changes are on the box's chip, and they go with your words or without ("C, but warmer" works too). The agent writes it in your project's code, checked like any Send; Send in the toolbar sends it too.
   - Versions change styles and text only: no new elements.
 
@@ -214,6 +214,8 @@ Type `/` at the start of a word in the comment box. Pilot's own come first, then
 Those three always end their reply with what Pilot measured itself ("**Pilot checked it:** 4 problems before, 0 now"), and send what's left back to the agent once.
 
 - **Your agent's skills**, the ones its own `/` shows (the project's, then yours). A bare `/` lists the first few; type to see every match (`/emil`). Pick one and the agent uses it for this comment.
+
+One per message: what you pick shows as a chip at the start of the box. To pick another, remove it first (its ×, or **Backspace** at the start of the box).
 
 ## Mentions (@)
 

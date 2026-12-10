@@ -70,10 +70,11 @@ export function fontLine(reply: VariantsReply, index: number | null): string | n
 
 /**
  * A `variants` job's versions, under the agent's reply (pilot-variants): the original, then each version, by its
- * letter and name; clicking one shows it on the page and the one shown is marked. It goes to the agent as the
+ * letter and name, each with a radio; clicking one shows it on the page and the one shown is selected. It goes to the agent as the
  * designer's edits do (the reply box's send, with its changes chip; or Send), never from here.
- * Under each, what Pilot's checks found (the original's, then each version's against it). A plain look, for the
- * owner to design.
+ * Under each, its short description only (the owner's call, 2026-12-10): not what Pilot's checks found, its values
+ * new to the design system, its typefaces that don't show or its changes Pilot couldn't show (checkLine, systemLine,
+ * fontLine, kept for now).
  */
 export function VariantList({ reply, on, onShow }: VariantListProps) {
   if (reply.used !== undefined) {
@@ -82,28 +83,15 @@ export function VariantList({ reply, on, onShow }: VariantListProps) {
   }
   const row = (index: number | null) => {
     const variant = index === null ? null : reply.list[index];
-    const check = checkLine(reply, index);
-    const system = systemLine(reply, index);
-    const font = fontLine(reply, index);
-    const skipped = index === null ? 0 : (reply.skipped?.[index] ?? 0);
     const shown = on === index;
     return (
       <li key={index ?? "original"} class="variant" data-on={shown || undefined}>
         <button type="button" class="variant-show" aria-pressed={shown} onMouseDown={(e) => e.preventDefault()} onClick={() => onShow(index)}>
-          <span class="variant-letter">{index === null ? "—" : variantLetter(index)}</span>
+          {/* A radio in the look of Pilot's checkbox (the force-state one's), on for the one shown: drawn, the row being the button. */}
+          <span class="variant-box" aria-hidden="true" />
           <span class="variant-text">
-            <span class="variant-name">{variant ? variant.name : "Original"}</span>
+            <span class="variant-name">{variant && index !== null ? `${variantLetter(index)} · ${variant.name}` : "Original"}</span>
             {variant?.description ? <span class="variant-description">{variant.description}</span> : null}
-            <span class="variant-check" title={check?.detail}>
-              {check ? check.text : "Pilot is checking it…"}
-              {skipped ? ` · ${skipped} ${skipped === 1 ? "change" : "changes"} not shown` : ""}
-            </span>
-            {system ? (
-              <span class="variant-check" title={system.detail}>
-                {system.text}
-              </span>
-            ) : null}
-            {font ? <span class="variant-check">{font}</span> : null}
           </span>
         </button>
       </li>

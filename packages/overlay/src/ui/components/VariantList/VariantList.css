@@ -5,9 +5,10 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    margin: 0;
+    margin: 4px 0 0;
     padding: 0;
     list-style: none;
+    line-height: 1.3;
   }
 
   .variant {
@@ -15,7 +16,8 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-    padding: 4px;
+    /* The shown one's fill from edge to edge of the reply's text, at the reply's padding. */
+    padding: 8px;
     border-radius: 6px;
 
     &[data-on] {
@@ -25,6 +27,7 @@
 
   .variant-show {
     display: flex;
+    align-items: flex-start;
     gap: 8px;
     width: 100%;
     min-width: 0;
@@ -37,20 +40,36 @@
     cursor: pointer;
   }
 
-  .variant-letter {
+  /* A radio in the look of Pilot's checkbox (the property search's force state, the owner's design of 2026-11-28):
+     14px, round, a ring of contrast-high at 30% inside; selected, the accent with a white top highlight at 50% and a
+     dot in the background color. Centered on the name's first line, however many lines it takes. */
+  .variant-box {
     flex: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    background: hsl(from var(--plt-color-contrast-high) h s l / 0.15);
-    font-size: 10px;
-    line-height: 16px;
-    text-align: center;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    margin-top: calc((1lh - 14px) / 2);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.3);
 
     [data-on] & {
       background: var(--plt-color-accent);
-      color: var(--plt-color-background);
+      box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.5);
     }
+
+    [data-on] &::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--plt-color-background);
+    }
+  }
+
+  /* Hovered, the ring 10% stronger. */
+  .variant:not([data-on]) .variant-show:hover .variant-box {
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.4);
   }
 
   .variant-text {
@@ -61,20 +80,17 @@
   }
 
   .variant-name {
-    overflow: hidden;
     color: var(--plt-color-contrast-higher);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .variant-description,
-  .variant-check {
-    color: var(--plt-color-contrast-low);
+  /* Dimmed: contrast-high at 50%, not a grey, over the reply's green (the owner's call, 2026-12-10). */
+  .variant-description {
+    color: hsl(from var(--plt-color-contrast-high) h s l / 0.5);
   }
 }
 
 @scope (.variant-used) {
   :scope {
-    color: var(--plt-color-contrast-low);
+    color: hsl(from var(--plt-color-contrast-high) h s l / 0.5);
   }
 }

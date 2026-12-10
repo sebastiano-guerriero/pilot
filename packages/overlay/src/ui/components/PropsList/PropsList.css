@@ -1,7 +1,8 @@
 /* The agent's props list, inside its reply (CommentWidget's agent message,
    whose list and code styles it takes, bullets included: the owner's call):
    a bullet per prop, the name as code, its value, then what it takes,
-   dimmed; under it, how to change one, dimmed, its example in full contrast. */
+   dimmed; under it, how to change one, dimmed, its example in full contrast.
+   Dimmed: contrast-high at 50%, not a grey, over the reply's green (the owner's call, 2026-12-10). */
 @scope (.props-list) {
   .prop-value {
     margin-left: 6px;
@@ -9,13 +10,13 @@
 
   .prop-hint {
     margin-left: 6px;
-    color: var(--plt-color-contrast-low);
+    color: hsl(from var(--plt-color-contrast-high) h s l / 0.5);
   }
 }
 
 @scope (.props-how) {
   :scope {
-    color: var(--plt-color-contrast-low);
+    color: hsl(from var(--plt-color-contrast-high) h s l / 0.5);
   }
 
   /* The line to type stands out from the dimmed words around it. */

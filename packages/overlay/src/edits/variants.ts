@@ -151,4 +151,4 @@ export function setVariantLevel(level: SystemLevel): void {
 }
 
 /** The level's name in the reply box. */
-export const LEVEL_NAMES: Record<SystemLevel, string> = { system: "Your system", stretch: "Stretch it", explore: "Explore" };
+export const LEVEL_NAMES: Record<SystemLevel, string> = { system: "System", stretch: "Stretch", explore: "Explore" };
