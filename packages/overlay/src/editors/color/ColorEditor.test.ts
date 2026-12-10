@@ -92,6 +92,15 @@ describe("color editor", () => {
     expect(field("color").value).toBe("1CF69E");
   });
 
+  it("math typed in the opacity is worked out (css/math.ts): 80 - 30 → 50", () => {
+    mount();
+    commit(field("color"), "000");
+    commit(field("color opacity"), "80");
+    commit(field("color opacity"), "80 - 30");
+    expect(changes.at(-1)).toEqual(["color", "#00000080"]);
+    expect(field("color opacity").value).toBe("50");
+  });
+
   it("a new color keeps the opacity, unless it has its own alpha", () => {
     element.style.color = "#00000080";
     mount();

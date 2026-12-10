@@ -1,5 +1,6 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { evaluateMath } from "../../../css/math.ts";
 import { mathResult } from "../../../css/values.ts";
 import { allImages, matchImages, type PageImage } from "../../../dom/images.ts";
 import { allTokens, type Token, type TokenKind } from "../../../dom/tokens.ts";
@@ -36,6 +37,12 @@ interface PropertyInputTextProps {
    * the property to its default (remove the value).
    */
   onCommit(text: string): void;
+  /**
+   * Math typed in the field is worked out before it's committed (`400px + 80` → `480px`, css/math.ts), and before
+   * a step or a drag starts from it. On by default; off where `/` means something else (a ratio, `16 / 9`; grid
+   * lines, `1 / 3`): `mathFor()` in css/values.ts.
+   */
+  math?: boolean;
   /**
    * ↑/↓, or the wheel while the field is being edited: step by ±1, or ±10
    * with Shift. `text` is what's in the field right now. A burst of wheel
@@ -136,6 +143,7 @@ export function PropertyInputText({
   images = false,
   computed,
   disabled = false,
+  math = true,
 }: PropertyInputTextProps) {
   const ownRef = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? ownRef;
@@ -206,8 +214,10 @@ export function PropertyInputText({
   // picked, a value typed) is applied first, so the step goes from it, the
   // page's value of it included (a drag turns a variable into its number),
   // never from what was applied before.
+  // What the field's text comes to: its math worked out, else the text as it is.
+  const worked = (text: string) => (math ? (evaluateMath(text) ?? text) : text);
   const commit = () => {
-    if (draft !== null && draft !== value) onCommit(draft);
+    if (draft !== null && draft !== value) onCommit(worked(draft));
   };
 
   // The value changed from outside while editing (undo/redo, arrow steps):
@@ -383,7 +393,7 @@ export function PropertyInputText({
       if (!fresh && Math.abs(burst.distance) < WHEEL_STEP) return;
       burst.distance = 0;
       commit();
-      onStep((e.shiftKey ? 10 : 1) * (px < 0 ? 1 : -1), el.value, burst.gesture);
+      onStep((e.shiftKey ? 10 : 1) * (px < 0 ? 1 : -1), worked(el.value), burst.gesture);
     };
     // Left at the end after editing (or moved some other way): back to the start once it isn't focused.
     const toStart = () => {
@@ -433,7 +443,7 @@ export function PropertyInputText({
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && onStep) {
       e.preventDefault();
       commit();
-      onStep((e.shiftKey ? 10 : 1) * (e.key === "ArrowUp" ? 1 : -1), shown);
+      onStep((e.shiftKey ? 10 : 1) * (e.key === "ArrowUp" ? 1 : -1), worked(shown));
     } else if (e.key === "Escape") {
       setDraft(value); // discard; the dialog then returns to the search
       typed.current = false;
@@ -518,7 +528,7 @@ export function PropertyInputText({
         <ScrubHandle
           onStart={() => {
             commit();
-            scrubStart.current = ref.current?.value ?? value;
+            scrubStart.current = worked(ref.current?.value ?? value);
             return true;
           }}
           onScrub={(steps, gesture, shift) => onScrub(steps, scrubStart.current, gesture, shift)}

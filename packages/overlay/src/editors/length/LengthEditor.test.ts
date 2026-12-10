@@ -316,6 +316,23 @@ describe("drag to scrub", () => {
     expect(element.style.width).toBe("100px");
   });
 
+  it("a drag right after typing math starts from what it comes to", () => {
+    element.style.width = "400px";
+    mountScrub();
+    act(() => input().focus());
+    act(() => {
+      input().value = "400px + 80";
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    down(100);
+    move(95);
+    expect(changes).toEqual([
+      ["width", "480px"],
+      ["width", "485px"],
+    ]);
+    up();
+  });
+
   it("follows changes of direction, even far off the handle", () => {
     element.style.width = "100px";
     mountScrub();

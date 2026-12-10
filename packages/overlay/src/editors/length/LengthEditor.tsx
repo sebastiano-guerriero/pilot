@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { cssProperty } from "../../css/properties.ts";
-import { displayValue, parseValue } from "../../css/values.ts";
+import { displayValue, mathFor, parseValue } from "../../css/values.ts";
 import { stepField } from "../step.ts";
 import type { BoxArea } from "../../dom/boxModel.ts";
 import { type InputDraft, PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
@@ -119,6 +119,7 @@ export function LengthEditor({
         inputRef={inputRef}
         tokens={tokensFor(property)}
         computed={computed}
+        math={mathFor(property)}
         onCommit={(text) => {
           // Cleared: remove the value (back to the page's CSS, or the default).
           const next = text.trim() ? parseValue(property, text) : "";

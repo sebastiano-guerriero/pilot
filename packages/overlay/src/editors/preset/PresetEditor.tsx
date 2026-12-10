@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { parseValue } from "../../css/values.ts";
+import { mathFor, parseValue } from "../../css/values.ts";
 import { Icon, type IconName } from "../../ui/components/Icon/Icon.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
 import { tokensFor } from "../../ui/components/TokenMenu/tokens.ts";
@@ -125,6 +125,7 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
           inputRef={fieldRef}
           tokens={tokensFor(property)}
           computed={props.values?.[property]}
+          math={mathFor(property)}
           onCommit={(text) => {
             if (!text.trim()) return onChange(property, "");
             const next = parseValue(property, text);

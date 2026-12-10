@@ -6,7 +6,8 @@ import { cssProperty, GLOBAL_KEYWORDS, LENGTH_UNITS } from "./properties.ts";
  * - a bare number is px (`120` → `120px`),
  * - any of LENGTH_UNITS, the property's keywords and the global ones,
  * - min()/max()/clamp()/var()…, as typed,
- * - math without `calc()`: `100% - 20px` → `calc(100% - 20px)`. A typed
+ * - math without `calc()` (worked out to one value first in the field, css/math.ts: `400px + 80` → `480px`):
+ *   `100% - 20px` → `calc(100% - 20px)`. A typed
  *   `calc(…)` is accepted too, but fields never show it, so designers learn
  *   they don't need it.
  * That's for lengths. Properties of another kind (see `kind` in
@@ -491,6 +492,15 @@ function stepOther(
       return `${Math.min(100, Math.max(0, Math.round(n + delta)))}%`;
     }
   }
+}
+
+/**
+ * Whether a field for `property` works out math typed in it (`400px + 80` → `480px`, css/math.ts): every one but
+ * where `/` separates two values instead of dividing (aspect-ratio's `16 / 9`, grid-column's `1 / 3`).
+ */
+export function mathFor(property: string): boolean {
+  const kind = cssProperty(property).kind;
+  return kind !== "ratio" && kind !== "grid-span";
 }
 
 /** "calc(…)" → its inside, if the outer parentheses really belong together; else null. */

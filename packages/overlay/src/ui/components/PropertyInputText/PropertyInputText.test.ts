@@ -463,3 +463,78 @@ describe("a variable's tooltip", () => {
     document.documentElement.style.removeProperty("--radius-card");
   });
 });
+
+describe("PropertyInputText: math typed in the field is worked out", () => {
+  const typeIn = (text: string) => {
+    act(() => input().focus());
+    typeText(text);
+  };
+
+  it("400px, a space, + 80, Enter: commits 480px, and the field shows it", () => {
+    act(() => setValue("400px"));
+    typeIn("400px + 80");
+    key("Enter");
+    expect(commits).toEqual(["480px"]);
+    expect(input().value).toBe("480px");
+    expect(submits).toBe(1);
+  });
+
+  it("on leaving the field too", () => {
+    act(() => setValue("400px"));
+    typeIn("400px * 2");
+    act(() => input().blur());
+    expect(commits).toEqual(["800px"]);
+  });
+
+  it("on Tab too", () => {
+    act(() => setValue("400px"));
+    typeIn("400px - 80");
+    key("Tab");
+    act(() => input().blur()); // the editor moves the focus on; the value commits on blur
+    expect(commits).toEqual(["320px"]);
+    expect(tabs).toEqual([1]);
+  });
+
+  it("↑/↓ step from what the math comes to", () => {
+    act(() => setValue("400px"));
+    typeIn("400px + 80");
+    key("ArrowUp");
+    expect(commits).toEqual(["480px"]);
+    expect(steps).toEqual([[1, "480px"]]);
+  });
+
+  it("the wheel steps from it too", () => {
+    act(() => setValue("400px"));
+    typeIn("400px + 80");
+    const e = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+    Object.defineProperty(e, "timeStamp", { value: 1000 });
+    act(() => void input().dispatchEvent(e));
+    expect(steps).toEqual([[1, "480px"]]);
+  });
+
+  it("what isn't math that comes to one value is committed as typed, for the editor to read", () => {
+    typeIn("100% - 20px");
+    key("Enter");
+    typeIn("var(--space-4) + 8px");
+    key("Enter");
+    typeIn("400px -80");
+    key("Enter");
+    expect(commits).toEqual(["100% - 20px", "var(--space-4) + 8px", "400px -80"]);
+  });
+
+  it("a value with nothing to work out is committed as it is", () => {
+    typeIn("50%");
+    key("Enter");
+    typeIn("-5px");
+    key("Enter");
+    expect(commits).toEqual(["50%", "-5px"]);
+  });
+
+  it("math={false} (a ratio, grid lines: `/` separates values) commits the text as typed", () => {
+    const ratio: string[] = [];
+    act(() => render(h(PropertyInputText, { value: "", label: "aspect-ratio", math: false, onCommit: (t: string) => ratio.push(t) }), container));
+    typeIn("16 / 9");
+    key("Enter");
+    expect(ratio).toEqual(["16 / 9"]);
+  });
+});
