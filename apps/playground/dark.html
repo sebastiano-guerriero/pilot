@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pilot Playground · Dark</title>
+    <link rel="stylesheet" href="/src/dark.css" />
+  </head>
+  <body>
+    <header class="topbar" data-block="topbar">
+      <a class="brand" href="#"><span class="brand-mark"></span>Nightfall</a>
+      <nav class="nav">
+        <a href="#">Overview</a>
+        <a href="#">Projects</a>
+        <a href="#">Billing</a>
+      </nav>
+      <button class="button button--ghost" type="button" data-launch-pilot>Launch Pilot</button>
+    </header>
+
+    <main class="page">
+      <section class="hero" data-block="hero">
+        <span class="eyebrow">Dark mode demo</span>
+        <h1>Everything you shipped this week</h1>
+        <p class="lead">A dark page to try Pilot on: its selection, dots, grid lines, dialog and tooltips against a dark background.</p>
+        <div class="actions" data-block="hero-actions">
+          <button class="button button--primary" type="button">New project</button>
+          <button class="button button--ghost" type="button">View reports</button>
+        </div>
+      </section>
+
+      <section class="stats" data-block="stats">
+        <article class="stat"><span class="stat-label">Deploys</span><strong class="stat-value">128</strong><span class="stat-delta stat-delta--up">+12%</span></article>
+        <article class="stat"><span class="stat-label">Errors</span><strong class="stat-value">3</strong><span class="stat-delta stat-delta--down">−40%</span></article>
+        <article class="stat"><span class="stat-label">Uptime</span><strong class="stat-value">99.98%</strong><span class="stat-delta">steady</span></article>
+        <article class="stat"><span class="stat-label">Latency</span><strong class="stat-value">84ms</strong><span class="stat-delta stat-delta--up">−6ms</span></article>
+      </section>
+
+      <section class="split">
+        <div class="panel" data-block="activity">
+          <h2>Activity</h2>
+          <ul class="activity">
+            <li><span class="dot dot--ok"></span><span>api deployed to production</span><time>2m</time></li>
+            <li><span class="dot dot--warn"></span><span>Slow query on /search</span><time>18m</time></li>
+            <li><span class="dot dot--ok"></span><span>web preview ready</span><time>1h</time></li>
+            <li><span class="dot"></span><span>Billing settings changed</span><time>3h</time></li>
+          </ul>
+        </div>
+
+        <form class="panel form" data-block="invite" onsubmit="return false">
+          <h2>Invite a teammate</h2>
+          <label class="field"><span>Email</span><input type="email" placeholder="name@company.com" /></label>
+          <label class="field"><span>Role</span>
+            <select><option>Developer</option><option>Admin</option><option>Viewer</option></select>
+          </label>
+          <button class="button button--primary" type="submit">Send invite</button>
+        </form>
+      </section>
+
+      <section class="plans" data-block="plans">
+        <article class="plan">
+          <h3>Hobby</h3>
+          <p class="price">$0</p>
+          <p class="plan-copy">For side projects.</p>
+        </article>
+        <article class="plan plan--featured">
+          <span class="badge">Popular</span>
+          <h3>Team</h3>
+          <p class="price">$24</p>
+          <p class="plan-copy">For teams shipping every day.</p>
+        </article>
+        <article class="plan">
+          <h3>Scale</h3>
+          <p class="price">$99</p>
+          <p class="plan-copy">For heavy traffic.</p>
+        </article>
+      </section>
+    </main>
+
+    <footer class="footer">Nightfall · a made-up product</footer>
+    <script type="module" src="/src/dark.ts"></script>
+  </body>
+</html>

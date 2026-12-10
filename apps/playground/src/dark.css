@@ -1,0 +1,326 @@
+/* The dark demo: a dark page, its colors as tokens on :root, to try Pilot against a dark background. */
+:root {
+  color-scheme: dark;
+  --color-bg: #0b0d14;
+  --color-surface: #141824;
+  --color-surface-raised: #1b2030;
+  --color-border: #262c3d;
+  --color-text: #e8eaf2;
+  --color-muted: #8a91a8;
+  --color-brand: #7c5cff;
+  --color-brand-soft: #2a2350;
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-danger: #f87171;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-8);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.brand-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--color-brand), #3dd6f5);
+}
+
+.nav {
+  display: flex;
+  gap: var(--space-4);
+  margin-right: auto;
+  color: var(--color-muted);
+}
+
+.nav a:hover {
+  color: var(--color-text);
+}
+
+.page {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--space-8);
+}
+
+.hero {
+  padding: var(--space-8) 0;
+}
+
+.eyebrow {
+  color: var(--color-brand);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  margin: var(--space-2) 0;
+  font-size: 40px;
+  line-height: 1.15;
+}
+
+.lead {
+  max-width: 56ch;
+  margin: 0 0 var(--space-6);
+  color: var(--color-muted);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.button {
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button--primary {
+  background: var(--color-brand);
+  color: #fff;
+}
+
+.button--primary:hover {
+  background: #6a48f5;
+}
+
+.button--ghost {
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4);
+}
+
+.stat {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.stat-label {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.stat-value {
+  font-size: 28px;
+}
+
+.stat-delta {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.stat-delta--up {
+  color: var(--color-ok);
+}
+
+.stat-delta--down {
+  color: var(--color-danger);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--space-4);
+}
+
+.panel {
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.panel h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 17px;
+}
+
+.activity {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.activity time {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-muted);
+}
+
+.dot--ok {
+  background: var(--color-ok);
+}
+
+.dot--warn {
+  background: var(--color-warn);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.field input,
+.field select {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.field input::placeholder {
+  color: #5b6178;
+}
+
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+}
+
+.plan {
+  position: relative;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.plan--featured {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+}
+
+.plan h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.price {
+  margin: var(--space-2) 0;
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.plan-copy {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.badge {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  color: #fff;
+  font-size: 12px;
+}
+
+.footer {
+  padding: var(--space-8);
+  color: var(--color-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 1023px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .split,
+  .plans {
+    grid-template-columns: 1fr;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .hero h1 {
+    font-size: 30px;
+  }
+}
