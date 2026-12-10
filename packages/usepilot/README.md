@@ -1,6 +1,6 @@
 # Pilot
 
-**Design in your running app. Your agents write the code.**
+**Design in your codebase. Your agents write the code.**
 
 Pilot turns the page you're building into a design surface for your agents. You edit, ask for changes or run tasks, they write the code while you keep going, and Pilot checks the real page to show you what landed, not what the agent says it did.
 

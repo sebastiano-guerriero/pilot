@@ -14,7 +14,7 @@ import { init } from "./init.ts";
 import { RunnerError, startRunner } from "./run.ts";
 import { update } from "./update.ts";
 
-const HELP = `usepilot: design in your running app, your agents write the code
+const HELP = `usepilot: design in your codebase, your agents write the code
 
 Usage: npx usepilot [command]
 

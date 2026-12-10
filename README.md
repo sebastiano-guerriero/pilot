@@ -1,6 +1,6 @@
 # Pilot
 
-**Design in your running app. Your agents write the code.**
+**Design in your codebase. Your agents write the code.**
 
 https://github.com/user-attachments/assets/ec5ad851-35b6-4b15-b19e-57bb56b3db90
 
