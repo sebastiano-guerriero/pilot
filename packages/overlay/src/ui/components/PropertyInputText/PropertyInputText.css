@@ -132,10 +132,6 @@
       color: var(--plt-color-contrast-high);
     }
 
-    /* Reached with Tab: the icon in the accent color (the owner's call, 2026-12-07; not a ring). */
-    &:focus-visible {
-      color: var(--plt-color-accent);
-    }
   }
 
   :scope.scrub-field .token-button {

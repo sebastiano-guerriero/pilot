@@ -2,7 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { atWindowEdge, Highlight, touchesWindow } from "./Highlight.tsx";
+import { atWindowEdge, Highlight, pageSidesOnWindow, touchesWindow } from "./Highlight.tsx";
 
 let container: HTMLElement;
 let el: HTMLElement;
@@ -23,6 +23,19 @@ afterEach(() => {
 });
 
 describe("Highlight", () => {
+  it("the page selected has no line on the sides that are on the window's edges; other elements keep theirs", () => {
+    const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+    expect(pageSidesOnWindow(document.body, box(0, 0, 800, 600), 800, 600)).toBe("top right bottom left");
+    // Taller than the window, scrolled: past the top and the bottom.
+    expect(pageSidesOnWindow(document.body, box(0, -300, 800, 1400), 800, 600)).toBe("top right bottom left");
+    // Shorter than the window: its bottom line shows.
+    expect(pageSidesOnWindow(document.body, box(0, 0, 800, 500), 800, 600)).toBe("top right left");
+    expect(pageSidesOnWindow(document.documentElement, box(0, 0, 800, 600), 800, 600)).toBe("top right bottom left");
+    // A body with a margin, and any other element, on the edge or not.
+    expect(pageSidesOnWindow(document.body, box(8, 8, 792, 592), 800, 600)).toBeUndefined();
+    expect(pageSidesOnWindow(el, box(0, 0, 800, 600), 800, 600)).toBeUndefined();
+  });
+
   it("the selection's corner dots, only when the box is big enough to tell them apart", () => {
     const dots = (width: number, height: number) => {
       act(() => render(h(Highlight, { element: el, rect: new DOMRect(10, 100, width, height), variant: "dots", label: false }), container));

@@ -2,6 +2,7 @@ import { anchorAt } from "../../../dom/anchor.ts";
 import { type BoxArea, type GapArea, type SideArea, areaRects, measureBoxModel } from "../../../dom/boxModel.ts";
 import { flexGapRects, measureFlex } from "../../../dom/flexGaps.ts";
 import { gapRects, measureGrid } from "../../../dom/gridLines.ts";
+import { holesClip, useDotHoles } from "../../dotHoles.ts";
 import { px } from "../../px.ts";
 import { useMeasured } from "../../useMeasured.ts";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
@@ -21,6 +22,7 @@ interface BoxAreasProps {
 export function BoxAreas({ element, areas }: BoxAreasProps) {
   // Measured together, with the scroll then: drawn in the page (PageAnchor).
   const { model, grid, flex, at } = useMeasured(element, measureAll);
+  const holes = useDotHoles();
   if (!model) return null;
   const sides = areas.filter((a): a is SideArea => a.box !== "gap");
   // Gaps: both axes, or just the rows' or the columns' (row-gap, column-gap).
@@ -63,6 +65,8 @@ export function BoxAreas({ element, areas }: BoxAreasProps) {
               height: px(r.height),
               "--_x": px(-r.left),
               "--_y": px(-r.top),
+              // Around the selection's dots (dotHoles.ts).
+              clipPath: holesClip(holes, r, at),
             }}
           />
         ))}

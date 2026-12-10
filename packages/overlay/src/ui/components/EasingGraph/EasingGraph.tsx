@@ -1,4 +1,5 @@
 import { useRef } from "preact/hooks";
+import { commitTyped } from "../PropertyInputText/commitTyped.ts";
 
 /** A cubic-bezier's handles: (x1, y1) from the start, (x2, y2) from the end. */
 export type Handles = [number, number, number, number];
@@ -56,6 +57,7 @@ export function EasingGraph({ curve, handles, onHandles, label, range, lines = [
   const drag = (which: 0 | 1) => (e: PointerEvent) => {
     if (!handles || !onHandles || !svg.current) return;
     e.preventDefault();
+    commitTyped(e.currentTarget as Element); // a field's typed value applies first
     const el = e.currentTarget as Element;
     // Captured, the drag follows the pointer out of the graph (a pointer that's no longer down can't be: no matter).
     try {

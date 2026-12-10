@@ -70,4 +70,15 @@ describe("pageBreakpoints", () => {
     document.head.append(style);
     expect(pageBreakpoints()).toEqual([768, 1024]);
   });
+
+  it("a breakpoint token counts, used by a query or not yet; other tokens and values don't", () => {
+    style = document.createElement("style");
+    style.textContent = `
+      :root { --breakpoint-lg: 1024px; --breakpoint-md: 48rem; --breakpoint-x: auto; --space-lg: 1280px; }
+      @media (min-width: 1024px) { .a { color: red; } }
+      @media (min-width: 640px) { .a { color: blue; } }
+    `;
+    document.head.append(style);
+    expect(pageBreakpoints()).toEqual([640, 768, 1024]);
+  });
 });

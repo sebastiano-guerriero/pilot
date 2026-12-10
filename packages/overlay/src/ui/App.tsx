@@ -19,11 +19,12 @@ import { caretAt, editText } from "../select/inlineText.ts";
 import { useElementPicker } from "../select/useElementPicker.ts";
 import { useAltHeld } from "../select/useAltHeld.ts";
 import { clearsView } from "../editors/listOrder.ts";
-import { useElementRect } from "../select/useElementRect.ts";
+import { useElementRect, useElementRects } from "../select/useElementRect.ts";
+import { DotHoles } from "./dotHoles.ts";
 import { Measurements } from "./components/Measurements/Measurements.tsx";
 import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
 import { GridOverlay } from "./components/GridOverlay/GridOverlay.tsx";
-import { Highlight } from "./components/Highlight/Highlight.tsx";
+import { Highlight, dotCenters } from "./components/Highlight/Highlight.tsx";
 import { PropertyDialog, type Reach, type WidthPick } from "./components/PropertyDialog/PropertyDialog.tsx";
 import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
@@ -768,8 +769,20 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     return { labelRoom: room === Infinity ? undefined : room, labelShift: shift || undefined };
   };
 
+  // The selection's corner dots (the selected element's and every other selected one's): where they are, so the
+  // lines under them are clipped around them (dotHoles.ts). The same conditions as their drawing, below.
+  const othersRects = useElementRects(others);
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const holes = useMemo(
+    () => [
+      ...(selected && selectedRect && !measuring && (commenting || !hideSelection) ? dotCenters(selectedRect, vw, vh) : []),
+      ...(bare ? [] : othersRects.flatMap((rect) => (rect ? dotCenters(rect, vw, vh) : []))),
+    ],
+    [selected, selectedRect, measuring, commenting, hideSelection, bare, othersRects, vw, vh],
+  );
   return (
-    <>
+    <DotHoles.Provider value={holes}>
       {/* Elements a job is on (other than the selection, which shows it
           itself): their outline and their loader, until it's finished. */}
       {[...marks].map(([element, { job, thread }]) =>
@@ -975,7 +988,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       {selected && selectedRect && !measuring && (commenting || !hideSelection) && (
         <Highlight element={selected.element} rect={selectedRect} variant="dots" label={false} />
       )}
-      {!bare && others.map((element) => <SelectedDots key={elementKey(element)} element={element} />)}
+      {!bare &&
+        others.map((element, i) => {
+          const rect = othersRects[i];
+          return rect ? <Highlight key={elementKey(element)} element={element} rect={rect} variant="dots" label={false} /> : null;
+        })}
       {domOpen && (
         <DomTree
           selected={selected?.element ?? null}
@@ -1017,7 +1034,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         spot={toolbarSpot}
         onMove={moveToolbar}
       />
-    </>
+    </DotHoles.Provider>
   );
 }
 
@@ -1105,12 +1122,6 @@ const NUDGE_MS = 1000;
 function SelectedOutline({ element, working }: { element: Element; working: boolean }) {
   const rect = useElementRect(element);
   return rect ? <Highlight element={element} rect={rect} variant="selected" label={false} working={working} /> : null;
-}
-
-/** Another selected element's corner dots (see Highlight's `dots`). */
-function SelectedDots({ element }: { element: Element }) {
-  const rect = useElementRect(element);
-  return rect ? <Highlight element={element} rect={rect} variant="dots" label={false} /> : null;
 }
 
 /** The jobs button's flash on an element (Highlight's `flash` variant). */

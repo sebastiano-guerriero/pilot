@@ -107,7 +107,7 @@ Select an element and its **property dialog** opens beside it.
 Use your project's tokens anywhere a value goes:
 
 - **Type `--`** in a field to list the page's CSS variables that fit (spacing for a padding, colors for a color…), filtered as you type, by name or value. It works inside math too: `calc(--sp`…
-- **The variable button** on the right edge of a hovered field opens the same list to browse; type to narrow it (`brand`), and Enter picks the first match. From the keyboard, **Tab** from the field reaches it, and **Enter** opens the list.
+- **The variable button** on the right edge of a hovered field opens the same list to browse; type to narrow it (`brand`), and Enter picks the first match. From the keyboard, type `--`.
 - **↑/↓** on a field holding a token move along its scale (`--space-3` → `--space-4`); Shift+drag on the handle does the same.
 - Tokens kept in files rather than CSS (a W3C or Style Dictionary `tokens.json`, Sass `$variables`) are listed too while Pilot runs for the project. Tailwind v3 configs aren't read.
 
@@ -123,7 +123,7 @@ To choose the widths yourself, start the search with a **width modifier**:
 - `base `: the value with no media query (no breakpoint).
 - `all-widths `: one value at every width; your breakpoint rules for that property are removed.
 - After `from-` or `to-`, a list offers the window's width and the page's breakpoints; **Tab** takes the suggestion.
-- **The width ruler:** hover the very top of the window to see the window's width and the page's breakpoints. Click the width or a breakpoint to set `from` it; Shift+click for `to`.
+- **The width ruler:** hover the very top of the window to see the window's width and the page's breakpoints: the widths your CSS's media queries use, and your breakpoint tokens (`--breakpoint-lg: 1024px`), even before anything uses them. Click the width or a breakpoint to set `from` it; Shift+click for `to`.
 - While a property is in use, the ruler shows bars for where its values apply: green where your edit goes.
 
 Modifiers stay set across selections until you remove them (the pill's ×, or Backspace at the start of the search). Click **default** in the pill row to go back to no modifiers without losing them. Edits for widths other than the window's don't show on the page until you resize into them.

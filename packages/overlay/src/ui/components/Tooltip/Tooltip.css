@@ -18,6 +18,11 @@
        widened a scrolling list whose edge its trigger sits at (a split button's), which then
        scrolled sideways. */
     position: fixed;
+    /* A popover (Tooltip.tsx, the top layer): none of the browser's own look for one. */
+    inset: auto;
+    border: 0;
+    padding-block: 0;
+    overflow: visible;
     /* Above what comes after its trigger: the next items of a list (the shadow chips), whose
        own tooltip anchors (position: relative) would otherwise draw over it. */
     z-index: 1;
@@ -116,6 +121,13 @@
       opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
       scale 0.2s cubic-bezier(0.22, 1, 0.36, 1),
       visibility 0s;
+
+    /* Its first time open, it comes into the top layer from not shown at all (a popover before it
+       opens): it fades in from here, as it does every time after. */
+    @starting-style {
+      opacity: 0;
+      scale: 0.96;
+    }
   }
 
   /* Moving between triggers: no transition at all (as Base UI does). The

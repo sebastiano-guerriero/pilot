@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { playSound } from "../../../sounds/output.ts";
+import { commitTyped } from "../PropertyInputText/commitTyped.ts";
 
 interface ScrubHandleProps {
   /**
@@ -231,6 +232,7 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || stop.current) return;
     e.preventDefault(); // don't move focus or select text
+    commitTyped(e.currentTarget as Element); // another field's typed value applies first
     if (!latest.current.onStart()) return;
     const handle = e.currentTarget as Element;
     try {

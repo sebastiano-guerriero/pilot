@@ -43,6 +43,34 @@ export function useElementRect(element: Element | null, pseudo?: "::before" | ":
   return state.element === element && state.pseudo === pseudo ? state.rect : measure(element, pseudo);
 }
 
+/**
+ * useElementRect for several elements at once (the other selected elements' corner dots, and the holes they make
+ * in the lines under them: ui/dotHoles.ts): their boxes in the same order, null for one that left the page.
+ * Re-measured every frame, re-rendering only when one changes.
+ */
+export function useElementRects(elements: readonly Element[]): (PlacedRect | null)[] {
+  const [state, setState] = useState<{ elements: readonly Element[]; rects: (PlacedRect | null)[] }>(() => ({
+    elements,
+    rects: elements.map((e) => measure(e)),
+  }));
+  useLayoutEffect(() => {
+    if (!elements.length) return;
+    let frame = 0;
+    let last: (PlacedRect | null)[] = [];
+    const tick = () => {
+      const next = elements.map((e) => measure(e));
+      if (next.length !== last.length || next.some((r, i) => !sameRect(r, last[i] ?? null))) {
+        last = next;
+        setState({ elements, rects: next });
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [elements]);
+  return state.elements === elements ? state.rects : elements.map((e) => measure(e));
+}
+
 function measure(element: Element | null, pseudo?: "::before" | "::after"): PlacedRect | null {
   if (!element?.isConnected) return null;
   const rect = pseudo ? pseudoRect(element, pseudo) : shownRect(element);

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { elementName } from "../../../dom/name.ts";
 import type { PlacedRect } from "../../../select/useElementRect.ts";
+import { type Hole, holeAt, holesClip, useDotHoles } from "../../dotHoles.ts";
 import { px } from "../../px.ts";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 
@@ -63,6 +64,35 @@ export function atWindowEdge(corner: (typeof CORNERS)[number], rect: { left: num
 }
 
 /**
+ * The page's sides on (or past) the window's edges, for its selection: the body or `<html>` selected, its line isn't
+ * drawn there (the owner's call, 2026-12-10). Filling the window, it would only frame the window, the Show in DOM
+ * action saying what's selected; where the page stops short of the window (a short body, a body with a margin), that
+ * side's line shows.
+ */
+export function pageSidesOnWindow(element: Element, rect: { left: number; top: number; right: number; bottom: number }, vw: number, vh: number): string | undefined {
+  const doc = element.ownerDocument;
+  if (element !== doc.body && element !== doc.documentElement) return undefined;
+  const on = [rect.top <= 0.5 && "top", rect.right >= vw - 0.5 && "right", rect.bottom >= vh - 0.5 && "bottom", rect.left <= 0.5 && "left"].filter(Boolean);
+  return on.length ? on.join(" ") : undefined;
+}
+
+/**
+ * The centers of the dots drawn on `rect` (its `dots` highlight), as holes for the lines under them (dotHoles.ts):
+ * on the element's corners, centered on its 2px line, so 1px inside on the line drawn inside (the window's edge).
+ */
+export function dotCenters(rect: PlacedRect, vw: number, vh: number): Hole[] {
+  if (rect.width < MIN_DOTS_SIZE || rect.height < MIN_DOTS_SIZE) return [];
+  const inset = touchesWindow(rect, vw, vh) ? 1 : 0;
+  return CORNERS.filter((corner) => !atWindowEdge(corner, rect, vw, vh)).map((corner) =>
+    holeAt(
+      corner.endsWith("left") ? rect.left + inset : rect.right - inset,
+      corner.startsWith("top") ? rect.top + inset : rect.bottom - inset,
+      rect.at,
+    ),
+  );
+}
+
+/**
  * Whether a box touches the window's edge on any side: the selection's line, half outside the box, would be
  * cut to half there, so it's drawn inside instead, the same on every side.
  */
@@ -92,6 +122,9 @@ export function Highlight({
   working = false,
 }: HighlightProps) {
   const size = `${Math.round(rect.width)}×${Math.round(rect.height)}`;
+  // The dots' own layer isn't clipped; every other line under a dot is (dotHoles.ts).
+  const holes = useDotHoles();
+  const clip = variant === "dots" ? undefined : holesClip(holes, rect, rect.at);
   // Not rounded: the actions sit on fractional pixels, and the gap to them is 4px exactly, as between them.
   const room = labelRoom === undefined ? null : labelRoom;
   const vw = document.documentElement.clientWidth;
@@ -130,7 +163,8 @@ export function Highlight({
         data-variant={variant}
         data-working={working || undefined}
         data-line-inside={((variant === "selected" || variant === "dots") && touchesWindow(rect, vw, vh)) || undefined}
-        style={{ left: px(rect.left), top: px(rect.top), width: px(rect.width), height: px(rect.height) }}
+        data-page-on={variant === "selected" && touchesWindow(rect, vw, vh) ? pageSidesOnWindow(element, rect, vw, vh) : undefined}
+        style={{ left: px(rect.left), top: px(rect.top), width: px(rect.width), height: px(rect.height), ...(clip ? { clipPath: clip } : {}) }}
         aria-hidden="true"
       >
         {label && (

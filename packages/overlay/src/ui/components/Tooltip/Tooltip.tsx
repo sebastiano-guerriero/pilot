@@ -84,8 +84,9 @@ function fixedOrigin(bubble: HTMLElement): { left: number; top: number; width: n
  * shadow (Tooltip.css). On hover, the
  * first one waits a moment; moving straight on to another opens it at once
  * (delay.ts). Keyboard focus opens it at once. Open, it's placed in the
- * window (`position: fixed`, placeTooltip), so a panel's scrolling list or
- * `overflow: hidden` never cuts it, and kept inside the window (EDGE). Use it
+ * window (`position: fixed`, placeTooltip), in the top layer (a popover), so a
+ * panel's scrolling list, `overflow: hidden` or a panel drawn after it never
+ * cuts or covers it, and kept inside the window (EDGE). Use it
  * instead of `title` in Pilot's own UI.
  */
 export function Tooltip({
@@ -158,6 +159,17 @@ export function Tooltip({
   const words = shown ? now : (said.current ?? now);
   useLayoutEffect(() => {
     if (!shown) return;
+    // In the browser's top layer, over everything else on the page and in Pilot (a panel opened beside the
+    // selection's actions covered their tooltips, both on Pilot's top layer, the later one drawn over): a manual
+    // popover, shown the first time it opens and left so, faded out (Tooltip.css) when it closes, so it still fades.
+    const b = bubble.current;
+    if (b?.showPopover && !b.matches(":popover-open")) {
+      try {
+        b.showPopover();
+      } catch {
+        // Not in the page (yet): it opens where it is, as before.
+      }
+    }
     const place = () => {
       const a = anchor.current?.getBoundingClientRect();
       const b = bubble.current;
@@ -223,6 +235,7 @@ export function Tooltip({
       <span
         ref={bubble}
         class="tooltip"
+        popover="manual"
         data-side={side}
         data-align={align === "center" ? undefined : align}
         data-open={shown || undefined}

@@ -144,11 +144,7 @@ describe("WidthEditor", () => {
     act(() => {
       input().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
     });
-    // Through the variables button, a Tab stop of its own.
-    expect(document.activeElement?.classList.contains("token-button")).toBe(true);
-    act(() => {
-      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    });
+    // Straight on: the variables button isn't a Tab stop.
     expect(returned).toBe(1);
   });
 });

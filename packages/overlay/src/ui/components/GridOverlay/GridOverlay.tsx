@@ -1,5 +1,6 @@
 import { anchorAt } from "../../../dom/anchor.ts";
 import { type GridLine, drawnLines, measureGrid } from "../../../dom/gridLines.ts";
+import { holesClip, useDotHoles } from "../../dotHoles.ts";
 import { px } from "../../px.ts";
 import { useMeasured } from "../../useMeasured.ts";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
@@ -39,6 +40,7 @@ export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
   const numbers = part === "numbers";
   // With the scroll it was measured at: drawn in the page (PageAnchor), as far
   // as the grid's box and its numbers (half outside it) reach.
+  const holes = useDotHoles();
   const measured = useMeasured(element, (el) => {
     const own = measureGrid(el);
     const found = own ? { grid: own, parent: false, of: el } : orParent && el.parentElement ? { grid: measureGrid(el.parentElement), parent: true, of: el.parentElement } : null;
@@ -49,6 +51,11 @@ export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
   if (!measured) return null;
   const { grid, parent, at } = measured;
   const { content } = grid;
+  // Around the selection's dots (dotHoles.ts).
+  const clipped = (box: { left: number; top: number; width: number; height: number }) => {
+    const clip = holesClip(holes, box, at);
+    return clip ? { clipPath: clip } : {};
+  };
   const edge = (line: GridLine, lines: GridLine[]) =>
     line.number === 1 ? "start" : line.number === lines.length ? "end" : undefined;
   return (
@@ -65,6 +72,7 @@ export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
               top: px(grid.box.top),
               width: px(grid.box.width),
               height: px(grid.box.height),
+              ...clipped(grid.box),
             }}
           />
         )}
@@ -76,8 +84,8 @@ export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
               data-axis={line.axis}
               style={
                 line.axis === "column"
-                  ? { left: px(line.at), top: px(line.from), height: px(line.to - line.from) }
-                  : { top: px(line.at), left: px(line.from), width: px(line.to - line.from) }
+                  ? { left: px(line.at), top: px(line.from), height: px(line.to - line.from), ...clipped({ left: line.at, top: line.from, width: 0, height: line.to - line.from }) }
+                  : { top: px(line.at), left: px(line.from), width: px(line.to - line.from), ...clipped({ left: line.from, top: line.at, width: line.to - line.from, height: 0 }) }
               }
             />
           ))}

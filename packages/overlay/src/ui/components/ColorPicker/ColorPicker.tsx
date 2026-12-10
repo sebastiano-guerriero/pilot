@@ -23,6 +23,7 @@ import { PropertyInputText } from "../PropertyInputText/PropertyInputText.tsx";
 import { PropertyPanel } from "../PropertyPanel/PropertyPanel.tsx";
 import { PropertyRow } from "../PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../PropertySelect/PropertySelect.tsx";
+import { commitTyped } from "../PropertyInputText/commitTyped.ts";
 
 /** How the fields write the color: OKLCH (lightness, chroma, hue) or a hex. */
 export type ColorModel = "OKLCH" | "Hex";
@@ -240,6 +241,7 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
   const drag = (on: "area" | "hue") => (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    commitTyped(e.currentTarget as Element); // a field's typed value applies first
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture?.(e.pointerId);
     const gesture = {};

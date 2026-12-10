@@ -12,6 +12,14 @@
  * larger, the width where the layout changes. Names (`md`) aren't read: the
  * agent maps widths to them. Container queries, device-width and
  * cross-origin stylesheets are left out.
+ *
+ * A breakpoint token counts too, used by a query or not yet: a custom property
+ * named `--breakpoint-…` set to a length (`--breakpoint-lg: 1024px`, Tailwind
+ * v4's `--breakpoint-md: 48rem`), its `rem` 16px as in a query, since that's
+ * where it goes. Saved as a token, it's one of the project's breakpoints
+ * before any rule uses it (the owner's call, 2026-12-10: the agent added one
+ * on request, and the ruler didn't show it). Plain CSS can't use a variable
+ * in a media query, so a query can't name it: only its name says what it is.
  */
 
 /** Media query `em`/`rem`: the initial font size. */
@@ -122,8 +130,23 @@ function walkRules(rules: CSSRuleList, widths: Set<number>, seen: Set<CSSStyleSh
     // @media (and @import with a media list). Not @container: it has no `media`.
     if (r.media?.mediaText) for (const w of mediaWidths(r.media.mediaText)) widths.add(w);
     if (r.styleSheet) walkSheet(r.styleSheet, widths, seen);
+    const style = (r as CSSRule & { style?: CSSStyleDeclaration }).style;
+    if (style) for (const w of tokenWidths(style)) widths.add(w);
     if (r.cssRules?.length) walkRules(r.cssRules, widths, seen);
   }
+}
+
+/** The widths of the breakpoint tokens a rule declares (`--breakpoint-lg: 1024px` → 1024). */
+function tokenWidths(style: CSSStyleDeclaration): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < style.length; i++) {
+    const name = style.item(i);
+    if (!name.startsWith("--breakpoint-")) continue;
+    const m = /^\s*(\d*\.?\d+)(px|r?em)\s*$/.exec(style.getPropertyValue(name));
+    const px = m ? Number(m[1]) * (m[2] === "px" ? 1 : EM) : 0;
+    if (px > 0) out.push(Math.round(px));
+  }
+  return out;
 }
 
 /** Sorted widths, with any 1px apart from the next one dropped (767 before 768). */

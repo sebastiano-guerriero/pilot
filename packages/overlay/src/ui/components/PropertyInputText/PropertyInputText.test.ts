@@ -303,7 +303,7 @@ describe("PropertyInputText's variables", () => {
     expect(container.querySelectorAll(".token-button svg path")).toHaveLength(1);
   });
 
-  it("the variables button is a Tab stop after the field: Enter opens the list in the field, Tab goes on, Shift+Tab back", () => {
+  it("the variables button isn't a Tab stop: Tab goes on to the editor's next field", () => {
     const tabbed: number[] = [];
     act(() =>
       render(
@@ -317,25 +317,10 @@ describe("PropertyInputText's variables", () => {
         container,
       ),
     );
-    const button = container.querySelector(".token-button") as HTMLButtonElement;
-    const keyOn = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
-      act(() => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })));
+    expect((container.querySelector(".token-button") as HTMLButtonElement).tabIndex).toBe(-1);
     act(() => input().focus());
-    keyOn(input(), "Tab");
-    expect(document.activeElement).toBe(button);
-    expect(tabbed).toEqual([]);
-    keyOn(button, "Tab", { shiftKey: true });
-    expect(document.activeElement).toBe(input());
-    keyOn(input(), "Tab");
-    keyOn(button, "Tab");
+    act(() => void input().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
     expect(tabbed).toEqual([1]);
-    // Enter (a button's click): the list opens, the field focused, where ↓ and Enter pick.
-    act(() => button.focus());
-    openList();
-    expect(document.activeElement).toBe(input());
-    press("ArrowDown");
-    press("Enter");
-    expect(input().value).toBe("var(--space-2)");
   });
 
   it("the button on a field holding a variable opens on it, checked, as a select; Enter keeps it", () => {
