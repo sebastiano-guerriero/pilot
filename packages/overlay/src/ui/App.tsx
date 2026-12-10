@@ -180,7 +180,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   useEffect(() => history.subscribe(() => setConditionValue((current) => history.namedAs(current) ?? current)), [history]);
   const viewportWidth = useViewportWidth();
   // A click on the viewport width. With the dialog open, it goes to the
-  // dialog, which sets the chip (a `from`/`to` typed in the search decides it).
+  // dialog, which sets the chip (a `from`/`to` typed in the search decides it). With nothing selected, it sets the
+  // chip and turns Select on, so the next element picked opens with it.
   const [widthPick, setWidthPick] = useState<WidthPick | undefined>();
 
   const onPick = useCallback((element: EditableElement, how?: { shift: boolean }) => {
@@ -1008,9 +1009,13 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         width={viewportWidth}
         widths={defaultState ? null : widths}
         reach={selected ? reach : null}
-        onPick={(width, shift) =>
-          selected ? setWidthPick({ width, shift }) : setWidths((current) => clickWidth(current, width, shift))
-        }
+        onPick={(width, shift) => {
+          if (selected) return setWidthPick({ width, shift });
+          // Nothing selected: the chip is set, kept for the next selection, and Select comes on to make it (the
+          // owner's call, 2026-12-10: before, the click seemed to do nothing).
+          setWidths((current) => clickWidth(current, width, shift));
+          setTool("select");
+        }}
       />
       <Toolbar
         tool={tool}

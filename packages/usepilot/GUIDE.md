@@ -123,7 +123,7 @@ To choose the widths yourself, start the search with a **width modifier**:
 - `base `: the value with no media query (no breakpoint).
 - `all-widths `: one value at every width; your breakpoint rules for that property are removed.
 - After `from-` or `to-`, a list offers the window's width and the page's breakpoints; **Tab** takes the suggestion.
-- **The width ruler:** hover the very top of the window to see the window's width and the page's breakpoints: the widths your CSS's media queries use, and your breakpoint tokens (`--breakpoint-lg: 1024px`), even before anything uses them. Click the width or a breakpoint to set `from` it; Shift+click for `to`.
+- **The width ruler:** hover the very top of the window to see the window's width and the page's breakpoints: the widths your CSS's media queries use, and your breakpoint tokens (`--breakpoint-lg: 1024px`), even before anything uses them. Click the width or a breakpoint to set `from` it; Shift+click for `to`. With nothing selected, the click also turns on Select: the next element you pick opens with that width.
 - While a property is in use, the ruler shows bars for where its values apply: green where your edit goes.
 
 Modifiers stay set across selections until you remove them (the pill's ×, or Backspace at the start of the search). Click **default** in the pill row to go back to no modifiers without losing them. Edits for widths other than the window's don't show on the page until you resize into them.

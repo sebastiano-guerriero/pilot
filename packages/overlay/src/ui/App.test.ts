@@ -179,3 +179,22 @@ describe("App: changing an Appearance property hides the highlights", () => {
     expect(outline()).not.toBeNull();
   });
 });
+
+describe("App: the width ruler with nothing selected", () => {
+  it("a breakpoint clicked turns Select on, and the next selection opens with its width chip", () => {
+    expect(selecting()).toBe(false);
+    const width = host.querySelector(".viewport-width button.width") as HTMLButtonElement;
+    const value = Number(width.textContent?.trim());
+    act(() => width.click());
+    expect(selecting()).toBe(true);
+    act(() => page.click());
+    expect(dialogOpen()).toBe(true);
+    expect(host.querySelector(".property-dialog")?.textContent).toContain(`from-${value}`);
+  });
+
+  it("with Comment on, it switches to Select", () => {
+    act(() => (host.querySelector('[aria-label="Comment"]') as HTMLButtonElement).click());
+    act(() => (host.querySelector(".viewport-width button.width") as HTMLButtonElement).click());
+    expect(selecting()).toBe(true);
+  });
+});
