@@ -4,7 +4,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 
 ## Next
 
-- [x] **One description of what Pilot is, everywhere:** "Design in your codebase. Your agents write the code." (2026-12-08; it was "in your running app") in both READMEs, `usepilot help`, product.md and the loop diagram.
+- [x] **One description of what Pilot is, everywhere:** "Design on your running app. Your agents code it, Pilot checks it." (2026-12-10; before, "Design in your codebase" and "in your running app", with "Your agents write the code.") in both READMEs, `usepilot help`, product.md and the loop diagram.
 - [x] **A user guide that ships with Pilot** ([GUIDE.md](../packages/usepilot/GUIDE.md)): every feature task by task, in the package and printed by `npx usepilot guide`, so a user's agent answers how-to questions from it; kept in line with each release ([development.md](development.md), *The user guide*)
 - [x] **Pilot runs the agent for each Send** (0.14.0), instead of a chat parked in `pilot_wait_for_edits` ([handoff.md](handoff.md), *Agent runs*). **Windows decided it** (it had to work there, or this was a dead end): Claude Code, Codex and Cursor pass on Windows, Linux and macOS.
   - [x] Tested on macOS with Claude Code, Codex and Cursor (jobs, follow-ups, two jobs at once, file and network limits); `scripts/agent-runs-check.mjs` and the Agent runs workflow
