@@ -12,12 +12,12 @@ export type TrackMode = (typeof TRACK_MODES)[number];
 const WITH_FIELD: readonly TrackMode[] = ["repeat", "custom"];
 
 /**
- * The two axes. Columns and rows work the same, but for what nothing set
- * means: one column (CSS grid's default), but as many rows as the items need.
+ * The two axes. Columns and rows work the same, but for the empty count's placeholder: rows say `auto` (as many as
+ * the items need, sized by their content); columns nothing.
  */
 export const AXES = {
-  columns: { property: "grid-template-columns", label: "grid-columns", count: "column count", custom: "custom columns", empty: "1" },
-  rows: { property: "grid-template-rows", label: "grid-rows", count: "row count", custom: "custom rows", empty: "" },
+  columns: { property: "grid-template-columns", label: "grid-columns", count: "column count", custom: "custom columns", placeholder: undefined },
+  rows: { property: "grid-template-rows", label: "grid-rows", count: "row count", custom: "custom rows", placeholder: "auto" },
 } as const;
 export type Axis = keyof typeof AXES;
 
@@ -41,10 +41,11 @@ interface TracksRowProps {
  *   `repeat(3, minmax(0, 1fr))`, three equal tracks that can shrink below
  *   their content (Tailwind's grid-cols-3, grid-rows-3). Whole numbers from 1
  *   only; ↑/↓ add or remove a track.
- *   With nothing set, the row shows repeat and CSS grid's own default,
- *   without writing anything: 1 for columns (one column); an empty count,
- *   `auto`, for rows (as many as the items need, sized by their content).
- *   Clearing the count goes back to it.
+ *   With nothing set (for the width chip's widths and the state pills too), the row shows repeat with an empty
+ *   count, writing nothing: nothing set shows nothing, as every field (the owner's call, 2026-12-11: columns showed
+ *   CSS grid's default, 1, which read as a value set, `repeat 1` under a width chip where the base rule applied).
+ *   Rows' empty count says `auto` (as many as the items need). Clearing the count goes back to it; `1` is written
+ *   when typed.
  * - custom: any CSS for the property (`1fr 2fr`, `200px auto`…), checked by
  *   the browser.
  * - subgrid, none: written as soon as they're picked.
@@ -55,7 +56,7 @@ interface TracksRowProps {
  * Tab goes select → field → next row.
  */
 export function TracksRow({ axis, value, focusRequest, onChange, onSubmit, onTab }: TracksRowProps) {
-  const { property, label, empty } = AXES[axis];
+  const { property, label, placeholder } = AXES[axis];
   const selectRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
 
@@ -79,7 +80,6 @@ export function TracksRow({ axis, value, focusRequest, onChange, onSubmit, onTab
   }, [focusRequest]);
 
   const setCount = (count: number) => {
-    if (!value && String(count) === empty) return; // already the default
     const next = tracksValue(count);
     if (next !== value) onChange(next);
   };
@@ -106,8 +106,8 @@ export function TracksRow({ axis, value, focusRequest, onChange, onSubmit, onTab
       />
       {mode === "repeat" && (
         <PropertyInputText
-          value={tracksCount(value) ?? (value ? "" : empty)}
-          placeholder={empty ? undefined : "auto"}
+          value={tracksCount(value) ?? ""}
+          placeholder={placeholder}
           label={AXES[axis].count}
           inputRef={fieldRef}
           onCommit={(text) => {
@@ -117,8 +117,8 @@ export function TracksRow({ axis, value, focusRequest, onChange, onSubmit, onTab
           }}
           onStep={(delta, text) => {
             const count = parseCount(text);
-            // From an empty count (rows' default), ↑ is one row and ↓ stays.
-            if (count === null && delta < 0 && !empty) return;
+            // From an empty count (nothing set), ↑ is one track and ↓ stays.
+            if (count === null && delta < 0) return;
             setCount(Math.max(1, (count ?? 0) + Math.sign(delta)));
           }}
           onSubmit={onSubmit}

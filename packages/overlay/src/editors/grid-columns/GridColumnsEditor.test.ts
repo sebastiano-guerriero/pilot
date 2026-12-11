@@ -84,12 +84,21 @@ const typeAndEnter = (label: string, text: string) => {
 };
 
 describe("grid-columns", () => {
-  it("with nothing set, shows repeat and 1 (CSS grid's default), writing nothing", () => {
+  it("with nothing set, shows repeat and an empty count, no placeholder: nothing set shows nothing", () => {
     element.style.display = "grid";
     mount();
     expect(select("grid-columns").textContent).toBe("repeat");
-    expect(field("column count")?.value).toBe("1");
+    expect(field("column count")?.value).toBe("");
+    expect(field("column count")?.placeholder).toBe("");
     expect(changes).toEqual([]);
+  });
+
+  it("1 typed in the empty count is written (one explicit column isn't nothing set)", () => {
+    element.style.display = "grid";
+    mount();
+    typeAndEnter("column count", "1");
+    expect(changes).toEqual([["grid-template-columns", "repeat(1, minmax(0, 1fr))"]]);
+    expect(field("column count")?.value).toBe("1");
   });
 
   it("there's no Select option, and Backspace on the select does nothing", () => {
@@ -113,13 +122,13 @@ describe("grid-columns", () => {
     expect(field("column count")?.value).toBe("3");
   });
 
-  it("repeat: clearing the count goes back to the default, 1", () => {
+  it("repeat: clearing the count removes the value, the count empty again", () => {
     element.style.display = "grid";
     mount();
     typeAndEnter("column count", "3");
     typeAndEnter("column count", "");
     expect(changes.at(-1)).toEqual(["grid-template-columns", ""]);
-    expect(field("column count")?.value).toBe("1");
+    expect(field("column count")?.value).toBe("");
   });
 
   it("repeat: a value Pilot wrote is read back as repeat with its count", () => {
@@ -137,13 +146,13 @@ describe("grid-columns", () => {
     expect(changes).toEqual([]);
   });
 
-  it("repeat: ↑/↓ add or remove one column, never below 1, from the default 1", () => {
+  it("repeat: ↑/↓ add or remove one column, never below 1, from an empty count", () => {
     element.style.display = "grid";
     mount();
     act(() => field("column count")?.focus());
-    for (const k of ["ArrowDown", "ArrowUp", "ArrowUp", "ArrowDown"]) key(field("column count") as HTMLInputElement, k);
-    // ↓ at the default 1 writes nothing; then 2, 3, 2.
-    expect(changes.map(([, v]) => tracksCount(v))).toEqual(["2", "3", "2"]);
+    for (const k of ["ArrowDown", "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown"]) key(field("column count") as HTMLInputElement, k);
+    // ↓ on the empty count writes nothing; then 1, 2, 1, and 1 stays.
+    expect(changes.map(([, v]) => tracksCount(v))).toEqual(["1", "2", "1"]);
   });
 
   it("custom: any valid CSS, shown as it is", () => {
