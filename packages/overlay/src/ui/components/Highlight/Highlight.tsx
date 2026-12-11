@@ -64,8 +64,9 @@ export function atWindowEdge(corner: (typeof CORNERS)[number], rect: { left: num
 }
 
 /**
- * The page's sides on (or past) the window's edges, for its selection: the body or `<html>` selected, its line isn't
- * drawn there (the owner's call, 2026-12-10). Filling the window, it would only frame the window, the Show in DOM
+ * The page's sides on (or past) the window's edges, for its selection and its hover: the body or `<html>`, its line
+ * isn't drawn there (the owner's call, 2026-12-10; the hover too, 2026-12-11, so selecting it doesn't take away lines
+ * the hover showed; the window's rounded corners can't be measured, and cut a line drawn on them). Filling the window, it would only frame the window, the Show in DOM
  * action saying what's selected; where the page stops short of the window (a short body, a body with a margin), that
  * side's line shows.
  */
@@ -163,7 +164,7 @@ export function Highlight({
         data-variant={variant}
         data-working={working || undefined}
         data-line-inside={((variant === "selected" || variant === "dots") && touchesWindow(rect, vw, vh)) || undefined}
-        data-page-on={variant === "selected" && touchesWindow(rect, vw, vh) ? pageSidesOnWindow(element, rect, vw, vh) : undefined}
+        data-page-on={(variant === "selected" || variant === "hover") && touchesWindow(rect, vw, vh) ? pageSidesOnWindow(element, rect, vw, vh) : undefined}
         style={{ left: px(rect.left), top: px(rect.top), width: px(rect.width), height: px(rect.height), ...(clip ? { clipPath: clip } : {}) }}
         aria-hidden="true"
       >

@@ -22,8 +22,8 @@
     box-shadow: inset 0 0 0 1px var(--plt-color-accent);
   }
 
-  /* The page selected (the body, <html>), on the window's edges: no line on
-     the sides that are (Highlight.tsx, pageSidesOnWindow()). Its line is
+  /* The page selected or hovered (the body, <html>), on the window's edges:
+     no line on the sides that are (Highlight.tsx, pageSidesOnWindow()). Its line is
      inside then (it touches the window): 2px of border instead of the border
      and the inset ring, so a side can go. */
   :scope[data-variant="selected"][data-page-on] {

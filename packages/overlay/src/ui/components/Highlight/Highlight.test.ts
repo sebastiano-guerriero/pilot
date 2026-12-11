@@ -36,6 +36,25 @@ describe("Highlight", () => {
     expect(pageSidesOnWindow(el, box(0, 0, 800, 600), 800, 600)).toBeUndefined();
   });
 
+  it("hovered, the page has no line on the window's edges either, as when selected; other elements keep theirs", () => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pageOn = (element: Element, variant: "hover" | "selected", rect: DOMRect) => {
+      act(() => render(h(Highlight, { element, rect, variant, label: false }), container));
+      return container.querySelector(".highlight")?.getAttribute("data-page-on") ?? null;
+    };
+    const full = new DOMRect(0, 0, vw, vh);
+    expect(pageOn(document.body, "hover", full)).toBe("top right bottom left");
+    expect(pageOn(document.body, "selected", full)).toBe("top right bottom left");
+    expect(pageOn(document.documentElement, "hover", full)).toBe("top right bottom left");
+    // A short body: its bottom line shows, hovered as selected.
+    expect(pageOn(document.body, "hover", new DOMRect(0, 0, vw, vh - 100))).toBe("top right left");
+    // A body with a margin all round: every line.
+    expect(pageOn(document.body, "hover", new DOMRect(8, 8, vw - 16, vh - 16))).toBeNull();
+    // Any other element filling the window keeps its lines.
+    expect(pageOn(el, "hover", full)).toBeNull();
+  });
+
   it("the selection's corner dots, only when the box is big enough to tell them apart", () => {
     const dots = (width: number, height: number) => {
       act(() => render(h(Highlight, { element: el, rect: new DOMRect(10, 100, width, height), variant: "dots", label: false }), container));
