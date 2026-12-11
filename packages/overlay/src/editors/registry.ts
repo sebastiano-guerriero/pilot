@@ -219,7 +219,7 @@ export const editors: PropertyEditor[] = [
  * 2. label/property starting with the query (`pad`, `padding-t`)
  * 1½. a later word of a label/property/alias starting with it (`spa` → col-span,
  *    `cols` → grid-cols), so a word being typed beats letters in the middle of one
- * 1. label/property containing it
+ * 1. label/property/alias containing it, within its words as written (`colu` in grid-columns; not `cols` in col-start)
  * Only names, properties and aliases (Tailwind's class names) are searched.
  * ½. abbreviations: the query's letters appear in order in a label/property,
  *    starting at a word start (`wdt` → width, `mxw` → max-width). Ranked last,
@@ -246,13 +246,14 @@ const MAX_SHOWN = 4;
  *   (`pdg` → the four padding rows, at most MAX_SHOWN); a substring-only best match shows just
  *   the top one, so a single letter doesn't flood the dialog;
  * - plus, for each shown editor that heads a family, the family's members
- *   (`w` → width, min-width, max-width). Landing on a member directly
- *   (`min-w`) shows only that member.
+ *   (`w` → width, min-width, max-width);
+ * - then, from two letters, every other editor the query is part of (label, CSS property, Tailwind class), best first:
+ *   `colu` → gap (column-gap), then grid-columns, col-span…
  */
 export function matchEditors(query: string, list: PropertyEditor[] = editors): PropertyEditor[] {
   const q = normalizeQuery(query);
   if (!q) return [];
-  const ranked = rank(q, list);
+  const ranked = rank(q, list, query);
   const best = ranked[0];
   if (!best) return [];
   // Ties count for prefix-or-better matches, and for abbreviations skipping
@@ -270,10 +271,28 @@ export function matchEditors(query: string, list: PropertyEditor[] = editors): P
       if (!shown.includes(e)) shown.push(e);
     }
   }
-  return best.score >= 1.75 ? shown : shown.slice(0, MAX_SHOWN);
+  const first = best.score >= 1.75 ? shown : shown.slice(0, MAX_SHOWN);
+  // Then every other editor the query is part of (its label, a CSS property it writes, a Tailwind class), best first:
+  // an editor is always found by any part of its names (the owner's rule, 2026-12-11: `colu` showed gap, whose
+  // column-gap starts with it, and not grid-columns). From two letters: one letter is in most names.
+  // Part of a name as written, not with its hyphens gone: `grid-columns` isn't in grid-column-start's
+  // `gridcolumnstart`, `cols` isn't in col-start.
+  if (q.length < 2) return first;
+  const part = asWritten(query);
+  const rest = ranked.filter((x) => !first.includes(x.editor) && namesOf(x.editor).some((n) => asWritten(n).includes(part))).map((x) => x.editor);
+  return [...first, ...rest];
 }
 
-function rank(q: string, list: PropertyEditor[]): Array<{ editor: PropertyEditor; score: number; penalty: number }> {
+/** A name or a query as written, lowercase, spaces as hyphens: `Grid columns` → `grid-columns`. */
+const asWritten = (text: string) => text.toLowerCase().trim().replace(/\s+/g, "-");
+
+/** Everything an editor is found by: its label, the CSS properties it writes, its Tailwind classes. */
+const namesOf = (e: PropertyEditor) => [e.label, ...e.properties, ...(e.aliases ?? [])];
+
+function rank(q: string, list: PropertyEditor[], typed = q): Array<{ editor: PropertyEditor; score: number; penalty: number }> {
+  // The query as typed, for "part of a name": within the name's words as written, so `cols` isn't found inside
+  // col-start (`colstart` without its hyphen).
+  const part = asWritten(typed);
   // `q` is already normalized; compare against normalized names too.
   const score = (e: PropertyEditor): number => {
     if (e.aliases?.some((a) => normalizeQuery(a) === q)) return 4;
@@ -287,7 +306,7 @@ function rank(q: string, list: PropertyEditor[]): Array<{ editor: PropertyEditor
     if (e.aliases?.some((a) => startsByWords(a, q))) return 1.75;
     const laterWords = [e.label, ...e.properties, ...(e.aliases ?? [])].flatMap((n) => n.toLowerCase().split(/[\s-]+/).slice(1));
     if (laterWords.some((w) => w.startsWith(q))) return 1.5;
-    if (names.some((n) => n.includes(q))) return 1;
+    if (part && namesOf(e).some((n) => asWritten(n).includes(part))) return 1;
     return 0;
   };
   const abbreviation = (e: PropertyEditor): number | null => {

@@ -81,7 +81,8 @@ describe("justify-items, align-content, align-self, justify-self", () => {
       ["justify-self-start", "justify-self"],
       ["items", "align-items"],
     ] as const) {
-      expect(matchEditors(q).map((e) => e.id), q).toEqual([id]);
+      // The best match first; then every editor the query is part of (registry.ts, matchEditors).
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1), q).toEqual([id]);
     }
   });
 });

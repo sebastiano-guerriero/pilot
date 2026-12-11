@@ -261,7 +261,7 @@ describe("transition: the panels' transitions and the rows, two separate things"
 
   it("found by Tailwind's transition-*; duration-*, ease-* and delay-* find their own rows alone", () => {
     expect(matchEditors("transition-opacity").map((e) => e.id)).toEqual(["transition"]);
-    expect(matchEditors("transition").map((e) => e.id)).toEqual(["transition"]);
+    expect(matchEditors("transition").map((e) => e.id).slice(0, 1)).toEqual(["transition"]);
     expect(matchEditors("duration-300").map((e) => e.id)).toEqual(["transition-duration"]);
     expect(matchEditors("ease-out").map((e) => e.id)).toEqual(["transition-timing-function"]);
     expect(matchEditors("delay").map((e) => e.id)).toEqual(["transition-delay"]);

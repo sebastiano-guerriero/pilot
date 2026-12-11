@@ -213,7 +213,8 @@ describe("box-shadow", () => {
 
   it("is found by shadow and Tailwind's classes, not drop-shadow; in Effects, hiding the highlights", () => {
     for (const q of ["box-shadow", "shadow", "shadow-md", "inset-shadow", "shadow-none"]) {
-      expect(matchEditors(q).map((e) => e.id), q).toEqual(["box-shadow"]);
+      // The best match first; then every editor the query is part of (registry.ts, matchEditors).
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1), q).toEqual(["box-shadow"]);
     }
     expect(matchEditors("drop-shadow").map((e) => e.id)).toEqual(["filter"]);
     expect(groupOf("box-shadow")).toBe("Effects");

@@ -66,7 +66,8 @@ describe("align-items", () => {
 
   it("Tailwind's items-* utilities find it", () => {
     for (const q of ["items", "items-center", "items-baseline", "align-items"]) {
-      expect(matchEditors(q).map((e) => e.id)).toEqual(["align-items"]);
+      // The best match first; then every editor the query is part of (registry.ts, matchEditors).
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1)).toEqual(["align-items"]);
     }
   });
 });

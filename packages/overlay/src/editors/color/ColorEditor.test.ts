@@ -142,7 +142,8 @@ describe("color editor", () => {
   });
 
   it("is found by color", () => {
-    expect(matchEditors("color").map((e) => e.id)).toEqual(["color"]);
+    // The best match first; then every editor the query is part of (registry.ts, matchEditors).
+    expect(matchEditors("color").map((e) => e.id).slice(0, 1)).toEqual(["color"]);
   });
 });
 
@@ -179,13 +180,14 @@ describe("bg-color editor", () => {
     expect(changes.at(-1)).toEqual(["background-color", ""]);
   });
 
-  it("is found by background-color and bg-color; bg is every bg- row; color still finds just color", () => {
+  it("is found by background-color and bg-color; bg is every bg- row; color finds color first", () => {
     for (const q of ["background-color", "bg-color"]) {
       expect(matchEditors(q).map((e) => e.id), q).toEqual(["background-color"]);
     }
     expect(matchEditors("bg").map((e) => e.id)).toEqual(["background-color", "background-image", "background-clip", "background-blend-mode"]);
     // All start with it: tied, like min → min-width and min-height.
-    expect(matchEditors("background").map((e) => e.id)).toEqual(["background-color", "background-image", "background-clip", "background-blend-mode"]);
-    expect(matchEditors("color").map((e) => e.id)).toEqual(["color"]);
+    // The best match first; then every editor the query is part of (registry.ts, matchEditors).
+    expect(matchEditors("background").map((e) => e.id).slice(0, 4)).toEqual(["background-color", "background-image", "background-clip", "background-blend-mode"]);
+    expect(matchEditors("color").map((e) => e.id).slice(0, 1)).toEqual(["color"]);
   });
 });

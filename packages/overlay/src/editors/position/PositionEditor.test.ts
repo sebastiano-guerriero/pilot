@@ -74,11 +74,13 @@ describe("position", () => {
     expect(labels()).toEqual(["position", "inset"]);
   });
 
-  it("searching position shows position (with inset); inset, top or inset-x show inset alone", () => {
-    expect(matchEditors("position").map((e) => e.id)).toEqual(["position"]);
+  it("searching position shows position first (with inset); inset, top or inset-x show inset first", () => {
+    expect(matchEditors("position").map((e) => e.id).slice(0, 1)).toEqual(["position"]);
     expect(matchEditors("absolute").map((e) => e.id)).toEqual(["position"]);
+    // inset also finds box-shadow after it: Tailwind's inset-shadow.
+    expect(matchEditors("inset").map((e) => e.id)).toEqual(["inset", "box-shadow"]);
     for (const q of ["inset", "top", "left", "inset-x", "inset-y"]) {
-      expect(matchEditors(q).map((e) => e.id)).toEqual(["inset"]);
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1), q).toEqual(["inset"]);
     }
   });
 });
@@ -88,7 +90,7 @@ describe("z-index, border-radius and visibility", () => {
     for (const q of ["z-index", "z"]) expect(matchEditors(q).map((e) => e.id)).toEqual(["z-index"]);
     for (const q of ["border-radius", "rounded", "radius"]) expect(matchEditors(q).map((e) => e.id)).toEqual(["border-radius"]);
     for (const q of ["visibility", "invisible", "visible", "collapse"]) {
-      expect(matchEditors(q).map((e) => e.id)).toEqual(["visibility"]);
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1)).toEqual(["visibility"]);
     }
   });
 

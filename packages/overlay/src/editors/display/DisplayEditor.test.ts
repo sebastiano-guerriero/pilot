@@ -303,7 +303,8 @@ describe("keyboard", () => {
 describe("search", () => {
   it("Tailwind's display and grid utilities land on display", () => {
     for (const q of ["display", "grid", "flex", "hidden"]) {
-      expect(matchEditors(q).map((e) => e.id)).toEqual(["display"]);
+      // The best match first; then every editor the query is part of (registry.ts, matchEditors).
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1)).toEqual(["display"]);
     }
   });
 
@@ -318,7 +319,7 @@ describe("search", () => {
     expect(matchEditors("justify-content").map((e) => e.id)).toEqual(["justify-content"]);
     expect(matchEditors("align-items").map((e) => e.id)).toEqual(["align-items"]);
     // align is each align- property: the container's first, then the item's.
-    expect(matchEditors("align").map((e) => e.id)).toEqual(["align-items", "align-content", "align-self"]);
+    expect(matchEditors("align").map((e) => e.id).slice(0, 3)).toEqual(["align-items", "align-content", "align-self"]);
   });
 });
 

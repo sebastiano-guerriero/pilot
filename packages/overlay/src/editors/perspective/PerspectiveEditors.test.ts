@@ -91,7 +91,7 @@ describe("3D for what's inside", () => {
       ["transform-3d", "transform-style"],
       ["backface-hidden", "backface-visibility"],
     ] as const) {
-      expect(matchEditors(q).map((e) => e.id), q).toEqual([id]);
+      expect(matchEditors(q).map((e) => e.id).slice(0, 1), q).toEqual([id]);
       expect(groupOf(id)).toBe("Transform");
     }
   });

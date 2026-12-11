@@ -172,7 +172,7 @@ describe("the Transform editor", () => {
   });
 
   it("searching transform shows it, with transform-origin and transform-style; skew finds it", () => {
-    expect(matchEditors("transform").map((e) => e.id)).toEqual(["transform", "transform-origin", "transform-style"]);
+    expect(matchEditors("transform").map((e) => e.id).slice(0, 3)).toEqual(["transform", "transform-origin", "transform-style"]);
     expect(matchEditors("skew-x-12")[0]?.id).toBe("transform");
   });
 });

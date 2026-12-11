@@ -115,10 +115,12 @@ describe("search", () => {
     expect(matchEditors("col-span").map((e) => e.id)).toEqual(["grid-column"]);
     expect(matchEditors("col-start").map((e) => e.id)).toEqual(["grid-column-start"]);
     expect(matchEditors("col-end").map((e) => e.id)).toEqual(["grid-column-end"]);
-    expect(matchEditors("order").map((e) => e.id)).toEqual(["order"]);
+    expect(matchEditors("order").map((e) => e.id).slice(0, 1)).toEqual(["order"]);
     // column-gap is a property gap writes: it starts with col too.
     // color starts with col too, and prefix ties aren't capped.
-    expect(matchEditors("col").map((e) => e.id)).toEqual(["gap", "grid-column", "grid-column-start", "grid-column-end", "color"]);
+    expect(matchEditors("col").map((e) => e.id).slice(0, 5)).toEqual(["gap", "grid-column", "grid-column-start", "grid-column-end", "color"]);
+    // Then every other editor with col in its names: the grid's columns among them.
+    expect(matchEditors("col").map((e) => e.id)).toContain("grid-columns");
     // cols is still the grid's columns.
     expect(matchEditors("cols").map((e) => e.id)).toEqual(["grid-columns"]);
   });

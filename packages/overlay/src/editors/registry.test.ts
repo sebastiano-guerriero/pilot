@@ -11,6 +11,9 @@ const stub = (id: string, properties: string[]): PropertyEditor => ({
 
 const list = [stub("opacity", ["opacity"]), stub("padding", ["padding"]), stub("gap", ["gap", "row-gap", "column-gap"])];
 
+/** The first `n` editors shown: the best matches come first, then every other editor the query is part of. */
+const first = (ids: string[], n: number) => ids.slice(0, n);
+
 describe("searchEditors", () => {
   it("matches by prefix", () => {
     expect(searchEditors("opa", list).map((e) => e.id)).toEqual(["opacity"]);
@@ -47,7 +50,7 @@ describe("searchEditors", () => {
 
   it("transform lands on the Transform row (translate, rotate, scale and skew are in its panel), with transform-origin and transform-style", () => {
     const ids = (q: string) => matchEditors(q).map((e) => e.id);
-    expect(ids("transform")).toEqual(["transform", "transform-origin", "transform-style"]);
+    expect(first(ids("transform"), ["transform", "transform-origin", "transform-style"].length)).toEqual(["transform", "transform-origin", "transform-style"]);
     // translate, rotate and scale are its panel's rows: their names find it.
     for (const q of ["rotate", "translate", "scale"]) expect(ids(q)[0]).toBe("transform");
   });
@@ -112,58 +115,98 @@ describe("matchEditors (what the dialog shows)", () => {
   };
 
   it("a query on the family's main property brings the whole family", async () => {
-    for (const q of ["w", "wid", "width", "WIDTH"]) expect(await ids(q), q).toEqual(["width", "min-width", "max-width"]);
+    for (const q of ["w", "wid", "width", "WIDTH"]) expect(first((await ids(q)), ["width", "min-width", "max-width"].length), q).toEqual(["width", "min-width", "max-width"]);
   });
 
-  it("a query on a member shows just that member", async () => {
-    expect(await ids("min-w")).toEqual(["min-width"]);
-    expect(await ids("min-width")).toEqual(["min-width"]);
-    expect(await ids("min")).toEqual(["min-width", "min-height"]); // tied: both
-    expect(await ids("max-w")).toEqual(["max-width"]);
-    expect(await ids("max")).toEqual(["max-width", "max-height"]);
+  it("a query on a member shows that member first", async () => {
+    expect(first((await ids("min-w")), ["min-width"].length)).toEqual(["min-width"]);
+    expect(first((await ids("min-width")), ["min-width"].length)).toEqual(["min-width"]);
+    expect(first((await ids("min")), ["min-width", "min-height"].length)).toEqual(["min-width", "min-height"]); // tied: both
+    expect(first((await ids("max-w")), ["max-width"].length)).toEqual(["max-width"]);
+    expect(first((await ids("max")), ["max-width", "max-height"].length)).toEqual(["max-width", "max-height"]);
   });
 
   it("ignores hyphens and spaces: minw, min w, minwidth", async () => {
-    for (const q of ["minw", "min w", "MIN-W", "minwidth", "min width"]) expect(await ids(q), q).toEqual(["min-width"]);
-    for (const q of ["maxw", "max w", "maxwidth"]) expect(await ids(q), q).toEqual(["max-width"]);
-    expect(await ids("paddingtop")).toEqual(["padding"]);
+    for (const q of ["minw", "min w", "MIN-W", "minwidth", "min width"]) expect(first((await ids(q)), ["min-width"].length), q).toEqual(["min-width"]);
+    for (const q of ["maxw", "max w", "maxwidth"]) expect(first((await ids(q)), ["max-width"].length), q).toEqual(["max-width"]);
+    expect(first((await ids("paddingtop")), ["padding"].length)).toEqual(["padding"]);
   });
 
   it("abbreviations: the letters in order, from a word start", async () => {
-    expect(await ids("wdt")).toEqual(["width", "min-width", "max-width"]);
-    expect(await ids("wd")).toEqual(["width", "min-width", "max-width"]);
-    expect(await ids("pdg")).toEqual(["padding"]);
-    expect(await ids("mxw")).toEqual(["max-width"]);
-    expect(await ids("mnw")).toEqual(["min-width"]);
+    expect(first((await ids("wdt")), ["width", "min-width", "max-width"].length)).toEqual(["width", "min-width", "max-width"]);
+    expect(first((await ids("wd")), ["width", "min-width", "max-width"].length)).toEqual(["width", "min-width", "max-width"]);
+    expect(first((await ids("pdg")), ["padding"].length)).toEqual(["padding"]);
+    expect(first((await ids("mxw")), ["max-width"].length)).toEqual(["max-width"]);
+    expect(first((await ids("mnw")), ["min-width"].length)).toEqual(["min-width"]);
     expect(await ids("xyz")).toEqual([]);
   });
 
-  it("padding uses Tailwind's aliases: one editor for all of them", async () => {
+  it("padding uses Tailwind's aliases: one editor for all of them, first", async () => {
     for (const q of ["p", "pad", "padding", "PADDING", "px", "py", "pt", "pb", "padding-left"]) {
-      expect(await ids(q), q).toEqual(["padding"]);
+      expect(first((await ids(q)), ["padding"].length), q).toEqual(["padding"]);
     }
   });
 
   it("margin uses Tailwind's aliases", async () => {
-    for (const q of ["m", "mt", "mx", "ms", "margin", "margin-top", "margin-inline"]) expect(await ids(q), q).toEqual(["margin"]);
+    for (const q of ["m", "mt", "mx", "ms", "margin", "margin-top", "margin-inline"]) expect(first((await ids(q)), ["margin"].length), q).toEqual(["margin"]);
   });
 
   it("height works like width: h brings the family, min-h and max-h one each", async () => {
-    for (const q of ["h", "height"]) expect(await ids(q), q).toEqual(["height", "min-height", "max-height"]);
-    expect(await ids("min-h")).toEqual(["min-height"]);
-    expect(await ids("max-height")).toEqual(["max-height"]);
+    for (const q of ["h", "height"]) expect(first((await ids(q)), ["height", "min-height", "max-height"].length), q).toEqual(["height", "min-height", "max-height"]);
+    expect(first((await ids("min-h")), ["min-height"].length)).toEqual(["min-height"]);
+    expect(first((await ids("max-height")), ["max-height"].length)).toEqual(["max-height"]);
   });
 
   it("other properties are unaffected", async () => {
-    expect(await ids("m")).toEqual(["margin"]);
+    expect(first((await ids("m")), ["margin"].length)).toEqual(["margin"]);
     expect(await ids("")).toEqual([]);
     expect(await ids("zz")).toEqual([]);
   });
 
-  it("shows every editor tied for a prefix-or-better match, but only the top substring match", () => {
+  it("shows every editor tied for a prefix-or-better match first; one letter, only the top substring match", () => {
     const list = [stub("min-width", ["min-width"]), stub("min-height", ["min-height"]), stub("gap", ["gap"])];
     expect(matchEditors("min", list).map((e) => e.id)).toEqual(["min-width", "min-height"]);
     expect(matchEditors("i", list).map((e) => e.id)).toHaveLength(1);
+  });
+});
+
+describe("matchEditors: an editor is always found by any part of its names (from two letters)", () => {
+  const ids = (q: string) => matchEditors(q).map((e) => e.id);
+
+  it("colu: grid-columns too, after gap (column-gap starts with it)", () => {
+    expect(ids("colu")[0]).toBe("gap");
+    expect(ids("colu")).toContain("grid-columns");
+    expect(ids("column")).toContain("grid-columns");
+    expect(ids("columns")).toContain("grid-columns");
+  });
+
+  it("by its label, a CSS property it writes, or a Tailwind class: any part of each", () => {
+    expect(ids("template")).toEqual(expect.arrayContaining(["grid-columns", "grid-rows"])); // grid-template-columns
+    expect(ids("template-col")).toContain("grid-columns");
+    expect(ids("spacing")).toContain("letter-spacing");
+    expect(ids("tracking")).toContain("letter-spacing"); // Tailwind's
+    expect(ids("racking")).toContain("letter-spacing"); // part of Tailwind's
+    expect(ids("grid-cols")).toContain("grid-columns");
+    expect(ids("rid-c")).toContain("grid-columns");
+  });
+
+  it("the best matches stay first", () => {
+    expect(ids("width").slice(0, 3)).toEqual(["width", "min-width", "max-width"]);
+    expect(ids("flex")[0]).toBe("display");
+    expect(ids("flex")).toEqual(expect.arrayContaining(["flex-direction", "flex-wrap"]));
+  });
+
+  it("within a name's words as written: cols isn't found inside col-start", () => {
+    expect(ids("cols")).toEqual(["grid-columns"]);
+  });
+
+  it("each editor once", () => {
+    for (const q of ["colu", "width", "text", "grid", "flex", "color"]) expect(new Set(ids(q)).size, q).toBe(ids(q).length);
+  });
+
+  it("one letter keeps to the best matches: it's part of most names", () => {
+    expect(ids("w")).toEqual(["width", "min-width", "max-width"]);
+    expect(ids("p")).toEqual(["padding"]);
   });
 });
 
@@ -177,26 +220,26 @@ describe("abbreviationPenalty", () => {
   });
 
   it("a word being typed beats letters inside one: spa is col-span", () => {
-    expect(matchEditors("spa").map((e) => e.id)).toEqual(["grid-column"]);
-    expect(matchEditors("span").map((e) => e.id)).toEqual(["grid-column"]);
-    expect(matchEditors("ite").map((e) => e.id)).toEqual(["align-items"]);
-    expect(matchEditors("items").map((e) => e.id)).toEqual(["align-items"]);
-    expect(matchEditors("justify").map((e) => e.id)).toEqual(["justify-content", "justify-items", "justify-self"]);
+    expect(first(matchEditors("spa").map((e) => e.id), ["grid-column"].length)).toEqual(["grid-column"]);
+    expect(first(matchEditors("span").map((e) => e.id), ["grid-column"].length)).toEqual(["grid-column"]);
+    expect(first(matchEditors("ite").map((e) => e.id), ["align-items"].length)).toEqual(["align-items"]);
+    expect(first(matchEditors("items").map((e) => e.id), ["align-items"].length)).toEqual(["align-items"]);
+    expect(first(matchEditors("justify").map((e) => e.id), ["justify-content", "justify-items", "justify-self"].length)).toEqual(["justify-content", "justify-items", "justify-self"]);
   });
 
   it("flex-direction and flex-wrap: their names and Tailwind's; flex stays display", async () => {
     const { editors } = await import("./registry.ts");
     const ids = async (q: string) => matchEditors(q, editors).map((e) => e.id);
-    for (const q of ["flex-direction", "flex-row", "flex-col", "flex-col-reverse"]) expect(await ids(q), q).toEqual(["flex-direction"]);
-    for (const q of ["flex-wrap", "flex-nowrap", "flex-wrap-reverse"]) expect(await ids(q), q).toEqual(["flex-wrap"]);
-    expect(await ids("flex")).toEqual(["display"]);
+    for (const q of ["flex-direction", "flex-row", "flex-col", "flex-col-reverse"]) expect(first((await ids(q)), ["flex-direction"].length), q).toEqual(["flex-direction"]);
+    for (const q of ["flex-wrap", "flex-nowrap", "flex-wrap-reverse"]) expect(first((await ids(q)), ["flex-wrap"].length), q).toEqual(["flex-wrap"]);
+    expect(first((await ids("flex")), ["display"].length)).toEqual(["display"]);
   });
 
   it("typography: by name and Tailwind's font-*, text, italic, leading, tracking", async () => {
     const { editors } = await import("./registry.ts");
     const ids = async (q: string) => matchEditors(q, editors).map((e) => e.id);
     // All five: prefix ties aren't capped.
-    expect(await ids("font")).toEqual(["font-family", "font-size", "font-style", "font-weight", "font-variant-numeric"]);
+    expect(first((await ids("font")), ["font-family", "font-size", "font-style", "font-weight", "font-variant-numeric"].length)).toEqual(["font-family", "font-size", "font-style", "font-weight", "font-variant-numeric"]);
     for (const [q, id] of [
       ["font-family", "font-family"],
       ["font-sans", "font-family"],
@@ -215,10 +258,21 @@ describe("abbreviationPenalty", () => {
       ["text-lg", "font-size"],
       ["text-2xl", "font-size"],
     ] as const) {
-      expect(await ids(q), q).toEqual([id]);
+      expect(first((await ids(q)), [id].length), q).toEqual([id]);
     }
     // text is the text-* properties (Tailwind's text-lg still finds font-size).
-    expect(await ids("text")).toEqual([
+    expect(first((await ids("text")), [
+      "text-align",
+      "text-indent",
+      "text-wrap",
+      "text-overflow",
+      "text-decoration-line",
+      "text-decoration-color",
+      "text-decoration-style",
+      "text-decoration-thickness",
+      "text-underline-offset",
+      "text-transform",
+    ].length)).toEqual([
       "text-align",
       "text-indent",
       "text-wrap",
@@ -231,7 +285,7 @@ describe("abbreviationPenalty", () => {
       "text-transform",
     ]);
     // size still finds the size editor (width and height), not font-size.
-    expect(await ids("size")).toEqual(["size"]);
+    expect(first((await ids("size")), ["size"].length)).toEqual(["size"]);
   });
 
   it("flex-grow, flex-shrink, flex-basis: by name and Tailwind's grow, shrink, basis", async () => {
@@ -245,7 +299,7 @@ describe("abbreviationPenalty", () => {
       ["flex-basis", "flex-basis"],
       ["basis", "flex-basis"],
     ] as const) {
-      expect(await ids(q), q).toEqual([id]);
+      expect(first((await ids(q)), [id].length), q).toEqual([id]);
     }
   });
 });
