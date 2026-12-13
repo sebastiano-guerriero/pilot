@@ -149,6 +149,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [ ] The Pilot side: the glass row in Effects (the owner's design), the job that installs the script, finding it on the page, its stuck cases
   - [ ] Iframes behind the glass (later): the copy can't show one from another site (browsers don't let a page read its pixels), so it's left out and the iframe disappears behind the glass. Planned: the real iframe through a hole in the copy, unbent (frosted and saturated with `backdrop-filter`, every browser), and bent in Chrome's live mode. Rejected: loading it a second time in the copy (not in step with it, and a second visit to its site)
   - [ ] Not shown in the copy: the caret, a selection and the focus ring (it can't take the focus), and a file field's file
+  - [ ] Many glasses in Safari: from about 10 on a long page it drops to a few frames a second (Chrome and Firefox keep up with 30). Its filter region starts at the copy's corner, so a glass far down the page filters all above it. Planned: a copy cut down to the glass's surroundings, which also keeps Safari under its size ceiling for a filtered element
 
 ## Handoff
 
