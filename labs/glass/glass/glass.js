@@ -72,14 +72,22 @@
 /* The window: the glass and as far around it as the bend and the frost reach, filtered. It's clipped, so the
    browser paints and filters only that part of the copy: a whole page per glass, painted and filtered whole on
    every change in it, froze with many glasses (in Safari from about 10). Chrome and Firefox clip the window
-   itself (a clip inside it was slower with many glasses). Safari froze when the filtered element clipped: the
-   clip inside it does, and only with its content contained does Safari filter the window alone. */
+   itself (a clip inside it was slower with many glasses). Safari is the other way round: the window clipping
+   was a third as fast as a clip inside it, with its content contained. */
 .glass-window { position: absolute; ${WEBKIT ? '' : 'overflow: hidden; contain: strict;'} }
 .glass-clip { position: absolute; inset: 0; ${WEBKIT ? 'overflow: hidden; contain: strict;' : ''} }
 /* The copy, placed with left and top, never a transform (Safari drops a filter on a transformed element). */
 .glass-backdrop { position: absolute; left: 0; top: 0; }
 /* In a copy: the glass elements themselves (they'd show their own content twice), and what can't be copied. */
 .glass-backdrop [${HOST}], .glass-backdrop [data-glass-hidden] { visibility: hidden !important; }
+/* Safari: nothing in a copy animates or gets a layer of its own. Safari runs those on its compositor and
+   then drops the glass's filter altogether (even with the animations paused); the copy takes the page's
+   animated values every frame instead (mirrorStylesOf). */
+${WEBKIT ? '.glass-backdrop *, .glass-backdrop *::before, .glass-backdrop *::after { animation: none !important; transition: none !important; will-change: auto !important; }' : ''}
+/* Safari: each glass on a layer of its own. Otherwise any change on the page (a field typed into, far from
+   every glass) had Safari filter every glass again: 10 glasses ran at 9 fps, 60 with this. Not the window
+   itself, nor will-change: those changed nothing. */
+${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
 .glass-live { position: absolute; z-index: -1; pointer-events: none; }
 .glass-svg { position: fixed; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 `;
@@ -232,11 +240,10 @@
   }
 
   // ── The filter ─────────────────────────────────────────────────────────────────────────────────────
-  // Lengths are given in px from the filtered element's box (`box`: its corner and size) and written in
+  // Lengths are given in px from the filtered element's box (`box`: its size) and written in
   // the units the browser places right:
   // - Chrome, Firefox: px from the element's corner (userSpaceOnUse).
-  // - Safari: fractions of the element's box (objectBoundingBox). Its px are the page's, not the element's,
-  //   and its box is all the element holds, clipped or not: the script measures that box itself.
+  // - Safari: fractions of the element's box (objectBoundingBox): its px are the page's, not the element's.
   // The region starts at the box's corner (Safari misplaces one that doesn't) and ends past the lens. The
   // lens map sits at the glass's spot, on a neutral grey: everything else stays put.
 
@@ -405,23 +412,35 @@
   /**
    * Gives a copied form field what the designer typed, ticked or picked, or a script set: none of it is in
    * the page's HTML, nor tells when it changes, so it's compared every frame. A file field shows its own
-   * (a browser never lets a page set one).
+   * (a browser never lets a page set one). Only read here: what differs is added to `writes`, done once
+   * every glass has read (a field's scroll read after another's value was written had the browser lay out
+   * the page and all its copies again, for each field of each glass).
    */
-  function syncField(original, twin) {
+  function planField(original, twin, writes) {
     if (original.tagName === 'SELECT') {
       const options = original.options;
       if (twin.options.length === options.length) {
-        for (let i = 0; i < options.length; i++) if (twin.options[i].selected !== options[i].selected) twin.options[i].selected = options[i].selected;
+        for (let i = 0; i < options.length; i++) {
+          const selected = options[i].selected;
+          if (twin.options[i].selected !== selected) writes.push(() => (twin.options[i].selected = selected));
+        }
       }
     } else if (original.type === 'checkbox' || original.type === 'radio') {
-      if (twin.checked !== original.checked) twin.checked = original.checked;
-      if (twin.indeterminate !== original.indeterminate) twin.indeterminate = original.indeterminate;
+      const { checked, indeterminate } = original;
+      if (twin.checked !== checked) writes.push(() => (twin.checked = checked));
+      if (twin.indeterminate !== indeterminate) writes.push(() => (twin.indeterminate = indeterminate));
     } else if (original.type !== 'file' && twin.value !== original.value) {
-      twin.value = original.value;
+      const value = original.value;
+      writes.push(() => (twin.value = value));
     }
     // a long value scrolls inside its field
-    if (twin.scrollLeft !== original.scrollLeft) twin.scrollLeft = original.scrollLeft;
-    if (twin.scrollTop !== original.scrollTop) twin.scrollTop = original.scrollTop;
+    const { scrollLeft, scrollTop } = original;
+    if (twin.scrollLeft !== scrollLeft || twin.scrollTop !== scrollTop) {
+      writes.push(() => {
+        twin.scrollLeft = scrollLeft;
+        twin.scrollTop = scrollTop;
+      });
+    }
   }
 
   /**
@@ -584,7 +603,6 @@
     settle() {
       this.syncScroll();
       this.syncAnimations();
-      if (WEBKIT) this.box = this.measureBox();
     }
 
     /**
@@ -628,7 +646,6 @@
       if (!moved) return;
       this.syncScroll();
       this.syncAnimations();
-      if (WEBKIT) this.box = this.measureBox();
     }
 
     /** Copies one element of the page again, in place in the copy. */
@@ -680,6 +697,11 @@
       return own.id;
     }
 
+    /** Adds to `writes` what the copy's near fields need to show what the page's do (see `planField`). */
+    planFields(writes) {
+      for (const [original, twin] of this.nearFields ?? this.fields ?? []) if (twin.isConnected) planField(original, twin, writes);
+    }
+
     /**
      * Draws each video and canvas behind the glass into its copy. Called once the page's own frame
      * callbacks have run, before the browser paints: a canvas the page drew this frame (WebGL too, whose
@@ -687,7 +709,6 @@
      * draws too: the copy can't be read back, only shown, which is all it's for.
      */
     paint() {
-      for (const [original, twin] of this.nearFields ?? this.fields ?? []) if (twin.isConnected) syncField(original, twin);
       for (const [original, twin] of this.nearPainted ?? this.painted ?? []) {
         if (!twin.isConnected) continue;
         const video = original.tagName === 'VIDEO';
@@ -715,7 +736,7 @@
      * time, speed and pause). A copied CSS animation is the copy's own, restarted when it was copied; what
      * the copy can't get from CSS (an animation a script started, a transition under way) is made again on
      * it from the original's keyframes. Checked every few frames: animations start and stop without the
-     * page changing.
+     * page changing. Safari's copies have no animations: their values are copied instead (`planMirrors`).
      */
     syncAnimations() {
       for (const write of this.planAnimations()) write();
@@ -730,6 +751,7 @@
     planAnimations() {
       const writes = [];
       if (!this.twins) return writes;
+      if (WEBKIT) return this.planMirrors();
       const followed = new Map();
       const taken = new Set();
       // the copy's own CSS animations, by element, asked for once: asking each element restyled the whole
@@ -805,6 +827,40 @@
     }
 
     /**
+     * Safari: which animated values the copy takes from the page, every frame (`mirrorStylesOf`): each near
+     * animation's properties, on its element's copy (or its pseudo-element's). What stopped being animated
+     * gets the copy's own value back (the original's inline one, if any); what's far keeps its last value.
+     * Returns those writes, done after every glass has read.
+     */
+    planMirrors() {
+      const writes = [];
+      const mirrors = new Map();
+      for (const animation of animationsOfPage()) {
+        const effect = animation.effect;
+        const target = effect?.target;
+        const twin = target && this.twins.get(target);
+        if (!twin) continue;
+        const pseudo = effect.pseudoElement ?? null;
+        const key = mirrorKey(twin, pseudo);
+        let mirror = mirrors.get(key);
+        if (!mirror) {
+          const old = this.mirrors?.get(key);
+          mirror = { target, twin, pseudo, props: new Set(), far: this.far?.has(target) ?? false, style: old?.style ?? getComputedStyle(target, pseudo) };
+          mirrors.set(key, mirror);
+        }
+        for (const prop of animatedProperties(animation)) mirror.props.add(prop);
+      }
+      for (const [key, old] of this.mirrors ?? []) {
+        const now = mirrors.get(key);
+        const gone = [...old.props].filter((prop) => !now?.props.has(prop));
+        if (gone.length) writes.push(() => unmirror(old, gone));
+      }
+      for (const mirror of mirrors.values()) mirror.props = [...mirror.props];
+      this.mirrors = mirrors;
+      return writes;
+    }
+
+    /**
      * What of the page is near enough to show through the glass: the window around it, and a margin for what
      * moves in before the next look (every few frames, and as soon as the glass moves). Only the fields,
      * videos, canvases and animations there are kept in step, every frame; the rest of the copy is held
@@ -830,36 +886,6 @@
       this.far = far;
       // followed with the other glasses', after the frame's updates (`syncAnimationsOf`)
       this.animationsDue = true;
-    }
-
-    /**
-     * Safari's box for the filter: the copy and all it holds, from the copy's corner, though the window
-     * filtered is only a part of it (the window's own box put the lens anywhere but on the glass). What an
-     * element in the copy clips (overflow hidden, auto or scroll: a scrolled list's rows out of view) doesn't
-     * count, so it isn't looked into; what `overflow: clip` or nothing clips does.
-     */
-    measureBox() {
-      const origin = this.backdrop.getBoundingClientRect();
-      let right = origin.width;
-      let bottom = origin.height;
-      let left = 0;
-      let top = 0;
-      const clips = (value) => value === 'hidden' || value === 'auto' || value === 'scroll';
-      const walk = (parent) => {
-        for (const node of parent.children) {
-          const rect = node.getBoundingClientRect();
-          if (rect.width || rect.height) {
-            left = Math.min(left, rect.left - origin.left);
-            top = Math.min(top, rect.top - origin.top);
-            right = Math.max(right, rect.right - origin.left);
-            bottom = Math.max(bottom, rect.bottom - origin.top);
-          }
-          const style = getComputedStyle(node);
-          if (!clips(style.overflowX) && !clips(style.overflowY)) walk(node);
-        }
-      };
-      walk(this.backdrop);
-      return { left, top, width: right - left, height: bottom - top };
     }
 
     syncScroll() {
@@ -934,12 +960,10 @@
         }
         lens = { x: reach, y: reach, width, height };
       }
-      // the box the filter is measured in, from the filtered window's corner: Safari takes fractions of the
-      // copy's (the copy is at left, top in the window), the others pixels
-      const box = !LIVE && WEBKIT && this.box
-        ? { units: 'objectBoundingBox', left: this.left + this.box.left, top: this.top + this.box.top, width: this.box.width, height: this.box.height }
-        : { units: 'userSpaceOnUse', left: 0, top: 0, width: 1, height: 1 };
-      lens = { ...lens, x: lens.x - box.left, y: lens.y - box.top };
+      // the box the filter is measured in: the filtered window's, in fractions for Safari, px for the others
+      const box = !LIVE && WEBKIT
+        ? { units: 'objectBoundingBox', width: width + 2 * reach, height: height + 2 * reach }
+        : { units: 'userSpaceOnUse', width: 1, height: 1 };
       // from the box's corner to past the lens, by as far as the filter reaches
       const region = { width: lens.x + width + reach, height: lens.y + height + reach };
 
@@ -998,6 +1022,89 @@
   };
 
   /** Takes new copies for `list`: all read the page, then all put theirs in, so it's laid out once. */
+  // ── Safari: animated values copied ───────────────────────────────────────────────────────────────
+  const keyframeProps = new WeakMap();
+  /** The CSS properties an animation changes, from its keyframes (asked once). */
+  function animatedProperties(animation) {
+    let props = keyframeProps.get(animation);
+    if (!props) {
+      props = new Set();
+      try {
+        for (const frame of animation.effect.getKeyframes()) {
+          for (const name of Object.keys(frame)) {
+            if (name === 'offset' || name === 'computedOffset' || name === 'easing' || name === 'composite') continue;
+            props.add(name === 'cssFloat' ? 'float' : name === 'cssOffset' ? 'offset' : name.startsWith('--') ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
+          }
+        }
+      } catch {
+        // keyframes this browser can't give
+      }
+      keyframeProps.set(animation, props);
+    }
+    return props;
+  }
+
+  // a pseudo-element's values go in a stylesheet of the script's own, by an attribute on its element's copy
+  let mirrorSheet;
+  let mirrorIds = new WeakMap();
+  let mirrorCount = 0;
+  const pseudoRules = new Map();
+  function mirrorKey(twin, pseudo) {
+    let id = mirrorIds.get(twin);
+    if (!id) mirrorIds.set(twin, (id = String(++mirrorCount)));
+    return pseudo ? `${id}${pseudo}` : id;
+  }
+  function writePseudo(mirror, values) {
+    const id = mirrorKey(mirror.twin, null);
+    if (mirror.twin.getAttribute('data-glass-mirror') !== id) mirror.twin.setAttribute('data-glass-mirror', id);
+    const key = `${id}${mirror.pseudo}`;
+    if (values) pseudoRules.set(key, `[data-glass-mirror="${id}"]${mirror.pseudo} { ${mirror.props.map((prop, i) => `${prop}: ${values[i]} !important;`).join(' ')} }`);
+    else pseudoRules.delete(key);
+    if (!mirrorSheet) {
+      mirrorSheet = document.createElement('style');
+      mirrorSheet.setAttribute(OWN, '');
+      document.head.append(mirrorSheet);
+    }
+    mirrorSheet.textContent = [...pseudoRules.values()].join('\n');
+  }
+  /** Gives the copy back its own values for properties no longer animated. */
+  function unmirror(mirror, props) {
+    if (mirror.pseudo) {
+      mirror.props = mirror.props.filter((prop) => !props.includes(prop));
+      writePseudo(mirror, mirror.props.length ? mirror.values : null);
+      return;
+    }
+    for (const prop of props) {
+      const own = mirror.target.style?.getPropertyValue(prop);
+      if (own) mirror.twin.style.setProperty(prop, own, mirror.target.style.getPropertyPriority(prop));
+      else mirror.twin.style.removeProperty(prop);
+    }
+  }
+
+  /**
+   * Every frame, in Safari: each near animated value of the page onto the copy. All the glasses read first
+   * and write after: a read after a write had Safari restyle the page each time.
+   */
+  function mirrorStylesOf(list) {
+    const changed = [];
+    for (const glass of list) {
+      for (const mirror of glass.mirrors?.values() ?? []) {
+        if (mirror.far) continue;
+        const values = mirror.props.map((prop) => mirror.style.getPropertyValue(prop));
+        if (mirror.pseudo) {
+          if (!mirror.values || values.some((value, i) => value !== mirror.values[i])) changed.push([mirror, values]);
+        } else if (values.some((value, i) => mirror.twin.style.getPropertyValue(mirror.props[i]) !== value)) {
+          changed.push([mirror, values]);
+        }
+      }
+    }
+    for (const [mirror, values] of changed) {
+      mirror.values = values;
+      if (mirror.pseudo) writePseudo(mirror, values);
+      else mirror.props.forEach((prop, i) => mirror.twin.style.setProperty(prop, values[i], 'important'));
+    }
+  }
+
   /** The glasses' animations followed, all read first, then all written (see `planAnimations`). */
   function syncAnimationsOf(list) {
     const writes = list.flatMap((glass) => glass.planAnimations());
@@ -1010,7 +1117,6 @@
     list.forEach((glass, i) => glass.putCopy(taken[i]));
     list.forEach((glass) => glass.syncScroll());
     syncAnimationsOf(list);
-    if (WEBKIT) list.forEach((glass) => (glass.box = glass.measureBox()));
   }
 
   function scan() {
@@ -1097,7 +1203,12 @@
       host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict;';
       probe = host.attachShadow({ mode: 'closed' }).appendChild(document.createElement('div'));
       probe.style.height = '1px';
-      new ResizeObserver(() => glasses.forEach((glass) => glass.paint())).observe(probe);
+      new ResizeObserver(() => {
+        const writes = [];
+        glasses.forEach((glass) => glass.planFields(writes));
+        for (const write of writes) write();
+        glasses.forEach((glass) => glass.paint());
+      }).observe(probe);
       document.body.append(host);
     }
 
@@ -1112,6 +1223,7 @@
         due.forEach((glass) => (glass.animationsDue = false));
         syncAnimationsOf(due);
       }
+      if (WEBKIT) mirrorStylesOf(glasses.values());
       if (probe && [...glasses.values()].some((glass) => glass.painted?.length || glass.fields?.length)) probe.style.width = (flip = !flip) ? '1px' : '2px';
       requestAnimationFrame(tick);
     };

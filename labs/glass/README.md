@@ -54,9 +54,11 @@ Both ways use the same SVG filter and the same map, drawn on a canvas for each e
 
 ### Safari's rules, each found the hard way
 
-- A filter's px (`userSpaceOnUse`) are measured from the page, not the element, so Safari gets fractions of a box (`objectBoundingBox`). Which box is Safari's own rule: for the window around the glass, it's the copy inside it and all the copy holds, from the copy's corner, though only the window is filtered (the window's own box put the lens anywhere but on the glass). What an element in the copy clips with `overflow: hidden`, `auto` or `scroll` doesn't count (a scrolled list's rows out of view; what `overflow: clip` clips does), so the script measures it itself. Counting a scrolled list's rows put the bend in the wrong place, or off the glass altogether.
-- The filter region starts at the box's corner: Safari misplaces one that doesn't, drawing what's at the box's corner where the region starts.
-- The window doesn't clip the copy itself: Safari froze when the filtered element clipped. A clip inside it does, with its content contained (`contain: strict`); without that, Safari filtered all the copy again.
+- A filter's px (`userSpaceOnUse`) are measured from the page, not the element, so Safari gets fractions of the filtered element's box (`objectBoundingBox`): the window's own, from its corner. Playwright's WebKit took fractions of the copy inside it instead (all the copy holds, from the copy's corner), and a lab that followed it showed narrow, shifted lenses in Safari. Its open-source build doesn't place filters as Safari does, nor draws them as Safari does, so Safari is checked in the Mac's own WebKit (`safari.swift`: a `WKWebView`, the engine Safari runs on), never Playwright's, and from what the window shows: a snapshot of the page draws it all in one go and hides what Safari's compositor draws apart (the next rule).
+- Nothing in a copy may animate or be a layer of its own. Safari runs animations on its compositor, and then drops the glass's filter altogether, even with the animations paused: the glass over the animated blobs showed nothing, while every snapshot looked right. Safari's copies have no animations, transitions or `will-change`; every frame, each near animated value of the page (transform, opacity, whatever the keyframes change) is written on its element's copy instead, read for all glasses first.
+- Each glass is a layer of its own (`translateZ(0)` on the glass's layer, not on the filtered window). Otherwise any change on the page, a field typed into far from every glass, had Safari filter every glass again: 10 glasses ran at 9 fps, and at 60 with it.
+- The filter region starts at the box's corner: Safari misplaces one that doesn't.
+- The window doesn't clip the copy itself: a clip inside it does, with its content contained (`contain: strict`). With 10 glasses, Safari ran three times as fast with the clip inside.
 - An `overflow` clip around the glass's shape cuts the filter's input to what it shows, and the frost reaches just beyond it: the shape is a `clip-path` instead, and the window reaches past the glass by as far as the bend and the frost do.
 - The copy is placed with `left` and `top`, never a transform: Safari drops a filter on a transformed element.
 - Safari keeps a filter's output by its id: every change gets a new id, and each glass has its own filter.
@@ -72,22 +74,24 @@ As the shaders lab: `--glass` turned on or off is a change to a `<style>` elemen
 `stress.html` puts many glasses over one busy page (`?glasses=30&fields=300&videos=2&canvases=2&blobs=40&rows=200`, `glass=off` for the page alone): a counter, a field a script types into, canvases drawn every frame, animations. Performance comes first, so each of these is a rule:
 
 - **Only what's near a glass is kept in step.** Fields, videos, canvases and animations more than the glass's reach (and a margin) away are left alone, and the copy's far animations paused: a change far off made every glass's filter run again, every frame. What's near is worked out every few frames, and at once when the glass moves.
-- **A window is filtered, not the copy:** a box around the glass, as far as the bend and the frost reach, clipping the copy, so only that part of it is painted and filtered. A whole page per glass, painted and filtered whole on every change in it, froze at 30 glasses in Chrome and from 10 in Safari. Chrome and Firefox clip the window itself (a clip inside it was slower there); Safari a clip inside it (*Safari's rules*).
+- **A window is filtered, not the copy:** a box around the glass, as far as the bend and the frost reach, clipping the copy, so only that part of it is painted and filtered. A whole page per glass, painted and filtered whole on every change in it, froze at 30 glasses in Chrome and from 10 in Safari. Chrome and Firefox clip the window itself (a clip inside it was slower there); Safari a clip inside it, three times as fast there (*Safari's rules*).
 - **Copying is in two passes for all glasses:** every glass reads the page, then every glass writes its copy, then each follows the scrolls and the animations. Reading and writing glass by glass had the browser lay the page out again for each.
 - **The page's animations are asked for once a few frames, for all glasses**, and the copy's own once per copy: asking an element for its animations has the browser restyle the page first. Then all the glasses read their animations, and only after that change their copies' (Safari restyled the page between each change and the next read: 6 seconds to set up 30 glasses), and a copy held still while far isn't asked again.
 - **A copy is built element by element, the script's own left out**, so 30 glasses don't each copy the 29 others' copies; looking for new glasses skips them too, and a change to the script's own elements, or to a text alone, doesn't send it looking.
 - **A text that changed is changed in the copy, nothing else**: the copy's scrolls and animations are followed again only when elements were added.
 - Only radio buttons and fields tied to a form by `form="…"` get a form of the script's own: giving every copied field one was slow with hundreds.
 
-Measured on a Mac, headless (30 glasses and 300 fields, 2 videos, 2 canvases, 40 animated blobs):
+Measured on a Mac (30 glasses and 300 fields, 2 videos, 2 canvases, 40 animated blobs): Chrome and Firefox headless, Safari's engine in the Mac's own WebKit, offscreen:
 
 | Glasses | Chrome | Firefox | Safari's engine |
 | --- | --- | --- | --- |
 | 1 | 30 fps (its most, headless) | 60 fps | 60 fps |
-| 10 | 30 fps | 57 fps | 37 fps (was 2) |
-| 30 | 22 fps | 33 fps | 22 fps (was 1) |
+| 10 | 30 fps | 57 fps | 7 fps (was 1) |
+| 30 | 22 fps | 33 fps | 3 fps (was 1) |
 
 Measured with other apps busy on the same Mac: the version before Safari's fix, measured the same way next to it, got the same in Chrome and Firefox (30 glasses in Chrome had given 25 fps on a quieter machine).
+
+Safari is what's left. Its filter runs on the processor, about 7ms per glass each time what's behind it changes, and here 8 of 10 glasses are over something moving every frame. Over a still page, 10 glasses run at 60 fps; the lab runs at 16 fps (12 before Safari's fix, with the glass over the animation showing nothing). Ways to try: a cheaper filter for Safari (fewer steps), or what's behind a glass followed at half the frame rate.
 
 ## For Pilot
 
@@ -98,5 +102,6 @@ Measured with other apps busy on the same Mac: the version before Safari's fix, 
 - `glass/glass.js`: the script. Written here, from how the techniques work (Aave's article, kube.io), not copied from a library.
 - `serve.py`: the server, never cached.
 - `stress.html`: many glasses over one busy page, for measuring.
+- `safari.swift`: renders a page with the Mac's own WebKit, offscreen, as its window shows it, and runs a script in it (a frame rate, say): Safari's look and speed, without opening Safari.
 - `backgrounds/`: each scene without its glass, at 2x, to try in Figma.
 - `index.html`, `demo.css`, `tuner.js`: the demo; the panel stands in for Pilot, writing a stylesheet rule, never the element's `style`. Dragging is a stylesheet rule too (`translate`).

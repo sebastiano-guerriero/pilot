@@ -149,7 +149,8 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [ ] The Pilot side: the glass row in Effects (the owner's design), the job that installs the script, finding it on the page, its stuck cases
   - [ ] Iframes behind the glass (later): the copy can't show one from another site (browsers don't let a page read its pixels), so it's left out and the iframe disappears behind the glass. Planned: the real iframe through a hole in the copy, unbent (frosted and saturated with `backdrop-filter`, every browser), and bent in Chrome's live mode. Rejected: loading it a second time in the copy (not in step with it, and a second visit to its site)
   - [ ] Not shown in the copy: the caret, a selection and the focus ring (it can't take the focus), and a file field's file
-  - [x] Many glasses in Safari: 30 glasses run about as fast as in Chrome (a clip inside the filtered window, the copy's animations read then written for all glasses at once)
+  - [x] Glass in Safari over animations: the copy takes the page's animated values each frame instead of animating (Safari dropped the filter over any animation), and each glass is a layer of its own (a change anywhere on the page filtered every glass again)
+  - [ ] Many glasses in Safari over moving content: its filter runs on the processor, about 7ms a glass each time what's behind changes (10 glasses all over moving content: 7 fps, Chrome 30). To try: a cheaper filter for Safari, or what's behind followed at half the frame rate
   - [ ] Safari's size ceiling for a filter: a glass far down a very long page may reach it (the filter region starts at the copy's corner). Not tried yet
 
 ## Handoff
