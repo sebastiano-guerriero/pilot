@@ -1,6 +1,7 @@
 import type { WidthCheck, WidthReport } from "@pilot/protocol";
 import { describe } from "../dom/domTree.ts";
 import { textRuns } from "../dom/text.ts";
+import { isZoomNode, withoutZoom, ZOOM_ATTRIBUTE } from "../dom/pageZoom.ts";
 
 /**
  * Pilot's width check, for a task about one element (Make responsive): Pilot
@@ -46,6 +47,8 @@ const MAX_WIDTHS = 12;
 const PILOT_HOST = "pilot-root";
 /** Pilot's preview stylesheet (dom/preview.ts' PREVIEW_ATTRIBUTE): left out of the copy, which measures the code. */
 const PREVIEW_STYLES = "style[data-pilot-preview]";
+/** Pilot's zoom (dom/pageZoom.ts): never in a copy, in either mode. A view, not the page. */
+const ZOOM_STYLES = `style[${ZOOM_ATTRIBUTE}]`;
 /** The elements measured at most (the element first, then what's in it, in document order). */
 const MAX_ELEMENTS = 600;
 /** Under this width, it's a touch screen: small tap targets get a note. */
@@ -499,6 +502,11 @@ async function openUrl(frame: HTMLIFrameElement, url: string, selector: string):
  * runs (the text preview's own aren't the version's).
  */
 export function pageCopy(source: Document = document, options: CopyOptions = {}): string {
+  // At 100%: the computed values copied below (a picture's) are the page's, not the zoomed one's.
+  return withoutZoom(() => copyOf(source, options));
+}
+
+function copyOf(source: Document, options: CopyOptions): string {
   const root = source.documentElement.cloneNode(true) as HTMLElement;
   if (options.live) {
     // Every readable sheet, from the CSSOM: paired with the copy's nodes before anything is removed (same order).
@@ -507,6 +515,8 @@ export function pageCopy(source: Document = document, options: CopyOptions = {})
     const copied = Array.from(root.querySelectorAll(sheets));
     live.forEach((node, i) => {
       const target = copied[i];
+      // The zoom's sheet: removed with Pilot's other nodes below (its attribute is kept: not rewritten here).
+      if (isZoomNode(node)) return;
       const href = node instanceof HTMLLinkElement ? node.href : undefined;
       const text = rulesOf(node.sheet, href);
       if (!target || (!text && href)) return;
@@ -531,7 +541,7 @@ export function pageCopy(source: Document = document, options: CopyOptions = {})
       if (target && text && !style.textContent?.trim()) target.textContent = text;
     });
   }
-  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, iframe[name="${PROBE_NAME}"]${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
+  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, ${ZOOM_STYLES}, iframe[name="${PROBE_NAME}"]${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
   const head = root.querySelector("head") ?? root.insertBefore(source.createElement("head"), root.firstChild);
   const adopted = (source.adoptedStyleSheets ?? []).map((sheet) => rulesOf(sheet)).filter(Boolean).join("\n");
   if (adopted) {

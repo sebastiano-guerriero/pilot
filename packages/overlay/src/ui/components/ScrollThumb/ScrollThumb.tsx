@@ -1,6 +1,7 @@
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
+import { pointerOnScreen } from "../../../dom/zoom.ts";
 
 /** Space between the thumb and the ends of the scrolling area, in px. */
 const INSET = 4;
@@ -120,7 +121,9 @@ export function ScrollThumb({ target, axis = "y" }: ScrollThumbProps) {
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    drag.current = { y: x ? e.clientX : e.clientY, scrollTop: scroll.scrollTop };
+    // On the screen, as the track's px (dom/zoom.ts).
+    const at = pointerOnScreen(e);
+    drag.current = { y: x ? at.x : at.y, scrollTop: scroll.scrollTop };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDragging(true);
   };
@@ -130,7 +133,8 @@ export function ScrollThumb({ target, axis = "y" }: ScrollThumbProps) {
     if (!el || !d) return;
     const track = scroll.clientHeight - 2 * INSET - geometry.height;
     const range = scroll.scrollHeight - scroll.clientHeight;
-    const at = d.scrollTop + (((x ? e.clientX : e.clientY) - d.y) * range) / track;
+    const pointer = pointerOnScreen(e);
+    const at = d.scrollTop + (((x ? pointer.x : pointer.y) - d.y) * range) / track;
     if (track > 0) {
       if (x) el.scrollLeft = at;
       else el.scrollTop = at;

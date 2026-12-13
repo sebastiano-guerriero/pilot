@@ -7,6 +7,8 @@
  */
 
 /** Elements at most: a block a designer restyles, not a whole page. */
+import { withoutZoom } from "./pageZoom.ts";
+
 const MAX_ELEMENTS = 1500;
 /** The picture's longer side at most, in pixels. */
 const MAX_SIDE = 1600;
@@ -27,14 +29,21 @@ const INHERITED = /^(color|font|letter-spacing|line-height|text-(align|indent|tr
  */
 export async function elementPicture(element: Element): Promise<Blob | null> {
   if (typeof document === "undefined" || !element.isConnected) return null;
-  const box = element.getBoundingClientRect();
-  const width = Math.ceil(box.width);
-  const height = Math.ceil(box.height);
-  if (width < 2 || height < 2 || element.querySelectorAll("*").length > MAX_ELEMENTS) return null;
   try {
-    const copy = new Copy();
-    const root = copy.element(element, null);
-    if (!root) return null;
+    // Measured and copied at 100% (Pilot's zoom off: its scaled body would make the box, and the size the copy is
+    // laid out at, a magnified one), all before the first await.
+    const measured = withoutZoom(() => {
+      const box = element.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1 || element.querySelectorAll("*").length > MAX_ELEMENTS) return null;
+      const copy = new Copy();
+      const root = copy.element(element, null);
+      return root ? { box, copy, root } : null;
+    });
+    if (!measured) return null;
+    const { box, copy, root } = measured;
+    const width = Math.ceil(box.width);
+    const height = Math.ceil(box.height);
+    if (width < 2 || height < 2) return null;
     // In place at the picture's corner, at its size on the page.
     root.setAttribute(
       "style",

@@ -1,3 +1,5 @@
+import { screenRect } from "../dom/zoom.ts";
+
 /**
  * Where the designer dragged the toolbar: its center across and its top, in
  * viewport px. Null: where it starts, centered 24px above the bottom edge
@@ -49,6 +51,6 @@ export function saveSpot(spot: ToolbarSpot | null): void {
 export function toolbarBox(from: Element | null | undefined): { left: number; top: number; right: number; bottom: number } | null {
   const root = from?.getRootNode();
   const toolbar = root && "querySelector" in root ? (root as ParentNode).querySelector(".toolbar") : null;
-  const r = toolbar?.getBoundingClientRect();
+  const r = toolbar ? screenRect(toolbar) : null;
   return r && r.width && r.height ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
 }

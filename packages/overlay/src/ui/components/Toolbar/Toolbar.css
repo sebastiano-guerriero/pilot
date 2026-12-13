@@ -79,6 +79,15 @@
       color: var(--plt-color-background);
     }
 
+    /* Pilot's zoom, while the page is magnified: its percentage, as wide as
+       it needs. A placeholder look. */
+    &.zoom {
+      width: auto;
+      min-width: 32px;
+      padding: 0 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
     /* Send with nothing to send (the only button that's ever disabled). */
     &:disabled {
       pointer-events: none;

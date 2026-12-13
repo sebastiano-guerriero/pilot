@@ -4,6 +4,9 @@ import { isProbeFrame } from "./checks/widths.ts";
 import { DEFAULT_BRIDGE_URL } from "./bridge/client.ts";
 import { PilotSession } from "./bridge/session.ts";
 import { persistentHistory, resolveTarget } from "./edits/persist.ts";
+import { onZoom, rootStyle, zoomOf } from "./dom/zoom.ts";
+import { keepPageZoom, resetPageZoom, restorePageZoom } from "./dom/pageZoom.ts";
+import { followZoomInput } from "./ui/zoomInput.ts";
 import { playCues } from "./sounds/cues.ts";
 import { setSoundPlayer } from "./sounds/output.ts";
 import { SoundPlayer } from "./sounds/synth.ts";
@@ -120,6 +123,16 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
   container.className = "root";
   shadow.append(style, container);
   document.documentElement.append(host);
+  // Pinch-zoomed: Pilot's layer follows the screen, scaled back, so it draws in the screen's px (dom/zoom.ts).
+  const followZoom = () => {
+    const place = rootStyle(zoomOf());
+    container.toggleAttribute("data-zoomed", !!place);
+    container.style.width = place?.width ?? "";
+    container.style.height = place?.height ?? "";
+    container.style.transform = place?.transform ?? "";
+  };
+  followZoom();
+  const stopFollowingZoom = onZoom(followZoom);
   const unregisterFonts = registerFonts();
 
   let running = options.dev ? true : (readStoredRunning() ?? options.launch ?? false);
@@ -162,6 +175,7 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     const active = shadow.activeElement;
     if (next) focusBefore = active instanceof HTMLElement && !active.closest(".toolbar") ? active : null;
     container.toggleAttribute("data-hidden", next);
+    followZoomKeys();
     draw();
     if (!next && focusBefore?.isConnected) focusBefore.focus({ preventScroll: true });
     if (!next) focusBefore = null;
@@ -172,8 +186,23 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     running = next;
     storeRunning(next);
     if (next) reattach();
+    followZoomKeys();
     draw();
   };
+
+  // Pilot's zoom (dom/pageZoom.ts): its keys and the wheel only while Pilot is open and showing; closed or hidden,
+  // the page is back at 100%, and the browser's own zoom is the browser's again. Kept over this tab's reloads.
+  let stopZoomInput: (() => void) | null = null;
+  const followZoomKeys = () => {
+    const on = running && !hidden;
+    if (on && !stopZoomInput) stopZoomInput = followZoomInput();
+    if (on) return;
+    stopZoomInput?.();
+    stopZoomInput = null;
+    resetPageZoom();
+  };
+  const stopKeepingZoom = keepPageZoom();
+  if (running && !hidden) restorePageZoom();
 
   const draw = () =>
     render(
@@ -233,6 +262,10 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
       session.destroy();
       host.remove();
       unregisterFonts();
+      stopFollowingZoom();
+      stopZoomInput?.();
+      stopKeepingZoom();
+      resetPageZoom();
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("popstate", reattach);
       delete (window as WindowWithPilot).__pilot;
@@ -240,6 +273,7 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
   };
 
   (window as WindowWithPilot).__pilot = instance;
+  followZoomKeys();
   draw();
   session.start();
   return instance;

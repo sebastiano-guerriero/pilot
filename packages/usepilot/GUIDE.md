@@ -78,6 +78,8 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 - **Esc** clears the selection; with nothing selected, Esc turns the tool off.
 - Grid containers show their grid lines and numbers; hovering an element stripes its padding, margin and gaps.
 - The selection survives your agent's reloads (hot reload and full reloads).
+- **Zoom in on a detail**, as in Figma: **Cmd/Ctrl + scroll wheel** zooms toward the pointer (a trackpad pinch too), **Cmd/Ctrl + =** and **Cmd/Ctrl + −** zoom in and out, up to 800%. The page is magnified without changing its layout, so your edits go to the same screen width and breakpoint. Pilot's toolbar and panels keep their size, and the panel stays where it is on screen while you're zoomed, as you zoom and scroll around (drag it where you want it); outlines stay on their elements, and sizes and distances are still the page's. While zoomed, the toolbar shows how much (*200%*): click it, or press **Cmd/Ctrl + 0**, to go back to 100%. Hiding or closing Pilot goes back to 100% too; a reload keeps the zoom. While zoomed, the page's fixed parts (a sticky header) scroll with the page; your edits and Pilot's checks aren't affected.
+- Hidden or closed, Cmd/Ctrl + = and the wheel are your browser's zoom again, which narrows the layout instead: your breakpoints change with it.
 
 ## Editing properties
 
@@ -256,6 +258,8 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 | hold **Alt** | Measure distances |
 | **Esc** | One step back: an open panel (closes, back to an empty search) → editor → search → clear search → close the dialog → turn the tool off |
 | **Cmd/Ctrl+Z**, **Cmd/Ctrl+Shift+Z** | Undo, redo |
+| **Cmd/Ctrl + scroll wheel**, **Cmd/Ctrl+=** / **Cmd/Ctrl+−** | Zoom the page in and out |
+| **Cmd/Ctrl+0** | Back to 100% |
 | **Tab** / **Enter** in the search | Into the editor |
 | **Enter** in an editor | Apply, back to the search |
 | **↑/↓**, **Shift+↑/↓** | Step a value by 1, by 10 (a token: along its scale) |

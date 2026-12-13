@@ -6,6 +6,7 @@ import { type Span, sameKey } from "../../../edits/reach.ts";
 import { type WidthChip, inWidths } from "../../../edits/widths.ts";
 import { px } from "../../px.ts";
 import type { Reach } from "../PropertyDialog/PropertyDialog.tsx";
+import { screenToPoint, zoomOf } from "../../../dom/zoom.ts";
 
 /** The grey bars' layers, top first (ViewportWidth.css): black at 20% over white at 40%. */
 const GREY_BAR: RGBA[] = [
@@ -129,8 +130,11 @@ export function ViewportWidth({ width, widths, reach = null, onPick }: ViewportW
     const host = node instanceof ShadowRoot ? node.host : null;
     const read = () => {
       const next: Record<number, "dark" | "light"> = {};
+      // The ruler is on the screen; the page is read where it shows under it (dom/zoom.ts).
+      const zoom = zoomOf();
       for (const b of dimmed) {
-        const page = colorBehind(b + 0.5, LABEL_MIDDLE, host);
+        const under = screenToPoint({ x: b + 0.5, y: LABEL_MIDDLE }, zoom);
+        const page = colorBehind(under.x, under.y, host);
         if (page) next[b] = darkTextOn(over(page, GREY_BAR)) ? "dark" : "light";
       }
       setTones((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));

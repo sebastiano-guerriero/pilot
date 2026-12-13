@@ -4,6 +4,7 @@ import { createPortal } from "preact/compat";
 import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
+import { isZoomed, pointerOnScreen, screenRect, toScreen, windowBox, zoomOf } from "../../../dom/zoom.ts";
 
 interface PropertyPanelProps {
   /** The panel's title ("Mask Image"), also its accessible name. */
@@ -133,8 +134,9 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     const panel = ref.current;
     const h = panel?.offsetHeight ?? 0;
     if (h !== height) setHeight(h);
-    const title = panel?.querySelector(".panel-title")?.getBoundingClientRect();
-    const middle = panel && title ? title.top + title.height / 2 - panel.getBoundingClientRect().top : 0;
+    const titleEl = panel?.querySelector(".panel-title");
+    const title = titleEl ? screenRect(titleEl) : null;
+    const middle = panel && title ? title.top + title.height / 2 - screenRect(panel).top : 0;
     if (Math.abs(middle - titleMiddle) > 0.5) setTitleMiddle(middle);
   });
   // The dialog moves with the page's scroll and the window, and its row with the dialog's list: so does the panel.
@@ -165,10 +167,13 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     ref.current?.querySelector<HTMLElement>(`.panel-rows ${FOCUSABLE}`)?.focus({ preventScroll: true });
   }, [layer, item]);
 
-  const box = beside();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const row = anchor?.() ?? null;
+  // On the screen, in its px (the same as the window's at 100%: dom/zoom.ts).
+  const zoom = zoomOf();
+  const besideBox = beside();
+  const box = besideBox && toScreen(besideBox, zoom);
+  const { width: vw, height: vh } = windowBox(zoom);
+  const anchorBox = anchor?.() ?? null;
+  const row = anchorBox && toScreen(anchorBox, zoom);
   let left = box ? (box.right - OVERLAP + WIDTH <= vw - EDGE ? box.right - OVERLAP : box.left + OVERLAP - WIDTH) : vw - EDGE - WIDTH;
   // By the row: its title level with the row's label; without a header, its top level with the row's.
   let top = row ? (header ? row.top + row.height / 2 - titleMiddle : row.top) : box ? box.top : EDGE;
@@ -188,7 +193,8 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   // would go with the scroll, then jump back.
   const held = left !== wanted.x || top !== wanted.y || base.x !== left0 || base.y !== top0;
   const page = layer?.parentElement?.hasAttribute("data-page") ? layer.parentElement : null;
-  const origin = page && !held ? page.getBoundingClientRect() : { left: 0, top: 0 };
+  // Pinch-zoomed, the anchor draws in the window (PageAnchor.css): from the window's corner.
+  const origin = page && !held && !isZoomed(zoom) ? page.getBoundingClientRect() : { left: 0, top: 0 };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -237,7 +243,8 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    drag.current = { x: e.clientX, y: e.clientY, from: moved };
+    const at = pointerOnScreen(e);
+    drag.current = { x: at.x, y: at.y, from: moved };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDragging(true);
   };
@@ -246,10 +253,10 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     if (!d) return;
     // No further than the window's edges: what's dragged past them would have to be dragged back first.
     const { x, y } = baseRef.current;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const dx = Math.min(Math.max(EDGE - x, d.from.x + e.clientX - d.x), vw - EDGE - WIDTH - x);
-    const dy = Math.min(Math.max(EDGE - y, d.from.y + e.clientY - d.y), Math.max(EDGE, vh - EDGE - height) - y);
+    const { width: vw, height: vh } = windowBox();
+    const at = pointerOnScreen(e);
+    const dx = Math.min(Math.max(EDGE - x, d.from.x + at.x - d.x), vw - EDGE - WIDTH - x);
+    const dy = Math.min(Math.max(EDGE - y, d.from.y + at.y - d.y), Math.max(EDGE, vh - EDGE - height) - y);
     setMoved({ x: dx, y: dy });
   };
   const onDragEnd = () => {

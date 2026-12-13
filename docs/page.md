@@ -133,6 +133,39 @@ They stay fixed in the window, as before, where the page would carry them away o
 
 Rejected: a `transform` on the anchor (it would hold the tooltips and menus fixed inside it, and make a stacking context the page's own could cover), and an anchor the window's size that clips its marks (marks past the window's bottom would show cut while scrolling, and it would keep the page from getting shorter).
 
+## Zooming in
+
+While Pilot is open and showing, **Cmd/Ctrl + the wheel** zooms the page toward the pointer, as in Figma, and **Cmd/Ctrl + = / − / 0** step in, out and back to 100%; a trackpad pinch is the same zoom (Chrome and Firefox send it as Ctrl + the wheel, Safari as gesture events). 100% to 800%. The page is magnified without being laid out again: same width, same breakpoints, same rules, so an edit goes where it would at 100%. Pilot's toolbar, dialog, panels, menus and tooltips keep their size; the outlines, corner dots, grid lines, striped areas and Alt's red lines stay on their elements, at their usual weight, with sizes and distances in the page's px. While zoomed, the toolbar says how much ("200%"); clicking it goes back to 100%. The zoom is kept over the tab's reloads (with its scroll), and is back at 100% when Pilot is hidden or closed: then the keys and the wheel are the browser's again.
+
+### How: Pilot's zoom
+
+A `<style data-pilot-zoom>` in the page's head scales `body` from its corner ([dom/pageZoom.ts](../packages/overlay/src/dom/pageZoom.ts); [ui/zoomInput.ts](../packages/overlay/src/ui/zoomInput.ts) for the keys and the wheel). It uses the CSS `scale` property, which composes with a transform the page sets on body, and it's in the page only while zoomed. Zooming toward the pointer scales from body's corner and scrolls the window by the difference: the scaled body makes the page's scroll area larger, so panning is scrolling and bringing an element into view still scrolls the window only. Only in, from 100%: zooming out would need body shifted sideways, where the window can't scroll.
+
+Pilot's own layer is outside body, so it isn't scaled. Under the zoom, an element's box (`getBoundingClientRect`) and a pointer's `clientX` are already on the screen, magnified; what isn't is a CSS length (a padding, a gap, a border, a grid track). So whatever draws from both multiplies the lengths by the element's zoom (`elementZoom()`: the zoom for what's in body, 1 for the top layer and for what's beside body): the box model's stripes, grid lines, flex gaps, `::before`/`::after` boxes, Alt's border insets. A size label divides its box by the same factor (`PlacedRect.scale`), so it says the page's px. While the page is zoomed, the dialog and the comment box hold still on the screen, as Figma's panels do: through each zoom step and through the scrolling that pans the zoomed page (`useStillThroughZoom`: after each, the spot is re-kept where it now is on screen, `stillThroughZoom()`, and remembered as dragged, so the other tool's panel opens there too). They're drawn fixed in the window meanwhile, not in the page, which the browser would scroll for a frame before they're put back. A zoom step first takes in a scroll its event hasn't told yet (it comes at the next frame, and a key can come before it). Back at 100% they move with the page's scroll again, from where they are. Following their spot in the page (the first version) had them slide across the screen on every step, chasing the element, and leave the screen as you panned. Spots are kept in page px at 100% (`unmagnified()`, `zoomedPoint()`). Every zoom step re-measures (`onZoom` fires on it), and the element under a still pointer is found again.
+
+### The zoom is never measured
+
+A scaled body is what the page's fixed elements are placed against: while zoomed they scroll with the page, and `inset: 0` covers the whole page instead of the window (a fixed element 50% tall measured 591px instead of 384). So the zoom changes the page's layout, not only its size on screen, and nothing that checks the page or tells the agent about it may see it:
+- **Measured at 100%** (`withoutZoom()`: the zoom's sheet switched off for the measurement and back, in the same task, so nothing is painted in between and no MutationObserver sees it; the window's scroll, which the shorter page could pull back, is put back): `history.probe()` (verifying a job, the elements' looks, versions), `buildChangeSet()` and `buildRequest()` (what's sent about each element), an element's picture, the live craft review.
+- **Never in a page copy:** `pageCopy()` leaves the zoom's sheet out in both modes (the live mode writes each sheet out from the CSSOM, without its attributes, so it's skipped there, keeping the copies' sheets paired with the page's), and copies are made at 100%. Every check in a frame (widths, stress, accessibility, craft, the looks) measures a copy.
+- **Pilot's own:** its sheet is left out of the page's declared values (`isPilotSheet()`), adding or removing it isn't a change of the page for the job's checks (`isPageMutation()`) or the looks' wait, and each step is written in the CSSOM, which no MutationObserver sees.
+
+`pageZoom.test.ts` checks each of these, and counts the live-page reads in the code that checks and sends: a new one fails until it's measured at 100% and counted. Checked in the playground: the widths, accessibility and stress checks give the same results zoomed and at 100%.
+
+Limits, while zoomed: the page's fixed elements scroll with it, and the page's own scripts that measure elements see magnified sizes. Both are back at 100%.
+
+### A pinch the page didn't stop
+
+A pinch Pilot doesn't take (one started before Pilot opened, a touch screen) is the browser's own: it magnifies the screen's view of the page (the visual viewport) instead. Pilot follows that too ([dom/zoom.ts](../packages/overlay/src/dom/zoom.ts)): its layer (`.root`) is then as large as the screen, at the screen's corner in the page, and scaled back by the zoom (`rootStyle()`, set in mount.tsx on every pinch and pan), so what's fixed in it is placed on the screen; boxes and pointers are turned into screen px where they come into Pilot's drawing (`toScreen()`, `screenRect()`, `pointerOnScreen()`, `windowSize()` / `windowBox()`); marks aren't drawn in the page (PageAnchor's CSS keeps them in the window), and tooltips leave the top layer (it's the page's, magnified with it). At 100% each gives back what it's given.
+
+### Rejected
+
+- **The browser's own zoom** (⌘+): it doesn't magnify, it lays the page out narrower (a 1280px window at 200% is a 640px one), so the breakpoints change with it, and Pilot, part of the page, grows with it.
+- **The browser's pinch only:** no mouse can pinch, and a page can't start one, so there'd be no zoom with a mouse and keyboard, nor a way back to 100%.
+- **CSS `zoom`:** it lays the page out again, as the browser's zoom does.
+- **A transform on `html`:** the page's fixed elements scroll with it just the same, and it would scale Pilot's layer too.
+- **Leaving the marks magnified with the page:** outlines and labels grow thick and large as you zoom in.
+
 ## Pilot never moves the page's elements
 
 Bringing an element into view (a row picked in the DOM tree, the jobs button, the next comment) scrolls **the window only** ([dom/reveal.ts](../packages/overlay/src/dom/reveal.ts)), never the page's own containers. `scrollIntoView()` would scroll every container around the element, `overflow: hidden` ones included (a script can scroll those), and the page's content would move: a collapsed sidebar's items slide, a carousel jumps, and the designer edits a page that isn't as their code draws it. An element a container hides stays hidden. Pilot's own lists (the DOM tree's rows, a select's options) scroll themselves (`scrollWithin()`), never the page behind them. A test fails on any `scrollIntoView()` in the overlay. Only an edit or a comment may move the page's elements, on purpose.

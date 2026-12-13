@@ -2,6 +2,7 @@ import { anchorAt } from "../../../dom/anchor.ts";
 import { type BoxArea, type GapArea, type SideArea, areaRects, measureBoxModel } from "../../../dom/boxModel.ts";
 import { flexGapRects, measureFlex } from "../../../dom/flexGaps.ts";
 import { gapRects, measureGrid } from "../../../dom/gridLines.ts";
+import { boxToScreen, isZoomed, zoomOf } from "../../../dom/zoom.ts";
 import { holesClip, useDotHoles } from "../../dotHoles.ts";
 import { px } from "../../px.ts";
 import { useMeasured } from "../../useMeasured.ts";
@@ -21,7 +22,7 @@ interface BoxAreasProps {
  */
 export function BoxAreas({ element, areas }: BoxAreasProps) {
   // Measured together, with the scroll then: drawn in the page (PageAnchor).
-  const { model, grid, flex, at } = useMeasured(element, measureAll);
+  const { model, grid, flex, at, zoom } = useMeasured(element, measureAll);
   const holes = useDotHoles();
   if (!model) return null;
   const sides = areas.filter((a): a is SideArea => a.box !== "gap");
@@ -47,7 +48,7 @@ export function BoxAreas({ element, areas }: BoxAreasProps) {
     ...(grid && gaps.length
       ? gapRects(grid, axes).map((r, i) => ({ ...r, key: `gap-${i}`, box: "gap", side: undefined }))
       : []),
-  ];
+  ].map((r) => boxToScreen(r, zoom));
   return (
     <PageAnchor at={at}>
       <div class="box-areas" aria-hidden="true">
@@ -81,5 +82,7 @@ function measureAll(element: Element) {
   const at = model
     ? anchorAt(element, { bottom: model.rect.top + model.rect.height + Math.max(0, model.margin.bottom) }, 0)
     : null;
-  return { model, grid: measureGrid(element), flex: measureFlex(element), at };
+  // Pinch-zoomed: drawn on the screen (boxToScreen), so with the zoom, to follow a pinch or a pan.
+  const zoom = zoomOf();
+  return { model, grid: measureGrid(element), flex: measureFlex(element), at: isZoomed(zoom) ? null : at, zoom };
 }

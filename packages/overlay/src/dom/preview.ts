@@ -6,6 +6,7 @@ import { type AnchorRequest, anchoredElements, renderAnchored } from "./anchored
 import { type ExclusionRequest, renderExclusions } from "./excluded.ts";
 import { forcedElements, renderForced } from "./forced.ts";
 import { schemeOf, schemeParts } from "./scheme.ts";
+import { isZoomNode } from "./pageZoom.ts";
 
 /**
  * How Pilot shows its edits on the page: as rules in a stylesheet it adds,
@@ -283,7 +284,11 @@ function watch(on: boolean) {
  * counted, each check would trigger the next one, forever.
  */
 export function isPageMutation(r: Pick<MutationRecord, "type" | "target" | "addedNodes" | "removedNodes">): boolean {
-  const ours = (node: Node | null) => !!(node instanceof Element ? node : node?.parentElement)?.closest(`[${PREVIEW_ATTRIBUTE}]`);
+  // Pilot's own: its preview sheets, and its zoom's (dom/pageZoom.ts: added and removed as the designer zooms).
+  const ours = (node: Node | null) => {
+    const element = node instanceof Element ? node : node?.parentElement;
+    return !!element?.closest(`[${PREVIEW_ATTRIBUTE}]`) || isZoomNode(element);
+  };
   if (ours(r.target)) return false;
   return r.type !== "childList" || [...r.addedNodes, ...r.removedNodes].some((n) => !ours(n));
 }
@@ -391,11 +396,12 @@ export function isPreviewSheet(sheet: CSSStyleSheet): boolean {
 export const SELECT_CURSOR_STYLE_ID = "pilot-select-cursor";
 
 /**
- * Whether a stylesheet is Pilot's own: a preview sheet, or select mode's
+ * Whether a stylesheet is Pilot's own: a preview sheet, select mode's
  * cursor (`cursor: crosshair !important` on everything, which the cursor
- * field would otherwise show as the page's).
+ * field would otherwise show as the page's), or the zoom's (body's `scale`,
+ * dom/pageZoom.ts).
  */
 export function isPilotSheet(sheet: CSSStyleSheet): boolean {
   const owner = sheet.ownerNode;
-  return isPreviewSheet(sheet) || (owner instanceof Element && owner.id === SELECT_CURSOR_STYLE_ID);
+  return isPreviewSheet(sheet) || isZoomNode(owner) || (owner instanceof Element && owner.id === SELECT_CURSOR_STYLE_ID);
 }

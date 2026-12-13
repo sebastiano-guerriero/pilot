@@ -1,3 +1,5 @@
+import { elementZoom } from "./pageZoom.ts";
+
 /** A side of the box model. */
 export type BoxSide = "top" | "right" | "bottom" | "left";
 
@@ -66,7 +68,9 @@ export function measureBoxModel(element: Element): BoxModel | null {
   if (!element.isConnected) return null;
   const r = element.getBoundingClientRect();
   const cs = getComputedStyle(element);
-  const px = (p: string) => Number.parseFloat(cs.getPropertyValue(p)) || 0;
+  // Its box is magnified by Pilot's zoom, its lengths aren't: as large as they're drawn (dom/pageZoom.ts).
+  const k = elementZoom(element);
+  const px = (p: string) => (Number.parseFloat(cs.getPropertyValue(p)) || 0) * k;
   return {
     rect: { left: r.left, top: r.top, width: r.width, height: r.height },
     margin: {

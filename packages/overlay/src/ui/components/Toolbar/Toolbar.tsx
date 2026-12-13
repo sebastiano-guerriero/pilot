@@ -4,6 +4,9 @@ import { px } from "../../px.ts";
 import { clampSpot, type ToolbarSpot } from "../../toolbarSpot.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
+import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
+import { resetPageZoom } from "../../../dom/pageZoom.ts";
+import { usePageZoom } from "../../usePageZoom.ts";
 
 /** How long the Send button says "Sent" (or "Queued"), in ms. */
 const SENT_FOR = 1500;
@@ -107,6 +110,7 @@ export function Toolbar({
 }: ToolbarProps) {
   // After a send, the tooltip says so for a moment.
   const [done, setDone] = useState<boolean | string>(false);
+  const zoom = usePageZoom();
   useEffect(() => {
     if (!done) return;
     const timer = setTimeout(() => setDone(false), SENT_FOR);
@@ -140,7 +144,7 @@ export function Toolbar({
   const drag = useRef<{ x: number; y: number; from: ToolbarSpot } | null>(null);
   const [dragging, setDragging] = useState(false);
   const keepOnScreen = (want: ToolbarSpot) =>
-    clampSpot(want, ref.current?.offsetWidth ?? 0, { width: window.innerWidth, height: window.innerHeight });
+    clampSpot(want, ref.current?.offsetWidth ?? 0, windowBox());
   useLayoutEffect(() => {
     if (!spot) return;
     const kept = keepOnScreen(spot);
@@ -155,14 +159,18 @@ export function Toolbar({
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0 || !ref.current) return;
     e.preventDefault();
-    const rect = ref.current.getBoundingClientRect();
-    drag.current = { x: e.clientX, y: e.clientY, from: { x: rect.left + rect.width / 2, y: rect.top } };
+    // On the screen, in its px (the same as the window's at 100%: dom/zoom.ts).
+    const rect = screenRect(ref.current);
+    const at = pointerOnScreen(e);
+    drag.current = { x: at.x, y: at.y, from: { x: rect.left + rect.width / 2, y: rect.top } };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDragging(true);
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
-    if (d) onMove?.(keepOnScreen({ x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y }));
+    if (!d) return;
+    const at = pointerOnScreen(e);
+    onMove?.(keepOnScreen({ x: d.from.x + at.x - d.x, y: d.from.y + at.y - d.y }));
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -312,6 +320,15 @@ export function Toolbar({
             </button>
           </Tooltip>
         </span>
+      )}
+      {zoom !== 1 && (
+        // Pilot's zoom (dom/pageZoom.ts): only while the page is magnified, so it's never mistaken for its real
+        // size. A placeholder look, for the owner to design.
+        <Tooltip text="Back to 100%" shortcut={keyLabel("cmd+0")} gap={TIP_GAP}>
+          <button type="button" class="button zoom" aria-label={`Zoomed to ${Math.round(zoom * 100)}%: back to 100%`} onClick={() => resetPageZoom()}>
+            {Math.round(zoom * 100)}%
+          </button>
+        </Tooltip>
       )}
       <span class="divider" aria-hidden="true" />
       {onHide && (

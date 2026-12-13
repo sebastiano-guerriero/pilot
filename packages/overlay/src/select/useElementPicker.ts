@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from "preact/hooks";
 import { type EditableElement, isEditable } from "../dom/target.ts";
 import { SELECT_CURSOR_STYLE_ID } from "../dom/preview.ts";
 import { TEXT_EDIT_ATTRIBUTE } from "../dom/text.ts";
+import { onPageZoom } from "../dom/pageZoom.ts";
 
 /** Pointer events Pilot swallows in select mode so the page doesn't react to picking clicks. */
 const BLOCKED_EVENTS = [
@@ -68,7 +69,19 @@ export function useElementPicker(
       return el;
     };
 
-    const onMove = (e: PointerEvent) => setHovered(fromPage(e));
+    let pointer: { x: number; y: number } | null = null;
+    const onMove = (e: PointerEvent) => {
+      pointer = { x: e.clientX, y: e.clientY };
+      setHovered(fromPage(e));
+    };
+    // Zoomed with the pointer still (the wheel, the keys: dom/pageZoom.ts): what's under it now.
+    const stopZoom = onPageZoom(() => {
+      if (!pointer) return;
+      const el = document.elementFromPoint(pointer.x, pointer.y);
+      if (!el || el === host) return setHovered(null);
+      if (el === document.documentElement) return setHovered(document.body && isEditable(document.body) ? document.body : null);
+      setHovered(isEditable(el) ? el : null);
+    });
     const onLeave = (e: MouseEvent) => {
       if (!e.relatedTarget) setHovered(null);
     };
@@ -124,6 +137,7 @@ export function useElementPicker(
       window.removeEventListener("pointermove", onMove, true);
       document.removeEventListener("mouseout", onLeave, true);
       for (const type of BLOCKED_EVENTS) window.removeEventListener(type, onBlocked, true);
+      stopZoom();
       cursor.remove();
     };
   }, [active, host, onPick, editing, onDoubleClick]);

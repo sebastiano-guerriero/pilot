@@ -18,6 +18,7 @@ import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../e
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { focusablesIn } from "../../focusable.ts";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { px } from "../../px.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
@@ -30,6 +31,7 @@ import { copiedProperties, copyProperties, cssText, rowEntries } from "../../pro
 import { copyText } from "../../../edits/changeSet.ts";
 import { PropertySearch } from "../PropertySearch/PropertySearch.tsx";
 import { PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
+import { magnified, pointerOnScreen, toScreen, unmagnified, windowSize, zoomOf } from "../../../dom/zoom.ts";
 
 interface PropertyDialogProps {
   /** The selected element (the first one, when several are). */
@@ -384,7 +386,7 @@ export function PropertyDialog({
     const editor = id ? findEditor(editors, id) : undefined;
     if (!editor) return;
     e.preventDefault();
-    setRowMenu({ x: e.clientX, y: e.clientY, editor });
+    setRowMenu({ ...pointerOnScreen(e), editor });
   };
   const rowValues = (editor: PropertyEditor) => {
     // CSS only: an image's src and alt aren't (dom/attributes.ts).
@@ -513,8 +515,9 @@ export function PropertyDialog({
   // the element, then fixed to the page. Editing the element (growing,
   // shrinking, moving) never moves it; scrolling moves it with the page; it
   // only shifts to stay on screen. A window resize picks the spot again.
-  const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  // Pinch-zoomed (dom/zoom.ts): the screen's size, the scroll in the magnified page; the spot is kept in page px.
+  const zoom = zoomOf();
+  const { width: vw, height: vh } = windowSize(zoom);
   const scroll = useWindowScroll(!anchor.at);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
   // Picked at the first layout (before paint, so the first frame is already in
@@ -529,8 +532,8 @@ export function PropertyDialog({
     }
     if (spot || !ref.current) return;
     // Dragged there with the other tool's panel (the comment box): the same spot (panelSpot.ts).
-    const box = beside.isConnected ? shownRect(beside) : anchor;
-    setSpot(draggedSpot(beside) ?? dialogSpot(box, ref.current.offsetWidth, vw, scroll));
+    const box = beside.isConnected ? toScreen(shownRect(beside), zoom) : anchor;
+    setSpot(draggedSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
   });
   useEffect(() => {
     const repick = () => {
@@ -540,7 +543,10 @@ export function PropertyDialog({
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const spotNow = spot ?? draggedSpot(beside) ?? dialogSpot(anchor, width, vw, scroll);
+  const kept = spot ?? draggedSpot(beside);
+  // Still on screen while the page is zoomed by Pilot, as if dragged where it is (useStillThroughZoom).
+  const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
+  const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, width, vw, scroll);
   // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it.
   const toolbar = toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, { width, height }, { width: vw, height: vh }, scroll, toolbar);
@@ -550,8 +556,9 @@ export function PropertyDialog({
   // list) keeps its top where it is instead of dropping back down.
   useLayoutEffect(() => {
     if (!spot) return;
-    const raised = raisedSpot(spot, { width, height }, { width: vw, height: vh }, scroll, toolbar);
-    if (raised !== spot) setSpot(raised);
+    const shown = magnified(spot, zoom);
+    const raised = raisedSpot(shown, { width, height }, { width: vw, height: vh }, scroll, toolbar);
+    if (raised !== shown) setSpot(unmagnified(raised, zoom));
   }, [height]);
 
   // Dragging the strip along the top edge moves the dialog where the designer
@@ -568,16 +575,18 @@ export function PropertyDialog({
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    drag.current = { x: e.clientX, y: e.clientY, from: { left: left + scroll.x, top: top + scroll.y } };
+    const at = pointerOnScreen(e, zoom);
+    drag.current = { x: at.x, y: at.y, from: { left: left + scroll.x, top: top + scroll.y } };
     setDragging("move");
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const moved = { left: d.from.left + e.clientX - d.x, top: d.from.top + e.clientY - d.y };
+    const at = pointerOnScreen(e, zoom);
+    const moved = { left: d.from.left + at.x - d.x, top: d.from.top + at.y - d.y };
     // Kept on screen: store where it's actually drawn, so the next drag starts there.
     const shown = dialogPosition(moved, { width, height }, { width: vw, height: vh }, scroll, toolbar);
-    const next = { left: shown.left + scroll.x, top: shown.top + scroll.y };
+    const next = unmagnified({ left: shown.left + scroll.x, top: shown.top + scroll.y }, zoom);
     setSpot(next);
     // Kept for the comment box too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
@@ -590,14 +599,14 @@ export function PropertyDialog({
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    resize.current = { y: e.clientY, from: height };
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height };
     setDragging("resize");
   };
   const onResizeMove = (e: PointerEvent) => {
     const r = resize.current;
     if (!r) return;
     const below = room.bottom - GAP - top;
-    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + e.clientY - r.y, below)))));
+    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)))));
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -607,7 +616,7 @@ export function PropertyDialog({
 
   return (
     <PanelExit.Provider value={exitPanel}>
-    <PageAnchor at={dialogAnchor(spotNow, { left, top }, scroll)}>
+    <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
         class="property-dialog surface"

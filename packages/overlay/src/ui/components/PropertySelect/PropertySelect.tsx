@@ -6,6 +6,7 @@ import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { useCloseOnScroll } from "../../useCloseOnScroll.ts";
+import { screenRect, windowBox } from "../../../dom/zoom.ts";
 
 interface PropertySelectProps {
   /** The value set on the element (e.g. "grid"), or "" when none is: the trigger then says "Select", dimmed. */
@@ -126,12 +127,13 @@ export function PropertySelect({
   useLayoutEffect(() => {
     if (!open || position || !trigger.current || !menu.current) return;
     const m = menu.current;
-    const t = trigger.current.getBoundingClientRect();
+    // On the screen, in its px (the window's at 100%: dom/zoom.ts).
+    const t = screenRect(trigger.current);
     const current = m.querySelector<HTMLElement>(`[data-index="${Math.max(0, list.indexOf(value))}"]`);
     // How much further in an option's label starts than the trigger's (the
     // checkmark column): the menu grows leftward by that much.
     const inset = (box: Element | null | undefined, text: Element | null | undefined) =>
-      box && text ? text.getBoundingClientRect().left - box.getBoundingClientRect().left : 0;
+      box && text ? screenRect(text).left - screenRect(box).left : 0;
     const labelShift = Math.max(
       0,
       inset(current, current?.querySelector(".label")) - inset(trigger.current, trigger.current.querySelector(".value")),
@@ -146,7 +148,7 @@ export function PropertySelect({
         menu: { width: m.offsetWidth, height: m.offsetHeight },
         optionTop: (current?.offsetTop ?? MENU_PADDING) - m.scrollTop,
         labelShift,
-        viewport: { width: window.innerWidth, height: window.innerHeight },
+        viewport: windowBox(),
       }),
     });
   }, [open, position]);

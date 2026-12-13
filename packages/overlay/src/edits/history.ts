@@ -9,6 +9,7 @@ import { type Condition, conditionKey, hasCss, sameCondition, wordsKey } from ".
 import { sameStates } from "./states.ts";
 import { type EditableElement, describeElement } from "../dom/target.ts";
 import { inWidths } from "./widths.ts";
+import { withoutZoom } from "../dom/pageZoom.ts";
 
 /**
  * A value the designer removed (cleared a field the page's own CSS sets): the
@@ -382,7 +383,8 @@ export class EditHistory {
   probe<T>(changes: RecordedChange[], measure: () => T): T {
     this.preview.render(asCss(changes).map((c) => (c.value === "" ? { ...c, value: "revert-layer" } : c)));
     try {
-      return measure();
+      // At 100% too: Pilot's zoom is a view, not the page (dom/pageZoom.ts).
+      return withoutZoom(measure);
     } finally {
       this.preview.render(this.previewRules(), this.forcedConditions());
     }

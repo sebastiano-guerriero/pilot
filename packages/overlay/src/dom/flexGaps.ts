@@ -1,4 +1,5 @@
 import type { GapRect } from "./gridLines.ts";
+import { elementZoom } from "./pageZoom.ts";
 
 /**
  * A flex container's gaps, to stripe like a grid's (BoxAreas): the space the
@@ -29,7 +30,9 @@ export function measureFlex(element: Element): FlexModel | null {
   if (!element.isConnected) return null;
   const cs = getComputedStyle(element);
   if (!FLEX_DISPLAYS.includes(cs.display)) return null;
-  const px = (p: string) => Number.parseFloat(cs.getPropertyValue(p)) || 0;
+  // Its box is magnified by Pilot's zoom, its lengths (gaps, paddings) aren't: as large as they're drawn.
+  const k = elementZoom(element);
+  const px = (p: string) => (Number.parseFloat(cs.getPropertyValue(p)) || 0) * k;
   const r = element.getBoundingClientRect();
   const content = {
     left: r.left + px("border-left-width") + px("padding-left"),
