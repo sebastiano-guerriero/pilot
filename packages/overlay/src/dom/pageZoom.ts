@@ -75,8 +75,19 @@ export function setPageZoom(scale: number, at?: { x: number; y: number }, doc: D
     y: corner.y + (win.scrollY + point.y - corner.y) / current,
   };
   const from = { scale: current, x: win.scrollX, y: win.scrollY };
+  // No further sideways than the page reaches at the new scale: zooming out, the document is still as wide as before
+  // (Pilot's layers drawn in the page, at the old scroll, until they're drawn again), so the browser would let the
+  // window stay past the page's edge, and those layers, drawn again there, would keep it there (at 100%, the page
+  // shifted aside for good). Body's width doesn't change with its scale: its content's, from its corner, at least
+  // the window's.
+  const view = doc.documentElement.clientWidth || win.innerWidth;
+  const wide = Math.max(body.scrollWidth, view - corner.x);
+  const farthest = Math.max(0, corner.x + wide * next - view);
   write(next, doc);
-  win.scrollTo(corner.x + (unzoomed.x - corner.x) * next - point.x, corner.y + (unzoomed.y - corner.y) * next - point.y);
+  win.scrollTo(
+    Math.min(farthest, corner.x + (unzoomed.x - corner.x) * next - point.x),
+    corner.y + (unzoomed.y - corner.y) * next - point.y,
+  );
   lastStep = { from, to: { scale: next, x: win.scrollX, y: win.scrollY }, corner };
   store(win);
   for (const listener of listeners) listener();

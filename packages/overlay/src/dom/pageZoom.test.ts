@@ -79,6 +79,21 @@ describe("the zoom", () => {
     expect(scrollTo).toHaveBeenLastCalledWith(100, 50);
   });
 
+  it("zooming out, the window goes no further sideways than the page reaches", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.spyOn(document.body, "scrollWidth", "get").mockReturnValue(1024);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);
+    vi.spyOn(document.body, "getBoundingClientRect").mockImplementation(() => new DOMRect(-window.scrollX, 0, 1024, 3000));
+    // Zoomed in and scrolled to the far right, the pointer on the left: keeping its point under it would scroll past
+    // the page's edge at the new scale (Pilot's layers still make the document wide enough to let it).
+    setPageZoom(4, { x: 0, y: 0 });
+    vi.spyOn(window, "scrollX", "get").mockReturnValue(3072);
+    setPageZoom(2, { x: 0, y: 0 });
+    expect(scrollTo).toHaveBeenLastCalledWith(1024, 0);
+    setPageZoom(1, { x: 0, y: 0 });
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+  });
+
   it("tells who listens", () => {
     const changed = vi.fn();
     const stop = onPageZoom(changed);

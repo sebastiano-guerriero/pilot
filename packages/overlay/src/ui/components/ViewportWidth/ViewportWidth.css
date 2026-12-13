@@ -74,6 +74,8 @@
     z-index: 1;
     right: 8px;
     background: var(--plt-color-background);
+    /* The toolbar's ring (Toolbar.css): it stands out on a dark page. */
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.15);
     color: var(--plt-color-contrast-high);
   }
 

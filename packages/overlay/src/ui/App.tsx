@@ -42,6 +42,7 @@ import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
 import { forgetDragged } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
+import { ZoomLevel } from "./components/ZoomLevel/ZoomLevel.tsx";
 import { playSound } from "../sounds/output.ts";
 import { watchCues } from "../sounds/cues.ts";
 import { windowSize, zoomOf } from "../dom/zoom.ts";
@@ -1017,6 +1018,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           setTool("select");
         }}
       />
+      <ZoomLevel />
       <Toolbar
         tool={tool}
         onTool={onTool}

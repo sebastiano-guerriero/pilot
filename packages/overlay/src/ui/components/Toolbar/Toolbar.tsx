@@ -5,8 +5,6 @@ import { clampSpot, type ToolbarSpot } from "../../toolbarSpot.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
-import { resetPageZoom } from "../../../dom/pageZoom.ts";
-import { usePageZoom } from "../../usePageZoom.ts";
 
 /** How long the Send button says "Sent" (or "Queued"), in ms. */
 const SENT_FOR = 1500;
@@ -110,7 +108,6 @@ export function Toolbar({
 }: ToolbarProps) {
   // After a send, the tooltip says so for a moment.
   const [done, setDone] = useState<boolean | string>(false);
-  const zoom = usePageZoom();
   useEffect(() => {
     if (!done) return;
     const timer = setTimeout(() => setDone(false), SENT_FOR);
@@ -320,15 +317,6 @@ export function Toolbar({
             </button>
           </Tooltip>
         </span>
-      )}
-      {zoom !== 1 && (
-        // Pilot's zoom (dom/pageZoom.ts): only while the page is magnified, so it's never mistaken for its real
-        // size. A placeholder look, for the owner to design.
-        <Tooltip text="Back to 100%" shortcut={keyLabel("cmd+0")} gap={TIP_GAP}>
-          <button type="button" class="button zoom" aria-label={`Zoomed to ${Math.round(zoom * 100)}%: back to 100%`} onClick={() => resetPageZoom()}>
-            {Math.round(zoom * 100)}%
-          </button>
-        </Tooltip>
       )}
       <span class="divider" aria-hidden="true" />
       {onHide && (
