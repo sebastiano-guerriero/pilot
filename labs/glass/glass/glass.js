@@ -128,6 +128,10 @@
       const ry = eta - c * ny;
       out[i] = rx * ((height + thickness) / ry);
     }
+    // The outermost samples, where the rim thins to nothing, bend less: held at the strongest instead, or the
+    // spot sampled leaps across a fraction of a pixel there and the edge breaks into dots.
+    const peak = out.reduce((best, v, i) => (Math.abs(v) > Math.abs(out[best]) ? i : best), 0);
+    for (let i = 0; i < peak; i++) out[i] = out[peak];
     const most = Math.max(...out.map(Math.abs)) || 1;
     const bends = out.map((v) => v / most);
     bendsByLip.set(key, bends);
@@ -191,7 +195,10 @@
           if (qx > qy) nx = 1;
           else ny = 1;
         }
-        if (inside <= 0 || (inside >= depth && inside >= line)) {
+        // just outside the edge, the edge's bend: the browser blends neighbouring pixels of the map, and a
+        // blend of the edge's bend with none lands anywhere in between (dots along the edge)
+        if (inside <= 0) inside = 0.01;
+        if (inside >= depth && inside >= line) {
           put(x, y, 128, 128, 0); put(x2, y, 128, 128, 0); put(x, y2, 128, 128, 0); put(x2, y2, 128, 128, 0);
           continue;
         }
@@ -256,7 +263,7 @@
     // The rim squeezes what's behind it into a few pixels: taken from a softened copy there, so its
     // lines don't break into steps; the middle, barely moved, from the sharp one.
     const sharp = o.blur > 0 ? 'frosted' : 'SourceGraphic';
-    const softness = Math.hypot(o.blur, 0.5);
+    const softness = Math.hypot(o.blur, 1);
     const displace = (input, amount, result) =>
       `<feDisplacementMap in="${input}" in2="map" scale="${amount}" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`;
 
