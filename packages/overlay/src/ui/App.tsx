@@ -43,6 +43,7 @@ import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
 import { forgetDragged } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
 import { ZoomLevel } from "./components/ZoomLevel/ZoomLevel.tsx";
+import { usePageZoomed } from "./usePageZoomed.ts";
 import { playSound } from "../sounds/output.ts";
 import { watchCues } from "../sounds/cues.ts";
 import { windowSize, zoomOf } from "../dom/zoom.ts";
@@ -393,6 +394,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const running = stuck ? pendingJobs.filter((j) => !stuck.jobs.includes(j.id)).length : pending;
   // Where the designer dragged the toolbar (null: centered at the bottom), kept through reloads.
   const [toolbarSpot, setToolbarSpot] = useState<ToolbarSpot | null>(loadSpot);
+  const zoomed = usePageZoomed();
   const moveToolbar = (spot: ToolbarSpot) => {
     setToolbarSpot(spot);
     saveSpot(spot);
@@ -1006,18 +1008,22 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           veiled={measuring}
         />
       )}
-      <ViewportWidth
-        width={viewportWidth}
-        widths={defaultState ? null : widths}
-        reach={selected ? reach : null}
-        onPick={(width, shift) => {
-          if (selected) return setWidthPick({ width, shift });
-          // Nothing selected: the chip is set, kept for the next selection, and Select comes on to make it (the
-          // owner's call, 2026-12-10: before, the click seemed to do nothing).
-          setWidths((current) => clickWidth(current, width, shift));
-          setTool("select");
-        }}
-      />
+      {/* Not while zoomed: the ruler measures the window, and the zoomed page's widths aren't its own (docs/page.md,
+          Zooming in). */}
+      {!zoomed && (
+        <ViewportWidth
+          width={viewportWidth}
+          widths={defaultState ? null : widths}
+          reach={selected ? reach : null}
+          onPick={(width, shift) => {
+            if (selected) return setWidthPick({ width, shift });
+            // Nothing selected: the chip is set, kept for the next selection, and Select comes on to make it (the
+            // owner's call, 2026-12-10: before, the click seemed to do nothing).
+            setWidths((current) => clickWidth(current, width, shift));
+            setTool("select");
+          }}
+        />
+      )}
       <ZoomLevel />
       <Toolbar
         tool={tool}
