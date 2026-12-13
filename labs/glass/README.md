@@ -54,12 +54,14 @@ Both ways use the same SVG filter and the same map, drawn on a canvas for each e
 
 ### Safari's rules, each found the hard way
 
-- A filter's px (`userSpaceOnUse`) are measured from the page, not the element, so Safari gets fractions of the element's box (`objectBoundingBox`). That box is the element and what it holds, except what an element inside clips with `overflow: hidden`, `auto` or `scroll` (a scrolled list's rows out of view don't count; what `overflow: clip` clips does), so the script measures it itself. Counting a scrolled list's rows put the bend in the wrong place, or off the glass altogether.
-- The filter region starts at the box's corner: Safari misplaces one that doesn't.
-- An `overflow` clip around the filtered copy cuts the filter's input to what it shows, and the frost reaches just beyond it: the shape is a `clip-path` instead.
+- A filter's px (`userSpaceOnUse`) are measured from the page, not the element, so Safari gets fractions of a box (`objectBoundingBox`). Which box is Safari's own rule: for the window around the glass, it's the copy inside it and all the copy holds, from the copy's corner, though only the window is filtered (the window's own box put the lens anywhere but on the glass). What an element in the copy clips with `overflow: hidden`, `auto` or `scroll` doesn't count (a scrolled list's rows out of view; what `overflow: clip` clips does), so the script measures it itself. Counting a scrolled list's rows put the bend in the wrong place, or off the glass altogether.
+- The filter region starts at the box's corner: Safari misplaces one that doesn't, drawing what's at the box's corner where the region starts.
+- The window doesn't clip the copy itself: Safari froze when the filtered element clipped. A clip inside it does, with its content contained (`contain: strict`); without that, Safari filtered all the copy again.
+- An `overflow` clip around the glass's shape cuts the filter's input to what it shows, and the frost reaches just beyond it: the shape is a `clip-path` instead, and the window reaches past the glass by as far as the bend and the frost do.
 - The copy is placed with `left` and `top`, never a transform: Safari drops a filter on a transformed element.
-- Safari keeps a filter's output by its id: every change gets a new id.
-- Safari has a ceiling on how big a filtered element can be. Past it the effect breaks into blocks or disappears. The copy is the whole ancestor that paints the background, so a glass element over a very long page (its copy is the whole `body`) may reach it. Not handled yet: the copy would have to be cut down to the glass's surroundings.
+- Safari keeps a filter's output by its id: every change gets a new id, and each glass has its own filter.
+- Asking an animation its play state or its timeline has Safari bring the whole page's styles up to date first, when something changed since: a few milliseconds each time on a long page. All the glasses ask first and change their copies' animations after; an animation's timeline is asked once.
+- Safari has a ceiling on how big a filter can be. Past it the effect breaks into blocks or disappears. The filter region starts at the copy's corner, and the copy is the whole ancestor that paints the background, so a glass far down a very long page (its copy is the whole `body`) may reach it. Not tried yet.
 
 ## How the script notices a change
 
@@ -70,9 +72,9 @@ As the shaders lab: `--glass` turned on or off is a change to a `<style>` elemen
 `stress.html` puts many glasses over one busy page (`?glasses=30&fields=300&videos=2&canvases=2&blobs=40&rows=200`, `glass=off` for the page alone): a counter, a field a script types into, canvases drawn every frame, animations. Performance comes first, so each of these is a rule:
 
 - **Only what's near a glass is kept in step.** Fields, videos, canvases and animations more than the glass's reach (and a margin) away are left alone, and the copy's far animations paused: a change far off made every glass's filter run again, every frame. What's near is worked out every few frames, and at once when the glass moves.
-- **Chrome and Firefox filter a window, not the copy:** a box around the glass, as far as the bend and the frost reach, that clips the copy, so only that part of it is painted (a whole page per glass, painted whole, froze at 30 glasses). Safari filters the copy itself: filtering a window that clips froze one glass over a still page there, and a window with a clip inside it showed nothing.
+- **A window is filtered, not the copy:** a box around the glass, as far as the bend and the frost reach, clipping the copy, so only that part of it is painted and filtered. A whole page per glass, painted and filtered whole on every change in it, froze at 30 glasses in Chrome and from 10 in Safari. Chrome and Firefox clip the window itself (a clip inside it was slower there); Safari a clip inside it (*Safari's rules*).
 - **Copying is in two passes for all glasses:** every glass reads the page, then every glass writes its copy, then each follows the scrolls and the animations. Reading and writing glass by glass had the browser lay the page out again for each.
-- **The page's animations are asked for once a few frames, for all glasses**, and the copy's own once per copy: asking an element for its animations has the browser restyle the page first.
+- **The page's animations are asked for once a few frames, for all glasses**, and the copy's own once per copy: asking an element for its animations has the browser restyle the page first. Then all the glasses read their animations, and only after that change their copies' (Safari restyled the page between each change and the next read: 6 seconds to set up 30 glasses), and a copy held still while far isn't asked again.
 - **A copy is built element by element, the script's own left out**, so 30 glasses don't each copy the 29 others' copies; looking for new glasses skips them too, and a change to the script's own elements, or to a text alone, doesn't send it looking.
 - **A text that changed is changed in the copy, nothing else**: the copy's scrolls and animations are followed again only when elements were added.
 - Only radio buttons and fields tied to a form by `form="…"` get a form of the script's own: giving every copied field one was slow with hundreds.
@@ -81,11 +83,11 @@ Measured on a Mac, headless (30 glasses and 300 fields, 2 videos, 2 canvases, 40
 
 | Glasses | Chrome | Firefox | Safari's engine |
 | --- | --- | --- | --- |
-| 1 | 30 fps (its most, headless) | 60 fps | 59 fps |
-| 10 | 30 fps | 60 fps | 2 fps |
-| 30 | 25 fps | 37 fps | 1 fps |
+| 1 | 30 fps (its most, headless) | 60 fps | 60 fps |
+| 10 | 30 fps | 57 fps | 37 fps (was 2) |
+| 30 | 22 fps | 33 fps | 22 fps (was 1) |
 
-Safari's engine with many glasses is what's left: its filter region starts at the copy's corner (it misplaces one that doesn't), so a glass far down a long page filters a region as large as the page above it. The fix would be a copy cut down to the glass's surroundings (the same as for Safari's size ceiling above).
+Measured with other apps busy on the same Mac: the version before Safari's fix, measured the same way next to it, got the same in Chrome and Firefox (30 glasses in Chrome had given 25 fps on a quieter machine).
 
 ## For Pilot
 

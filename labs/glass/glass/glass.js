@@ -69,12 +69,13 @@
 .glass-layer, .glass-tint { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
 /* Clipped to the glass by clip-path, set by the script: Safari feeds a filter only the part of the copy an
    overflow clip shows, and the frost reaches just beyond it. */
-/* The window (Chrome, Firefox): the glass and as far around it as the bend and the frost reach, filtered. It
-   clips the copy, so the browser paints only that part of it (a copy of a whole page per glass, painted whole,
-   didn't keep up with many glasses). Safari has none: it filters the copy itself, as only there it places the
-   filter right (filtering a window painted the whole copy into the filter, a second a frame for one glass;
-   and a copy inside a window got its filter misplaced). */
-.glass-window { position: absolute; overflow: hidden; contain: strict; }
+/* The window: the glass and as far around it as the bend and the frost reach, filtered. It's clipped, so the
+   browser paints and filters only that part of the copy: a whole page per glass, painted and filtered whole on
+   every change in it, froze with many glasses (in Safari from about 10). Chrome and Firefox clip the window
+   itself (a clip inside it was slower with many glasses). Safari froze when the filtered element clipped: the
+   clip inside it does, and only with its content contained does Safari filter the window alone. */
+.glass-window { position: absolute; ${WEBKIT ? '' : 'overflow: hidden; contain: strict;'} }
+.glass-clip { position: absolute; inset: 0; ${WEBKIT ? 'overflow: hidden; contain: strict;' : ''} }
 /* The copy, placed with left and top, never a transform (Safari drops a filter on a transformed element). */
 .glass-backdrop { position: absolute; left: 0; top: 0; }
 /* In a copy: the glass elements themselves (they'd show their own content twice), and what can't be copied. */
@@ -466,6 +467,16 @@
   let pageAnimations = [];
   let animationsReadAt = -Infinity;
   const ownTargets = new WeakMap();
+  // Whether each of the page's animations runs on the page's clock, read once for all glasses: Safari took
+  // half a millisecond to give an animation's timeline (it brings the page's styles up to date first), for
+  // every animation of every glass, every few frames
+  const onPageClock = new WeakMap();
+  const runsOnPageClock = (animation) => {
+    let on = onPageClock.get(animation);
+    if (on === undefined) onPageClock.set(animation, (on = animation.timeline === document.timeline));
+    return on;
+  };
+
   function animationsOfPage(now = performance.now()) {
     if (now - animationsReadAt < 100) return pageAnimations;
     animationsReadAt = now;
@@ -510,16 +521,15 @@
         element.prepend(this.live);
       } else {
         // layer (the glass's shape, clipping) > window (around the glass, filtered) > backdrop (the copy),
-        // then the tint over it; in Safari, layer > backdrop (filtered)
+        // then the tint over it
         this.layer = this.ownDiv('glass-layer');
+        this.window = this.ownDiv('glass-window');
+        const clip = this.ownDiv('glass-clip');
         this.backdrop = this.ownDiv('glass-backdrop');
         this.tint = this.ownDiv('glass-tint');
-        if (WEBKIT) this.layer.append(this.backdrop);
-        else {
-          this.window = this.ownDiv('glass-window');
-          this.window.append(this.backdrop);
-          this.layer.append(this.window);
-        }
+        clip.append(this.backdrop);
+        this.window.append(clip);
+        this.layer.append(this.window);
         element.prepend(this.layer, this.tint);
         // its copy is taken by `recopyAll`, with the other glasses made at the same time
       }
@@ -567,6 +577,7 @@
       this.adopt(fields);
       this.nearAt = -Infinity;
       this.followed = new Map();
+      this.held = new WeakSet();
     }
 
     /** The copy's scroll and animations, once it's in. */
@@ -613,7 +624,7 @@
       }
       if (again) return this.recopy();
       // a text or an attribute changed in place is all: elements copied again need their scroll, their
-      // animations, and Safari the box measured again (each reads the page's layout, for every glass)
+      // and animations (each reads the page's layout, for every glass)
       if (!moved) return;
       this.syncScroll();
       this.syncAnimations();
@@ -707,7 +718,18 @@
      * page changing.
      */
     syncAnimations() {
-      if (!this.twins) return;
+      for (const write of this.planAnimations()) write();
+    }
+
+    /**
+     * What `syncAnimations` would change, without changing it yet: reading an animation after one was changed
+     * had Safari bring the whole page's styles up to date first, a few milliseconds each time, so all the
+     * glasses read first and write after (`syncAnimationsOf`). Making a copy's animation, or dropping one
+     * whose element was copied again, is done at once: it's rare.
+     */
+    planAnimations() {
+      const writes = [];
+      if (!this.twins) return writes;
       const followed = new Map();
       const taken = new Set();
       // the copy's own CSS animations, by element, asked for once: asking each element restyled the whole
@@ -750,26 +772,36 @@
         }
         taken.add(copy);
         followed.set(animation, copy);
-        // far from the glass: held still (it would only make the filter run again), caught up once near
+        // far from the glass: held still (it would only make the filter run again), caught up once near. One
+        // held isn't asked again: asking an animation anything has Safari bring the page's styles up to date
+        // first, for each of every glass's
         if (this.far?.has(effect.target)) {
-          if (copy.playState === 'running') copy.pause();
+          if (!this.held.has(copy)) {
+            writes.push(() => copy.pause());
+            this.held.add(copy);
+          }
           continue;
         }
+        this.held.delete(copy);
         // a timeline of its own (scroll-driven) follows the copy's scroll; the page's clock is shared
-        if (animation.timeline !== document.timeline) continue;
-        if (copy.playbackRate !== animation.playbackRate) copy.playbackRate = animation.playbackRate;
-        if (animation.playState === 'paused' || animation.startTime === null) {
-          if (copy.playState !== 'paused') copy.pause();
-          if (copy.currentTime !== animation.currentTime) copy.currentTime = animation.currentTime;
-        } else if (copy.startTime !== animation.startTime) {
-          copy.startTime = animation.startTime;
+        if (!runsOnPageClock(animation)) continue;
+        const rate = animation.playbackRate;
+        if (copy.playbackRate !== rate) writes.push(() => (copy.playbackRate = rate));
+        const start = animation.startTime;
+        if (animation.playState === 'paused' || start === null) {
+          const time = animation.currentTime;
+          if (copy.playState !== 'paused') writes.push(() => copy.pause());
+          if (copy.currentTime !== time) writes.push(() => (copy.currentTime = time));
+        } else if (copy.startTime !== start) {
+          writes.push(() => (copy.startTime = start));
         }
       }
       // what the page no longer plays, the copy doesn't either
       for (const [animation, copy] of this.followed) {
-        if (!followed.has(animation) && !copy.animationName) copy.cancel();
+        if (!followed.has(animation) && !copy.animationName) writes.push(() => copy.cancel());
       }
       this.followed = followed;
+      return writes;
     }
 
     /**
@@ -796,13 +828,15 @@
         if (target && this.twins.has(target) && !near(target)) far.add(target);
       }
       this.far = far;
-      this.syncAnimations();
+      // followed with the other glasses', after the frame's updates (`syncAnimationsOf`)
+      this.animationsDue = true;
     }
 
     /**
-     * Safari's box for the filter on the copy: the copy and all it holds, from the copy's corner. What an
-     * element clips (overflow hidden, auto or scroll: a scrolled list's rows out of view) doesn't count, so
-     * it isn't looked into; what `overflow: clip` or nothing clips does.
+     * Safari's box for the filter: the copy and all it holds, from the copy's corner, though the window
+     * filtered is only a part of it (the window's own box put the lens anywhere but on the glass). What an
+     * element in the copy clips (overflow hidden, auto or scroll: a scrolled list's rows out of view) doesn't
+     * count, so it isn't looked into; what `overflow: clip` or nothing clips does.
      */
     measureBox() {
       const origin = this.backdrop.getBoundingClientRect();
@@ -862,22 +896,20 @@
       let lens = { x: 0, y: 0, width, height };
       if (!LIVE) {
         const frame = [reach, width, height].join('|');
-        if (this.window && frame !== this.frame) {
+        if (frame !== this.frame) {
           this.frame = frame;
           Object.assign(this.window.style, { left: `${-reach}px`, top: `${-reach}px`, width: `${width + 2 * reach}px`, height: `${height + 2 * reach}px` });
         }
         const sourceBox = this.source.getBoundingClientRect();
-        const shift = this.window ? reach : 0;
-        const left = Math.round(sourceBox.left - layerBox.left) + shift;
-        const top = Math.round(sourceBox.top - layerBox.top) + shift;
+        const left = Math.round(sourceBox.left - layerBox.left) + reach;
+        const top = Math.round(sourceBox.top - layerBox.top) + reach;
         if (left !== this.left || top !== this.top) {
           this.left = left;
           this.top = top;
           this.backdrop.style.left = `${left}px`;
           this.backdrop.style.top = `${top}px`;
         }
-        // the glass's spot in what's filtered: the window, or in Safari the copy
-        lens = WEBKIT ? { x: -left, y: -top, width, height } : { x: reach, y: reach, width, height };
+        lens = { x: reach, y: reach, width, height };
         const margin = reach + 80;
         this.refreshNear(now, { left: layerBox.left - margin, top: layerBox.top - margin, right: layerBox.left + width + margin, bottom: layerBox.top + height + margin });
         const clip = `inset(0 round ${corners})`;
@@ -902,10 +934,10 @@
         }
         lens = { x: reach, y: reach, width, height };
       }
-      // the box the filter is measured in, from the filtered element's corner: Safari takes fractions of the
-      // copy's (measured), the others pixels
+      // the box the filter is measured in, from the filtered window's corner: Safari takes fractions of the
+      // copy's (the copy is at left, top in the window), the others pixels
       const box = !LIVE && WEBKIT && this.box
-        ? { units: 'objectBoundingBox', ...this.box }
+        ? { units: 'objectBoundingBox', left: this.left + this.box.left, top: this.top + this.box.top, width: this.box.width, height: this.box.height }
         : { units: 'userSpaceOnUse', left: 0, top: 0, width: 1, height: 1 };
       lens = { ...lens, x: lens.x - box.left, y: lens.y - box.top };
       // from the box's corner to past the lens, by as far as the filter reaches
@@ -942,7 +974,7 @@
       if (LIVE) {
         this.live.style.backdropFilter = bend;
         this.live.style.webkitBackdropFilter = bend;
-      } else (this.window ?? this.backdrop).style.filter = bend;
+      } else this.window.style.filter = bend;
       this.element.setAttribute('data-glass-ready', '');
     }
 
@@ -966,12 +998,18 @@
   };
 
   /** Takes new copies for `list`: all read the page, then all put theirs in, so it's laid out once. */
+  /** The glasses' animations followed, all read first, then all written (see `planAnimations`). */
+  function syncAnimationsOf(list) {
+    const writes = list.flatMap((glass) => glass.planAnimations());
+    for (const write of writes) write();
+  }
+
   function recopyAll(list) {
     if (LIVE || !list.length) return;
     const taken = list.map((glass) => glass.takeCopy());
     list.forEach((glass, i) => glass.putCopy(taken[i]));
     list.forEach((glass) => glass.syncScroll());
-    list.forEach((glass) => glass.syncAnimations());
+    syncAnimationsOf(list);
     if (WEBKIT) list.forEach((glass) => (glass.box = glass.measureBox()));
   }
 
@@ -1069,6 +1107,11 @@
         scan();
       }
       glasses.forEach((glass) => glass.update(now));
+      const due = [...glasses.values()].filter((glass) => glass.animationsDue);
+      if (due.length) {
+        due.forEach((glass) => (glass.animationsDue = false));
+        syncAnimationsOf(due);
+      }
       if (probe && [...glasses.values()].some((glass) => glass.painted?.length || glass.fields?.length)) probe.style.width = (flip = !flip) ? '1px' : '2px';
       requestAnimationFrame(tick);
     };
