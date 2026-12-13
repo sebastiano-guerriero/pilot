@@ -1,0 +1,220 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 14px/1.45 ui-sans-serif, system-ui, sans-serif;
+  color: #e8e8e8;
+  background: #111;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  min-height: 100vh;
+}
+
+main { padding: 24px; }
+header h1 { margin: 0 0 4px; font-size: 18px; }
+header p { margin: 0 0 20px; color: #9a9a9a; max-width: 760px; }
+code { color: #cfcfcf; }
+#mode { color: #1cf69e; }
+
+.scenes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.scene {
+  position: relative;
+  height: 280px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #222;
+  display: grid;
+  place-items: center;
+}
+
+.scene-name {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.7);
+}
+
+/* The glass elements: a shape and a shadow, no tint of their own (a translucent background-color would
+   be one). The rest is --glass, its rim light included: no ring of their own. */
+.glass {
+  --glass: liquid;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  color: white;
+}
+
+/* The demo lets each glass be dragged over its scene */
+.glass { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.glass:active { cursor: grabbing; }
+
+.photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.card {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: 220px;
+  padding: 18px 20px;
+  border-radius: 22px;
+}
+.card span { color: rgb(255 255 255 / 0.8); font-size: 12px; }
+
+.scene-text { background: #f4f1ea; color: #1a1a1a; }
+.words {
+  position: absolute;
+  inset: 20px;
+  margin: 0;
+  font: 700 28px/1.15 ui-serif, Georgia, serif;
+}
+.pill {
+  position: relative;
+  padding: 14px 28px;
+  border-radius: 999px;
+  color: #1a1a1a;
+  font-weight: 600;
+}
+
+.scene-stripes {
+  background:
+    repeating-linear-gradient(90deg, #0d0d0d 0 10px, #f2f2f2 10px 20px);
+}
+.round {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  font-size: 34px;
+}
+
+.scene-list { background: #0e1726; place-items: stretch; }
+.list {
+  height: 100%;
+  overflow-y: auto;
+  background: #0e1726;
+  scrollbar-width: none;
+}
+.bar {
+  position: sticky;
+  top: 12px;
+  z-index: 1;
+  margin: 12px 12px 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+.list ul { list-style: none; margin: 0; padding: 8px 12px 60px; display: grid; gap: 8px; }
+.list li {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: hsl(var(--hue) 80% 55%);
+  color: #0b0b0b;
+  font-weight: 600;
+}
+
+.scene-counter { background: #1cf69e; color: #062b1c; }
+.count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font: 800 150px/1 ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.chip {
+  position: relative;
+  padding: 16px 26px;
+  border-radius: 18px;
+  color: #062b1c;
+  font-weight: 700;
+}
+
+.scene-animated { background: #1b1030; }
+.blobs { position: absolute; inset: 0; filter: blur(8px); }
+.blobs span {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  animation: drift 6s ease-in-out infinite alternate;
+}
+.blobs span:nth-child(1) { left: 10%; top: 10%; background: #ff4fa0; }
+.blobs span:nth-child(2) { left: 50%; top: 40%; background: #4f8bff; animation-delay: -2s; }
+.blobs span:nth-child(3) { left: 25%; top: 50%; background: #ffd24f; animation-delay: -4s; }
+@keyframes drift { to { transform: translate(60px, -40px) scale(1.2); } }
+.panel {
+  position: relative;
+  width: 200px;
+  padding: 40px 20px;
+  border-radius: 28px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.scene-video, .scene-canvas { background: #101820; }
+.media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.scene-form { background: #f1efe9; color: #1a1a1a; }
+.fields {
+  position: absolute;
+  inset: 16px 16px 32px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.fields > *, .fields input[type='range'] { min-width: 0; }
+.fields input[type='text'], .fields select, .fields textarea {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #c9c4b8;
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+}
+.fields textarea { grid-column: 1 / -1; resize: none; }
+.fields label { display: flex; gap: 6px; align-items: center; }
+.fields .radios { display: flex; gap: 12px; }
+.fields input[type='checkbox'], .fields input[type='radio'], .fields input[type='range'] { accent-color: #e8590c; }
+#glass-form { color: #1a1a1a; }
+
+/* The panel standing in for Pilot */
+.tuner {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 20px;
+  background: #171717;
+  border-left: 1px solid #2a2a2a;
+  font-size: 12px;
+}
+.tuner h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #777; margin: 16px 0 8px; }
+.tuner h2:first-child { margin-top: 0; }
+.tuner-field { display: grid; gap: 4px; }
+.tuner-check { display: flex; gap: 6px; align-items: center; margin: 12px 0; }
+.tuner select, .tuner button, .tuner input[type='number'] {
+  font: inherit;
+  color: inherit;
+  background: #262626;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.tuner-row { display: grid; grid-template-columns: 1fr 56px; gap: 2px 8px; align-items: center; margin-bottom: 8px; }
+.tuner-name { grid-column: 1 / -1; color: #aaa; }
+.tuner-row.is-set .tuner-name { color: #1cf69e; }
+.tuner input[type='range'] { width: 100%; }
+.tuner pre { white-space: pre-wrap; color: #bbb; background: #0e0e0e; padding: 8px; border-radius: 6px; }

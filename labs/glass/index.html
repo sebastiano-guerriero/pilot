@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Liquid glass, driven by CSS</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script src="glass/glass.js"></script>
+    <script type="module" src="tuner.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <main>
+        <header>
+          <h1>Liquid glass, driven by CSS</h1>
+          <p>Each glass element's CSS sets <code>--glass: liquid</code>; its <code>--glass-*</code> variables are the settings, a translucent <code>background-color</code> would tint it (none here). The panel changes them by writing a stylesheet rule, as Pilot would. <span id="mode"></span></p>
+        </header>
+
+        <div class="scenes">
+          <section class="scene scene-photo">
+            <img class="photo" alt="" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff9a5a'/%3E%3Cstop offset='.55' stop-color='%23ff5e7e'/%3E%3Cstop offset='1' stop-color='%23361a5c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='400' height='300' fill='url(%23s)'/%3E%3Ccircle cx='290' cy='120' r='46' fill='%23ffe9a8'/%3E%3Cpath d='M0 220 L80 150 L150 205 L230 120 L320 200 L400 160 L400 300 L0 300Z' fill='%23231040'/%3E%3Cpath d='M0 250 L110 190 L200 240 L300 185 L400 235 L400 300 L0 300Z' fill='%23120826'/%3E%3C/svg%3E" />
+            <div id="glass-card" class="glass card">
+              <strong>Golden hour</strong>
+              <span>A card over a photo</span>
+            </div>
+            <p class="scene-name">Photo</p>
+          </section>
+
+          <section class="scene scene-text">
+            <p class="words">Glass bends what's behind it. Type, icons, edges and lines all curve at the rim, as through the lip of a slab of glass.</p>
+            <div id="glass-pill" class="glass pill">Over text</div>
+            <p class="scene-name">Text</p>
+          </section>
+
+          <section class="scene scene-stripes">
+            <div id="glass-button" class="glass round" role="button" aria-label="Play">▶</div>
+            <p class="scene-name">Lines</p>
+          </section>
+
+          <section class="scene scene-list">
+            <div class="list" id="scroller">
+              <div id="glass-bar" class="glass bar">Inbox</div>
+              <ul>
+                <li style="--hue: 10">Design review</li>
+                <li style="--hue: 50">Lunch with Sam</li>
+                <li style="--hue: 110">Release notes</li>
+                <li style="--hue: 170">Invoice #2041</li>
+                <li style="--hue: 220">Team offsite</li>
+                <li style="--hue: 270">New comment</li>
+                <li style="--hue: 320">Weekly report</li>
+                <li style="--hue: 20">Flight to Lisbon</li>
+                <li style="--hue: 80">Dentist</li>
+                <li style="--hue: 140">Pull request merged</li>
+                <li style="--hue: 200">Payment received</li>
+                <li style="--hue: 250">Newsletter</li>
+              </ul>
+            </div>
+            <p class="scene-name">Scrolling list, sticky glass bar</p>
+          </section>
+
+          <section class="scene scene-counter">
+            <p class="count" id="count">0</p>
+            <div id="glass-chip" class="glass chip">Changing content</div>
+            <p class="scene-name">Content that changes</p>
+          </section>
+
+          <section class="scene scene-animated">
+            <div class="blobs"><span></span><span></span><span></span></div>
+            <div id="glass-panel" class="glass panel">Animated</div>
+            <p class="scene-name">CSS animation behind</p>
+          </section>
+
+          <section class="scene scene-video">
+            <video class="media" autoplay muted loop playsinline>
+              <source src="media/clip.mp4" type="video/mp4" />
+              <source src="media/clip.webm" type="video/webm" />
+            </video>
+            <div id="glass-video" class="glass panel">Video</div>
+            <p class="scene-name">Video playing behind</p>
+          </section>
+
+          <section class="scene scene-canvas">
+            <canvas class="media" id="drawing" width="600" height="560"></canvas>
+            <div id="glass-canvas" class="glass panel">Canvas</div>
+            <p class="scene-name">Canvas drawn every frame</p>
+          </section>
+
+          <section class="scene scene-form">
+            <form class="fields" onsubmit="return false">
+              <input type="text" name="name" placeholder="Type here" aria-label="Name" />
+              <input type="text" id="typed" name="typed" aria-label="Typed by a script" />
+              <label><input type="checkbox" id="ticked" name="ticked" /> Ticked by a script</label>
+              <span class="radios">
+                <label><input type="radio" name="size" value="s" checked /> Small</label>
+                <label><input type="radio" name="size" value="l" /> Large</label>
+              </span>
+              <select name="fruit" aria-label="Fruit"><option>Apple</option><option>Banana</option><option>Cherry</option></select>
+              <input type="range" id="slid" name="slid" aria-label="Moved by a script" />
+              <textarea name="notes" rows="2" aria-label="Notes">Notes</textarea>
+            </form>
+            <div id="glass-form" class="glass panel">Form</div>
+            <p class="scene-name">Form fields</p>
+          </section>
+        </div>
+      </main>
+
+      <aside class="tuner">
+        <h2>Settings</h2>
+        <label class="tuner-field">Element
+          <select id="tuner-target">
+            <option value="glass-card">Photo: card</option>
+            <option value="glass-pill">Text: pill</option>
+            <option value="glass-button">Lines: button</option>
+            <option value="glass-bar">List: bar</option>
+            <option value="glass-chip">Counter: chip</option>
+            <option value="glass-panel">Animated: panel</option>
+            <option value="glass-video">Video: panel</option>
+            <option value="glass-canvas">Canvas: panel</option>
+            <option value="glass-form">Form: panel</option>
+          </select>
+        </label>
+        <label class="tuner-check"><input type="checkbox" id="tuner-enabled" checked /> Glass</label>
+        <div id="tuner-rows"></div>
+        <button type="button" id="tuner-reset">Reset this element</button>
+        <h2>Stylesheet written</h2>
+        <pre id="tuner-css"></pre>
+      </aside>
+    </div>
+  </body>
+</html>

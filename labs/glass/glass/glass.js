@@ -1,0 +1,934 @@
+// Liquid glass, driven by CSS. One file, no dependencies: a <script src>, or an import, in any framework.
+//
+// Any element whose CSS sets `--glass: liquid` becomes glass: what's behind it bends at its edges, frosts,
+// and catches a highlight on its rim. Its `--glass-*` variables are the settings (SETTINGS, below): set them
+// in any rule, for any width or state, and the glass follows, transitions included. The element's own
+// `background-color` is the tint (make it translucent), its border and shadow stay its own. Take `--glass`
+// away (or set it to `none`) and the element is back as it was.
+//
+// How it bends what's behind:
+// - Chromium: `backdrop-filter: url(#filter)`, the live page itself.
+// - Safari, Firefox (no SVG filters in backdrop-filter): a copy of what's behind (the nearest ancestor that
+//   paints a background, cloned), laid inside the element under its content and bent with `filter: url()`.
+//   The copy follows the page, in step: its changes, scrolls, animations, videos, canvases and form fields'
+//   values. Iframes are left out; the caret and the focus ring don't show in it.
+// Both use the same SVG filter and the same displacement map, made here for each element's size and corners.
+
+(() => {
+  if (typeof window === 'undefined' || window.liquidGlass) return;
+
+  const VERSION = '0.1.0';
+  /** On every node this script adds to the page, so its own changes don't count as the page changing. */
+  const OWN = 'data-glass-own';
+  /** On each glass element: its number, for its filter and rules. */
+  const HOST = 'data-glass';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const SETTINGS = [
+    { name: '--glass-refraction', syntax: '<length>', initial: 24, unit: 'px', min: 0, max: 80, step: 1, label: 'How far the rim bends what is behind it' },
+    { name: '--glass-depth', syntax: '<length>', initial: 16, unit: 'px', min: 1, max: 80, step: 1, label: 'How wide the curved rim is' },
+    { name: '--glass-lip', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'A raised lip at the edge, the rim dipping behind it: what it shows looks smaller' },
+    { name: '--glass-dispersion', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'Color split at the rim' },
+    { name: '--glass-blur', syntax: '<length>', initial: 0, unit: 'px', min: 0, max: 30, step: 0.5, label: 'Frost' },
+    { name: '--glass-saturation', syntax: '<number>', initial: 1, min: 0, max: 3, step: 0.05, label: 'How vivid what is behind looks' },
+    { name: '--glass-highlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the rim' },
+    { name: '--glass-highlight-width', syntax: '<length>', initial: 1, unit: 'px', min: 0.5, max: 4, step: 0.5, label: 'How wide the light on the rim is' },
+    { name: '--glass-highlight-angle', syntax: '<angle>', initial: -60, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from' },
+  ];
+  const cssValue = (setting, value) => `${value}${setting.unit ?? ''}`;
+
+  /** Chromium bends the live page; the others need a copy. `?glass=clone` in the URL forces the copy, to compare. */
+  const forced = new URLSearchParams(location.search).get('glass');
+  const BLINK = Boolean(navigator.userAgentData?.brands?.some((b) => b.brand === 'Chromium'));
+  // The copy in every browser, so glass looks the same in each. The live bend (Chromium's backdrop-filter)
+  // stays to compare, with ?glass=live: it also bends what the glass element paints itself (its background,
+  // ring and shadow), which CSS can't keep out of its backdrop.
+  const LIVE = forced === 'live' && BLINK;
+  /** Safari (and every browser on iOS): its filter coordinates need the box it measures (see the filter). */
+  const WEBKIT = !BLINK && !/Firefox\//.test(navigator.userAgent);
+
+  // Registered, the variables are typed (a bad value is ignored), animatable, and not inherited:
+  // a child of a glass element isn't glass too.
+  function registerProperties() {
+    if (!window.CSS?.registerProperty) return;
+    const register = (definition) => {
+      try {
+        CSS.registerProperty(definition);
+      } catch {
+        // already registered, by the page's own @property or another copy of this file
+      }
+    };
+    register({ name: '--glass', syntax: '*', inherits: false });
+    for (const setting of SETTINGS) {
+      register({ name: setting.name, syntax: setting.syntax, inherits: false, initialValue: cssValue(setting, setting.initial) });
+    }
+  }
+
+  const BASE_CSS = `
+:where([${HOST}]) { position: relative; isolation: isolate; }
+.glass-layer, .glass-tint { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+/* Clipped to the glass by clip-path, set by the script: Safari feeds a filter only the part of the copy an
+   overflow clip shows, and the frost reaches just beyond it. */
+/* The filtered copy: placed with left and top, never a transform (Safari drops a filter on a transformed element). */
+.glass-backdrop { position: absolute; left: 0; top: 0; }
+/* In a copy: the glass elements themselves (they'd show their own content twice), and what can't be copied. */
+.glass-backdrop [${HOST}], .glass-backdrop [data-glass-hidden] { visibility: hidden !important; }
+.glass-live { position: absolute; z-index: -1; pointer-events: none; }
+.glass-svg { position: fixed; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+`;
+
+  // ── The displacement map ───────────────────────────────────────────────────────────────────────────
+  // The glass is a slab with a curved rim, `depth` wide, its surface rising as a squircle from the edge to
+  // the flat middle. A ray coming straight down bends where it enters the rim (Snell's law, glass's index
+  // 1.5) and lands further in: each point of the rim shows what's behind a point toward the middle, most at
+  // the very edge. So what's behind curves and squeezes into the rim, and the middle stays as it is.
+  //
+  // Red and green: where each pixel takes its color from, 128 being right here. Blue: the light, a thin
+  // line just inside the edge, brightest where the edge faces the light (and the opposite edge).
+
+  const mapCanvas = document.createElement('canvas');
+  const MAX_MAP = 1024;
+  const INDEX = 1.5;
+  const SAMPLES = 128;
+  // The rim's surface: its height at a point across it (0 at the edge, 1 where the flat middle starts).
+  /** Rounded: rises steeply from the edge and levels off (a squircle) */
+  const rounded = (t) => Math.pow(1 - Math.pow(1 - t, 4), 0.25);
+  /** A lip: rises as `rounded` does, twice as fast, then dips back down toward the middle */
+  const lipped = (t) => {
+    const dip = 1.1 - Math.sqrt(Math.max(0, 1 - (1 - t) ** 2));
+    const blend = t * t * t * (t * (6 * t - 15) + 10);
+    return rounded(Math.min(1, 2 * t)) * (1 - blend) + dip * blend;
+  };
+
+  /**
+   * How far a ray lands from where it entered, across the rim (SAMPLES points, edge first), for a slab as
+   * thick as half its rim is wide; as a share of the farthest. Toward the middle where the surface rises,
+   * outward where it dips (behind a lip). `lip` mixes the two surfaces, 0 rounded, 1 lipped.
+   */
+  const bendsByLip = new Map();
+  function bendsFor(lip) {
+    const key = Math.round(lip * 100) / 100;
+    if (bendsByLip.has(key)) return bendsByLip.get(key);
+    const surface = (t) => (1 - key) * rounded(t) + key * lipped(t);
+    const eta = 1 / INDEX;
+    const thickness = 0.5;
+    const out = new Float32Array(SAMPLES);
+    for (let i = 0; i < SAMPLES; i++) {
+      const t = i / SAMPLES;
+      const height = surface(t);
+      const slope = (surface(t + 1e-4) - height) / 1e-4;
+      const length = Math.hypot(slope, 1);
+      // the surface's normal, and the ray refracted through it
+      const nx = -slope / length;
+      const ny = -1 / length;
+      const k = 1 - eta * eta * (1 - ny * ny);
+      if (k < 0) continue; // reflected back: no light through
+      const c = eta * ny + Math.sqrt(k);
+      const rx = -c * nx;
+      const ry = eta - c * ny;
+      out[i] = rx * ((height + thickness) / ry);
+    }
+    const most = Math.max(...out.map(Math.abs)) || 1;
+    const bends = out.map((v) => v / most);
+    bendsByLip.set(key, bends);
+    return bends;
+  }
+
+  /**
+   * The lens map, at the screen's pixel density: the rim's bend (red, green) and its light (blue). One
+   * corner is worked out, the other three mirror it.
+   */
+  function makeMap(width, height, o) {
+    const density = Math.min(2, window.devicePixelRatio || 1);
+    const fit = Math.min(density, MAX_MAP / Math.max(width, height));
+    const mw = Math.max(2, Math.round(width * fit));
+    const mh = Math.max(2, Math.round(height * fit));
+    mapCanvas.width = mw;
+    mapCanvas.height = mh;
+    const ctx = mapCanvas.getContext('2d');
+    const image = ctx.createImageData(mw, mh);
+    const data = image.data;
+
+    const hw = width / 2;
+    const hh = height / 2;
+    const r = Math.max(0, Math.min(o.radius, hw, hh));
+    const depth = Math.max(0.5, Math.min(o.depth, hw, hh));
+    const angle = (o.angle * Math.PI) / 180;
+    const lx = Math.cos(angle);
+    const ly = Math.sin(angle);
+    const qw = Math.ceil(mw / 2);
+    const qh = Math.ceil(mh / 2);
+    const bends = bendsFor(o.lip);
+    const line = Math.max(0.25, o.lineWidth);
+
+    const put = (x, y, red, green, blue) => {
+      const i = (y * mw + x) * 4;
+      data[i] = red;
+      data[i + 1] = green;
+      data[i + 2] = blue;
+      data[i + 3] = 255;
+    };
+
+    for (let y = 0; y < qh; y++) {
+      const ay = hh - ((y + 0.5) / mh) * height; // from the middle, toward the top edge
+      for (let x = 0; x < qw; x++) {
+        const ax = hw - ((x + 0.5) / mw) * width; // from the middle, toward the left edge
+        const x2 = mw - 1 - x;
+        const y2 = mh - 1 - y;
+        // how far in from the edge, and the way out (the rounded box's normal)
+        const qx = ax - hw + r;
+        const qy = ay - hh + r;
+        let nx = 0;
+        let ny = 0;
+        let inside;
+        if (qx > 0 && qy > 0) {
+          const d = Math.hypot(qx, qy);
+          inside = r - d;
+          nx = qx / d;
+          ny = qy / d;
+        } else {
+          inside = -(Math.max(qx, qy) - r);
+          if (qx > qy) nx = 1;
+          else ny = 1;
+        }
+        if (inside <= 0 || (inside >= depth && inside >= line)) {
+          put(x, y, 128, 128, 0); put(x2, y, 128, 128, 0); put(x, y2, 128, 128, 0); put(x2, y2, 128, 128, 0);
+          continue;
+        }
+        const bend = inside < depth ? bends[Math.min(SAMPLES - 1, Math.floor((inside / depth) * SAMPLES))] : 0;
+        // toward the middle: the left and top take from the right and below, higher values
+        const dx = Math.round(127 * nx * bend);
+        const dy = Math.round(127 * ny * bend);
+        // the light: a line `line` wide from the edge, brightest halfway, as strong as the edge faces the light
+        const half = line / 2;
+        const across = inside < line ? Math.sqrt(Math.max(0, 1 - ((inside - half) / half) ** 2)) : 0;
+        const lit = (fx, fy) => {
+          const s = Math.abs(fx * lx + fy * ly) * across;
+          return Math.round(255 * s * s);
+        };
+        // the normal per corner, on screen (y down): top-left is (-nx, -ny)
+        put(x, y, 128 + dx, 128 + dy, lit(-nx, -ny));
+        put(x2, y, 128 - dx, 128 + dy, lit(nx, -ny));
+        put(x, y2, 128 + dx, 128 - dy, lit(-nx, ny));
+        put(x2, y2, 128 - dx, 128 - dy, lit(nx, ny));
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return mapCanvas.toDataURL();
+  }
+
+  // ── The filter ─────────────────────────────────────────────────────────────────────────────────────
+  // Lengths are given in px from the filtered element's box (`box`: its corner and size) and written in
+  // the units the browser places right:
+  // - Chrome, Firefox: px from the element's corner (userSpaceOnUse).
+  // - Safari: fractions of the element's box (objectBoundingBox). Its px are the page's, not the element's,
+  //   and its box is all the element holds, clipped or not: the script measures that box itself.
+  // The region starts at the box's corner (Safari misplaces one that doesn't) and ends past the lens. The
+  // lens map sits at the glass's spot, on a neutral grey: everything else stays put.
+
+  /** Where the lens and the region sit, in the box's units: what changes when the glass only moves. */
+  function placement(box, lens, region) {
+    const fraction = box.units === 'objectBoundingBox';
+    const fx = (v) => (fraction ? v / box.width : v);
+    const fy = (v) => (fraction ? v / box.height : v);
+    return {
+      lens: { x: fx(lens.x), y: fy(lens.y), width: fx(lens.width), height: fy(lens.height) },
+      filter: { filterUnits: box.units, primitiveUnits: box.units, x: 0, y: 0, width: fx(region.width), height: fy(region.height) },
+    };
+  }
+
+  function filterMarkup(box, lens, region, map, o) {
+    const place = placement(box, lens, region);
+    const fraction = box.units === 'objectBoundingBox';
+    const fx = (v) => (fraction ? v / box.width : v);
+    const fy = (v) => (fraction ? v / box.height : v);
+    // one scale for both axes: in fractions it's of the width across and of the height down, so the map's
+    // red and green are evened out to the shorter side first
+    const short = fraction ? Math.min(box.width, box.height) : 1;
+    const scale = fraction ? (2 * o.refraction) / short : 2 * o.refraction;
+    const ax = fraction ? short / box.width : 1;
+    const ay = fraction ? short / box.height : 1;
+    const keep = (channel) => {
+      const rows = ['0 0 0 0 0', '0 0 0 0 0', '0 0 0 0 0'];
+      rows[channel] = ['1 0 0 0 0', '0 1 0 0 0', '0 0 1 0 0'][channel];
+      return `${rows.join('  ')}  0 0 0 1 0`;
+    };
+    // The rim squeezes what's behind it into a few pixels: taken from a softened copy there, so its
+    // lines don't break into steps; the middle, barely moved, from the sharp one.
+    const sharp = o.blur > 0 ? 'frosted' : 'SourceGraphic';
+    const softness = Math.hypot(o.blur, 0.5);
+    const displace = (input, amount, result) =>
+      `<feDisplacementMap in="${input}" in2="map" scale="${amount}" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`;
+
+    const parts = [];
+    if (o.blur > 0) parts.push(`<feGaussianBlur in="SourceGraphic" stdDeviation="${fx(o.blur)} ${fy(o.blur)}" result="frosted"/>`);
+    parts.push(
+      `<feGaussianBlur in="SourceGraphic" stdDeviation="${fx(softness)} ${fy(softness)}" result="soft"/>`,
+      `<feFlood flood-color="rgb(128,128,128)" result="neutral"/>`,
+      `<feImage href="${map}" x="${place.lens.x}" y="${place.lens.y}" width="${place.lens.width}" height="${place.lens.height}" preserveAspectRatio="none" result="lens"/>`,
+      `<feComposite in="lens" in2="neutral" operator="over" result="full"/>`,
+      `<feColorMatrix in="full" type="matrix" values="${ax} 0 0 0 ${0.5 * (1 - ax)}  0 ${ay} 0 0 ${0.5 * (1 - ay)}  0 0 1 0 0  0 0 0 1 0" result="map"/>`,
+      // how far each point is moved, as an alpha: 0 where nothing moves, 1 soon after
+      `<feComponentTransfer in="full" result="away"><feFuncR type="table" tableValues="1 0 1"/><feFuncG type="table" tableValues="1 0 1"/></feComponentTransfer>`,
+      `<feColorMatrix in="away" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4 4 0 0 0" result="rim"/>`,
+      displace(sharp, scale, 'still'),
+    );
+    if (o.dispersion > 0) {
+      parts.push(
+        displace('soft', scale * (1 + 0.25 * o.dispersion), 'd0'),
+        `<feColorMatrix in="d0" type="matrix" values="${keep(0)}" result="r"/>`,
+        displace('soft', scale * (1 + 0.125 * o.dispersion), 'd1'),
+        `<feColorMatrix in="d1" type="matrix" values="${keep(1)}" result="g"/>`,
+        displace('soft', scale, 'd2'),
+        `<feColorMatrix in="d2" type="matrix" values="${keep(2)}" result="b"/>`,
+        `<feComposite in="r" in2="g" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>`,
+        `<feComposite in="rg" in2="b" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="flowing"/>`,
+      );
+    } else {
+      parts.push(displace('soft', scale, 'flowing'));
+    }
+    parts.push(
+      `<feComposite in="flowing" in2="rim" operator="in" result="edge"/>`,
+      `<feComposite in="still" in2="rim" operator="out" result="middle"/>`,
+      `<feComposite in="edge" in2="middle" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="bent"/>`,
+    );
+    // The light on the rim: what's behind, made far more vivid along the line (so the rim glints in the
+    // colors behind it), and white over it.
+    const glint = Math.min(1, 2 * o.highlight);
+    parts.push(
+      `<feColorMatrix in="bent" type="saturate" values="${o.saturation}" result="vivid"/>`,
+      `<feColorMatrix in="bent" type="saturate" values="6" result="glowing"/>`,
+      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${glint} 0 0" result="line"/>`,
+      `<feComposite in="glowing" in2="line" operator="in" result="glint"/>`,
+      `<feComposite in="glint" in2="vivid" operator="over" result="glinting"/>`,
+      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 ${o.highlight} 0 0" result="shine"/>`,
+      `<feComposite in="shine" in2="glinting" operator="over"/>`,
+    );
+    return { attributes: place.filter, markup: parts.join('') };
+  }
+
+  // ── What's behind, for the copy ────────────────────────────────────────────────────────────────────
+
+  const isTransparent = (color) => !color || color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color) || /\/\s*0\)$/.test(color);
+
+  /** The nearest ancestor that paints a background: what the copy is made of. */
+  function backdropSourceOf(element) {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (node === document.body || node === document.documentElement) return document.body;
+      const style = getComputedStyle(node);
+      if (!isTransparent(style.backgroundColor) || style.backgroundImage !== 'none') return node;
+    }
+    return document.body;
+  }
+
+  /** The page's own background, under a copy of the body (it may paint none of its own). */
+  function pageBackground() {
+    for (const node of [document.body, document.documentElement]) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (!isTransparent(color)) return color;
+    }
+    return 'white';
+  }
+
+  /**
+   * A copy of `source` with what can't be copied hidden, ids taken off (the page's scripts look them up),
+   * and pairs of scrolled elements. `twins` gets each original node's copy (elements and text), so a change
+   * to the page can be made to the copy too, and animations followed. A video or a canvas is copied as a
+   * canvas of its own (`painted`), drawn from the original every frame: a clone would only show its first
+   * frame, or nothing.
+   */
+  function copyOf(source, twins = new WeakMap()) {
+    const copy = source.cloneNode(true);
+    const scrolled = [];
+    const show = NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT;
+    const originals = document.createTreeWalker(source, show);
+    const copies = document.createTreeWalker(copy, show);
+    let original = originals.currentNode;
+    let twin = copies.currentNode;
+    const drop = [];
+    const media = [];
+    const fields = [];
+    while (original && twin) {
+      twins.set(original, twin);
+      if (original.nodeType === 1) {
+        if (original.tagName === 'VIDEO' || original.tagName === 'CANVAS') media.push([original, twin]);
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(original.tagName)) fields.push([original, twin]);
+        if (original.hasAttribute(OWN)) drop.push(twin);
+        else if (original.scrollTop || original.scrollLeft || original.scrollHeight > original.clientHeight + 1 || original.scrollWidth > original.clientWidth + 1) {
+          scrolled.push([original, twin]);
+          // The copy is scrolled, never scrolled by hand: `hidden` keeps it a plain box that clips (no
+          // scrollbar twice, and Safari doesn't give it a scrolling layer of its own, which moves what its
+          // filter measures)
+          const style = getComputedStyle(original);
+          if (/auto|scroll/.test(style.overflowX)) twin.style.overflowX = 'hidden';
+          if (/auto|scroll/.test(style.overflowY)) twin.style.overflowY = 'hidden';
+        }
+      }
+      original = originals.nextNode();
+      twin = copies.nextNode();
+    }
+    for (const node of drop) node.remove();
+    let root = copy;
+    const painted = [];
+    for (const [original, twin] of media) {
+      if (twin !== copy && !copy.contains(twin)) continue;
+      const canvas = paintedTwinOf(original, twin);
+      if (twin === copy) root = canvas;
+      twins.set(original, canvas);
+      painted.push([original, canvas]);
+    }
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      if (node.id) node.removeAttribute('id');
+      if (/^(SCRIPT|IFRAME|OBJECT|EMBED)$/.test(node.tagName)) node.setAttribute('data-glass-hidden', '');
+    }
+    root.setAttribute('inert', '');
+    root.setAttribute('aria-hidden', 'true');
+    return { copy: root, scrolled, twins, painted, fields: fields.filter(([, twin]) => twin === root || root.contains(twin)) };
+  }
+
+  /**
+   * Gives a copied form field what the designer typed, ticked or picked, or a script set: none of it is in
+   * the page's HTML, nor tells when it changes, so it's compared every frame. A file field shows its own
+   * (a browser never lets a page set one).
+   */
+  function syncField(original, twin) {
+    if (original.tagName === 'SELECT') {
+      const options = original.options;
+      if (twin.options.length === options.length) {
+        for (let i = 0; i < options.length; i++) if (twin.options[i].selected !== options[i].selected) twin.options[i].selected = options[i].selected;
+      }
+    } else if (original.type === 'checkbox' || original.type === 'radio') {
+      if (twin.checked !== original.checked) twin.checked = original.checked;
+      if (twin.indeterminate !== original.indeterminate) twin.indeterminate = original.indeterminate;
+    } else if (original.type !== 'file' && twin.value !== original.value) {
+      twin.value = original.value;
+    }
+    // a long value scrolls inside its field
+    if (twin.scrollLeft !== original.scrollLeft) twin.scrollLeft = original.scrollLeft;
+    if (twin.scrollTop !== original.scrollTop) twin.scrollTop = original.scrollTop;
+  }
+
+  /**
+   * The canvas standing in for a copied video or canvas: the same attributes (its class, its style), laid
+   * out the same. A video's picture sits in its box by `object-fit` (browsers contain it by default): the
+   * canvas, drawn at the video's own size, gets the original's.
+   */
+  function paintedTwinOf(original, twin) {
+    if (original.tagName === 'CANVAS') return twin; // a cloned canvas is blank, the same size: drawn into
+    const canvas = document.createElement('canvas');
+    for (const { name, value } of twin.attributes) {
+      if (!/^(src|poster|autoplay|controls|width|height|preload|loop|muted|playsinline)$/i.test(name)) canvas.setAttribute(name, value);
+    }
+    const style = getComputedStyle(original);
+    canvas.style.objectFit = style.objectFit;
+    canvas.style.objectPosition = style.objectPosition;
+    canvas.width = original.videoWidth || 0;
+    canvas.height = original.videoHeight || 0;
+    twin.replaceWith(canvas);
+    return canvas;
+  }
+
+  // ── A glass element ────────────────────────────────────────────────────────────────────────────────
+
+  let count = 0;
+  let svgRoot;
+  const glasses = new Map();
+
+  function readSettings(style) {
+    const settings = {};
+    for (const setting of SETTINGS) {
+      const value = parseFloat(style.getPropertyValue(setting.name));
+      settings[setting.name.slice('--glass-'.length)] = Number.isFinite(value) ? value : setting.initial;
+    }
+    return settings;
+  }
+
+  class Glass {
+    constructor(element) {
+      this.element = element;
+      this.number = ++count;
+      this.version = 0;
+      this.mapKey = '';
+      this.filterKey = '';
+      this.mapAt = 0;
+      element.setAttribute(HOST, String(this.number));
+
+      this.filter = document.createElementNS(SVG_NS, 'filter');
+      this.filter.setAttribute('color-interpolation-filters', 'sRGB');
+      svgRoot.append(this.filter);
+
+      if (LIVE) {
+        // a layer larger than the glass by as far as the rim reaches, its backdrop bent, clipped to the glass:
+        // backdrop-filter sees only what's behind its own element, and the frost reaches beyond the glass
+        this.live = this.ownDiv('glass-live');
+        element.prepend(this.live);
+      } else {
+        // layer (the glass's shape, clipping) > backdrop (the whole copy, filtered), then the tint over it
+        this.layer = this.ownDiv('glass-layer');
+        this.backdrop = this.ownDiv('glass-backdrop');
+        this.tint = this.ownDiv('glass-tint');
+        this.layer.append(this.backdrop);
+        element.prepend(this.layer, this.tint);
+        this.recopy();
+      }
+    }
+
+    ownDiv(className) {
+      const div = document.createElement('div');
+      div.className = className;
+      div.setAttribute(OWN, '');
+      div.setAttribute('aria-hidden', 'true');
+      return div;
+    }
+
+    /** Takes a new copy of what's behind (the page changed there). */
+    recopy() {
+      if (LIVE) return;
+      this.source = backdropSourceOf(this.element);
+      const { copy, scrolled, twins, painted, fields } = copyOf(this.source);
+      const rect = this.source.getBoundingClientRect();
+      const isBody = this.source === document.body;
+      // the body may be shorter than what it holds: the copy is as tall as the page
+      const height = isBody ? Math.max(rect.height, document.documentElement.scrollHeight) : rect.height;
+      copy.style.cssText += `;margin:0;position:relative;inset:auto;transform:none;max-width:none;min-width:0;box-sizing:border-box;width:${rect.width}px;height:${height}px;`;
+      this.backdrop.style.background = isBody ? pageBackground() : '';
+      this.backdrop.replaceChildren(copy);
+      this.scrolled = scrolled;
+      this.twins = twins;
+      this.painted = painted;
+      this.fields = [];
+      this.adopt(fields);
+      this.followed = new Map();
+      this.syncScroll();
+      this.syncAnimations();
+      this.box = WEBKIT ? this.measureBox() : null;
+    }
+
+    /**
+     * Makes the page's changes behind the glass to the copy, as they happen (before the next frame): a text
+     * changed, an attribute, children added or removed (that element copied again). What can't be matched
+     * to the copy (a change to the copied element itself) takes a whole new copy.
+     */
+    mirror(records) {
+      let again = false;
+      let changed = false;
+      for (const record of records) {
+        const target = record.target;
+        if (!target.isConnected) continue; // inside something since removed: the change that removed it does
+        const twin = this.twins?.get(target);
+        if (!twin || target === this.source) {
+          again = true;
+          break;
+        }
+        changed = true;
+        if (record.type === 'characterData') {
+          twin.data = target.data;
+        } else if (record.type === 'attributes') {
+          const name = record.attributeName;
+          if (name === 'id') continue;
+          const value = target.getAttribute(name);
+          if (value === null) twin.removeAttribute(name);
+          else twin.setAttribute(name, value);
+          // what copyOf sets on a copied element (scrolled boxes, videos) depends on its attributes
+          if (name === 'style' || name === 'class' || name === 'autoplay') this.copyAgain(target);
+        } else if (twin.parentNode) {
+          this.copyAgain(target);
+        }
+      }
+      if (again) return this.recopy();
+      if (!changed) return;
+      this.syncScroll();
+      this.syncAnimations();
+      if (WEBKIT) this.box = this.measureBox();
+    }
+
+    /** Copies one element of the page again, in place in the copy. */
+    copyAgain(original) {
+      const twin = this.twins.get(original);
+      if (!twin?.parentNode) return;
+      const { copy, scrolled, painted, fields } = copyOf(original, this.twins);
+      copy.removeAttribute('inert');
+      copy.removeAttribute('aria-hidden');
+      twin.replaceWith(copy);
+      this.scrolled = [...this.scrolled.filter(([, old]) => old.isConnected), ...scrolled];
+      this.painted = [...this.painted.filter(([, old]) => old.isConnected), ...painted];
+      this.fields = this.fields.filter(([, old]) => old.isConnected);
+      this.adopt(fields);
+    }
+
+    /**
+     * Takes the copy's form fields in. Each belongs to a form of the script's own, one per form of the
+     * page's: a copied radio button is otherwise in its original's group (same name, same form, or none,
+     * in the same document), and checking it would uncheck the page's; and a field tied to the page's form
+     * by `form="…"` would be sent with it. The fields keep their names and classes, so the page's CSS still
+     * matches them. `autofocus` is taken off: the copy never takes the focus.
+     */
+    adopt(fields) {
+      for (const [original, twin] of fields) {
+        twin.removeAttribute('autofocus');
+        twin.setAttribute('form', this.formFor(original.form));
+        this.fields.push([original, twin]);
+        syncField(original, twin);
+      }
+    }
+
+    /** The script's own form standing for `form` (null: fields in no form) in this glass's copy. */
+    formFor(form) {
+      this.forms ??= new Map();
+      let own = this.forms.get(form);
+      if (!own) {
+        own = document.createElement('form');
+        own.id = `glass-form-${this.number}-${this.forms.size}`;
+        own.setAttribute(OWN, '');
+        own.setAttribute('aria-hidden', 'true');
+        own.hidden = true;
+        own.addEventListener('submit', (event) => event.preventDefault());
+        svgRoot.after(own);
+        this.forms.set(form, own);
+      }
+      return own.id;
+    }
+
+    /**
+     * Draws each video and canvas behind the glass into its copy. Called once the page's own frame
+     * callbacks have run, before the browser paints: a canvas the page drew this frame (WebGL too, whose
+     * picture is gone once shown) is copied in the same frame, never one behind. A video from another site
+     * draws too: the copy can't be read back, only shown, which is all it's for.
+     */
+    paint() {
+      for (const [original, twin] of this.fields ?? []) if (twin.isConnected) syncField(original, twin);
+      for (const [original, twin] of this.painted ?? []) {
+        if (!twin.isConnected) continue;
+        const video = original.tagName === 'VIDEO';
+        const width = video ? original.videoWidth : original.width;
+        const height = video ? original.videoHeight : original.height;
+        if (!width || !height || (video && original.readyState < 2)) continue;
+        // a video that hasn't moved on keeps its frame; a canvas may have been drawn any time
+        if (video && twin.width === width && twin.height === height && twin.glassFrame === original.currentTime) continue;
+        if (twin.width !== width) twin.width = width;
+        if (twin.height !== height) twin.height = height;
+        const pen = twin.getContext('2d');
+        pen.clearRect(0, 0, width, height);
+        try {
+          pen.drawImage(original, 0, 0, width, height);
+          twin.glassFrame = video ? original.currentTime : undefined;
+        } catch {
+          // a canvas that can't be drawn from (an offscreen one's placeholder, mid-resize): next frame
+        }
+      }
+    }
+
+    /**
+     * Safari's box for the filter: the copy and all it holds, from the copy's corner. What an element clips
+     * (overflow hidden, auto or scroll: a scrolled list's rows out of view) doesn't count, so it isn't
+     * looked into; what `overflow: clip` or nothing clips does.
+     */
+    measureBox() {
+      const origin = this.backdrop.getBoundingClientRect();
+      let right = origin.width;
+      let bottom = origin.height;
+      let left = 0;
+      let top = 0;
+      const clips = (value) => value === 'hidden' || value === 'auto' || value === 'scroll';
+      const walk = (parent) => {
+        for (const node of parent.children) {
+          const rect = node.getBoundingClientRect();
+          if (rect.width || rect.height) {
+            left = Math.min(left, rect.left - origin.left);
+            top = Math.min(top, rect.top - origin.top);
+            right = Math.max(right, rect.right - origin.left);
+            bottom = Math.max(bottom, rect.bottom - origin.top);
+          }
+          const style = getComputedStyle(node);
+          if (!clips(style.overflowX) && !clips(style.overflowY)) walk(node);
+        }
+      };
+      walk(this.backdrop);
+      return { left, top, width: right - left, height: bottom - top };
+    }
+
+    /**
+     * Keeps the copy's animations in step with the page's: each runs on the original's clock (its start
+     * time, speed and pause). A copied CSS animation is the copy's own, restarted when it was copied; what
+     * the copy can't get from CSS (an animation a script started, a transition under way) is made again on
+     * it from the original's keyframes. Checked every few frames: animations start and stop without the
+     * page changing.
+     */
+    syncAnimations() {
+      if (!this.twins) return;
+      const followed = new Map();
+      const taken = new Set();
+      for (const animation of this.source.getAnimations({ subtree: true })) {
+        const effect = animation.effect;
+        const twin = effect?.target && this.twins.get(effect.target);
+        if (!twin) continue;
+        const pseudo = effect.pseudoElement ?? null;
+        let copy = this.followed.get(animation);
+        // its element copied again since (a change to it): the new copy's animation is found again
+        if (copy && !copy.effect?.target?.isConnected) {
+          if (!copy.animationName) copy.cancel();
+          copy = undefined;
+        }
+        if (!copy) {
+          if (animation.animationName) {
+            copy = twin
+              .getAnimations({ subtree: true })
+              .find((own) => own.animationName === animation.animationName && own.effect?.target === twin && (own.effect.pseudoElement ?? null) === pseudo && !taken.has(own));
+          }
+          if (!copy) {
+            try {
+              copy = twin.animate(effect.getKeyframes(), { ...effect.getTiming(), ...(pseudo ? { pseudoElement: pseudo } : {}) });
+            } catch {
+              continue; // keyframes this browser can't play back
+            }
+          }
+        }
+        taken.add(copy);
+        followed.set(animation, copy);
+        // a timeline of its own (scroll-driven) follows the copy's scroll; the page's clock is shared
+        if (animation.timeline !== document.timeline) continue;
+        if (copy.playbackRate !== animation.playbackRate) copy.playbackRate = animation.playbackRate;
+        if (animation.playState === 'paused' || animation.startTime === null) {
+          if (copy.playState !== 'paused') copy.pause();
+          if (copy.currentTime !== animation.currentTime) copy.currentTime = animation.currentTime;
+        } else if (copy.startTime !== animation.startTime) {
+          copy.startTime = animation.startTime;
+        }
+      }
+      // what the page no longer plays, the copy doesn't either
+      for (const [animation, copy] of this.followed) {
+        if (!followed.has(animation) && !copy.animationName) copy.cancel();
+      }
+      this.followed = followed;
+    }
+
+    syncScroll() {
+      for (const [original, twin] of this.scrolled ?? []) {
+        twin.scrollTop = original.scrollTop;
+        twin.scrollLeft = original.scrollLeft;
+      }
+    }
+
+    /** Every frame: the settings, the size and where the copy goes. Cheap when nothing changed. */
+    update(now) {
+      if (!LIVE && now - (this.animationsAt ?? 0) > 100) {
+        this.animationsAt = now;
+        this.syncAnimations();
+      }
+      const style = getComputedStyle(this.element);
+      const settings = readSettings(style);
+      // the glass's size: the element's border box (live), or the layer inside its border (copy)
+      const own = this.element.getBoundingClientRect();
+      const layerBox = LIVE ? own : this.layer.getBoundingClientRect();
+      const width = LIVE ? own.width : this.layer.clientWidth;
+      const height = LIVE ? own.height : this.layer.clientHeight;
+      if (!width || !height) return;
+      // the corners in px: a percentage is of the glass's size (`50%` on a circle)
+      const corner = (value) => {
+        const first = String(value).trim().split(/\s+/)[0];
+        const number = parseFloat(first) || 0;
+        return first.endsWith('%') ? (number / 100) * Math.min(width, height) : number;
+      };
+      const radius = corner(style.borderTopLeftRadius);
+      const corners = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((name) => `${corner(style[name])}px`).join(' ');
+      // the bend, at most 40% of the shorter side: a small chip bends gently, a large card fully
+      settings.refraction = Math.min(settings.refraction, 0.4 * Math.min(width, height));
+      const reach = Math.ceil(settings.refraction * 1.3 + settings.blur * 3 + 4);
+
+      // Copy: the whole copy is filtered, placed where the original is; the lens is the glass's spot in it.
+      let lens = { x: 0, y: 0, width, height };
+      if (!LIVE) {
+        const sourceBox = this.source.getBoundingClientRect();
+        const left = Math.round(sourceBox.left - layerBox.left);
+        const top = Math.round(sourceBox.top - layerBox.top);
+        if (left !== this.left || top !== this.top) {
+          this.left = left;
+          this.top = top;
+          this.backdrop.style.left = `${left}px`;
+          this.backdrop.style.top = `${top}px`;
+        }
+        lens = { x: -left, y: -top, width, height };
+        const clip = `inset(0 round ${corners})`;
+        if (clip !== this.clip) {
+          this.clip = clip;
+          this.layer.style.clipPath = clip;
+        }
+        this.tint.style.backgroundColor = style.backgroundColor;
+        this.tint.style.backgroundImage = style.backgroundImage;
+      }
+      if (LIVE) {
+        const place = [reach, this.element.clientLeft, this.element.clientTop, width, height, corners].join('|');
+        if (place !== this.place) {
+          this.place = place;
+          Object.assign(this.live.style, {
+            left: `${-reach - this.element.clientLeft}px`,
+            top: `${-reach - this.element.clientTop}px`,
+            width: `${width + 2 * reach}px`,
+            height: `${height + 2 * reach}px`,
+            clipPath: `inset(${reach}px round ${corners})`,
+          });
+        }
+        lens = { x: reach, y: reach, width, height };
+      }
+      // the box the filter is measured in, from the filtered element's corner
+      const box = !LIVE && this.box
+        ? { units: 'objectBoundingBox', ...this.box }
+        : { units: 'userSpaceOnUse', left: 0, top: 0, width: 1, height: 1 };
+      lens = { ...lens, x: lens.x - box.left, y: lens.y - box.top };
+      // from the box's corner to past the lens, by as far as the filter reaches
+      const region = { width: lens.x + width + reach, height: lens.y + height + reach };
+
+      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings['highlight-width'], settings['highlight-angle']].join('|');
+      if (mapKey !== this.mapKey && now - this.mapAt > 50) {
+        this.mapKey = mapKey;
+        this.mapAt = now;
+        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings['highlight-width'], angle: settings['highlight-angle'] });
+        this.filterKey = '';
+      }
+      // The filter is rebuilt when the glass changes shape or settings; when it only moves (dragged, scrolled,
+      // the page reflowed), only the lens map's spot and the region change.
+      if (!this.map) return;
+      const filterKey = [mapKey, box.width, box.height, settings.refraction, settings.dispersion, settings.blur, settings.saturation, settings.highlight].join('|');
+      const placeKey = [lens.x, lens.y, region.width, region.height].join('|');
+      if (filterKey === this.filterKey && placeKey === this.placeKey) return;
+      if (filterKey !== this.filterKey) {
+        this.filterKey = filterKey;
+        const { attributes, markup } = filterMarkup(box, lens, region, this.map, settings);
+        for (const [name, value] of Object.entries(attributes)) this.filter.setAttribute(name, String(value));
+        this.filter.innerHTML = markup;
+        this.lensImage = this.filter.querySelector('feImage');
+      } else {
+        const place = placement(box, lens, region);
+        for (const [name, value] of Object.entries(place.filter)) this.filter.setAttribute(name, String(value));
+        for (const [name, value] of Object.entries(place.lens)) this.lensImage.setAttribute(name, String(value));
+      }
+      this.placeKey = placeKey;
+      // a new id each time: Safari caches a filter's output by its id
+      this.filter.id = `glass-${this.number}-${++this.version}`;
+      const bend = `url(#${this.filter.id})`;
+      if (LIVE) {
+        this.live.style.backdropFilter = bend;
+        this.live.style.webkitBackdropFilter = bend;
+      } else this.backdrop.style.filter = bend;
+      this.element.setAttribute('data-glass-ready', '');
+    }
+
+    dispose() {
+      this.filter.remove();
+      this.layer?.remove();
+      this.tint?.remove();
+      this.live?.remove();
+      this.forms?.forEach((form) => form.remove());
+      this.element.removeAttribute(HOST);
+      this.element.removeAttribute('data-glass-ready');
+    }
+  }
+
+  // ── Which elements are glass ───────────────────────────────────────────────────────────────────────
+
+  const isOwn = (node) => Boolean((node.nodeType === 1 ? node : node.parentElement)?.closest(`[${OWN}]`));
+  const wantsGlass = (element) => {
+    const value = getComputedStyle(element).getPropertyValue('--glass').trim();
+    return value !== '' && value !== 'none';
+  };
+
+  function scan() {
+    const wanted = new Set();
+    for (const element of document.body.querySelectorAll('*')) {
+      if (element.hasAttribute(OWN) || isOwn(element)) continue;
+      if (wantsGlass(element)) wanted.add(element);
+    }
+    for (const [element, glass] of glasses) {
+      if (!wanted.has(element) || !element.isConnected) {
+        glass.dispose();
+        glasses.delete(element);
+      }
+    }
+    for (const element of wanted) if (!glasses.has(element)) glasses.set(element, new Glass(element));
+  }
+
+  function start() {
+    registerProperties();
+    const base = document.createElement('style');
+    base.setAttribute(OWN, '');
+    base.textContent = BASE_CSS;
+    svgRoot = document.createElementNS(SVG_NS, 'svg');
+    svgRoot.setAttribute(OWN, '');
+    svgRoot.setAttribute('class', 'glass-svg');
+    svgRoot.setAttribute('aria-hidden', 'true');
+    document.head.append(base);
+    document.body.append(svgRoot);
+
+    let scanQueued = true;
+    const queueScan = () => (scanQueued = true);
+
+    // Stylesheets can't be watched, but their <style> and <link> elements can: an edit to a rule (a tool like
+    // Pilot, hot reload) changes one of them, and that's when `--glass` may have changed. A change behind a
+    // glass element (copy only) is made to its copy too, before the next frame.
+    new MutationObserver((records) => {
+      let pageChanged = false;
+      const behind = new Map();
+      for (const record of records) {
+        if (isOwn(record.target)) continue;
+        if (record.type === 'attributes' && (record.attributeName === HOST || record.attributeName === 'data-glass-ready')) continue;
+        pageChanged = true;
+        if (!LIVE) {
+          for (const glass of glasses.values()) {
+            if (!glass.source?.contains(record.target) || glass.element.contains(record.target)) continue;
+            if (!behind.has(glass)) behind.set(glass, []);
+            behind.get(glass).push(record);
+          }
+        }
+      }
+      if (pageChanged) queueScan();
+      behind.forEach((changes, glass) => glasses.has(glass.element) && glass.mirror(changes));
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+
+    window.addEventListener('resize', () => {
+      queueScan();
+      glasses.forEach((glass) => glass.recopy());
+    });
+    // a scrolled container behind the glass scrolls its copy too
+    if (!LIVE) document.addEventListener('scroll', () => glasses.forEach((glass) => glass.syncScroll()), { capture: true, passive: true });
+
+    // Videos and canvases are drawn into the copy after the page's frame callbacks (where it draws its
+    // canvases) and before the paint: a resize observer runs then. An element of the script's own, out of the
+    // page's tree (in a shadow root, so changing it isn't a change to the page), changes width every frame
+    // while there's something to draw, to have it run.
+    let flip = false;
+    let probe;
+    if (!LIVE) {
+      const host = document.createElement('div');
+      host.setAttribute(OWN, '');
+      host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict;';
+      probe = host.attachShadow({ mode: 'closed' }).appendChild(document.createElement('div'));
+      probe.style.height = '1px';
+      new ResizeObserver(() => glasses.forEach((glass) => glass.paint())).observe(probe);
+      document.body.append(host);
+    }
+
+    const tick = (now) => {
+      if (scanQueued) {
+        scanQueued = false;
+        scan();
+      }
+      glasses.forEach((glass) => glass.update(now));
+      if (probe && [...glasses.values()].some((glass) => glass.painted?.length || glass.fields?.length)) probe.style.width = (flip = !flip) ? '1px' : '2px';
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Tools (Pilot) find the script here: that it's installed, its settings, and a nudge after a change it can't see. */
+  window.liquidGlass = {
+    version: VERSION,
+    mode: LIVE ? 'live' : 'copy',
+    settings: SETTINGS.map((setting) => ({ ...setting })),
+    refresh: () => {
+      glasses.forEach((glass) => glass.recopy());
+    },
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+})();
