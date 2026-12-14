@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@pilot/protocol": "workspace:^",
-    "preact": "^11.2.0"
+    "preact": "^11.2.0",
+    "usepilot-glass": "workspace:^"
   }
 }

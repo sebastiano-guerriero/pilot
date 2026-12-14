@@ -1,3 +1,4 @@
+import { isGlass, previewGlass } from "./glass.ts";
 import type { ElementState } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
 import { sameStates, stateSelector } from "../edits/states.ts";
@@ -194,6 +195,8 @@ function draw(rules: PreviewRule[], forced: ForcedCondition[], check: boolean) {
       element.removeAttribute(EDIT_ATTRIBUTE);
       marked.delete(element);
     }
+    // Glass set: the glass script draws it, Pilot's copy until the project has its own (dom/glass.ts).
+    if (rules.some((rule) => rule.property === "--glass" && !rule.removal && isGlass(rule.value))) previewGlass();
     // Every root that has (or had) a sheet: rewritten, emptied when it has no rules left.
     const roots = new Set(byRoot.keys());
     for (const style of sheets) roots.add(style.getRootNode() as Document | ShadowRoot);

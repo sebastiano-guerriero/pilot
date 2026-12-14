@@ -1,0 +1,21 @@
+/* The glass demo (glass.html): a picture and lines to see the glass over. No glass is set here: Pilot sets it. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0d0719; color: #fff; }
+
+.launch { position: fixed; top: 16px; left: 16px; z-index: 1; padding: 6px 12px; border: 1px dashed rgb(255 255 255 / 0.5); border-radius: 6px; background: rgb(0 0 0 / 0.3); color: #fff; font: 13px ui-monospace, monospace; cursor: pointer; }
+
+/* A picture behind: the nearest box that paints a background is what the glass copies. */
+.scene { min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; background: #2c1747 url("/glass-scene.svg") center / cover no-repeat; }
+
+/* Translucent: its background is the glass's tint once it's glass. */
+.card { width: min(420px, 100%); padding: 32px; border-radius: 28px; background-color: rgb(255 255 255 / 0.08); box-shadow: 0 20px 40px rgb(0 0 0 / 0.25); }
+.card-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+.card-title { margin: 4px 0 8px; font-size: 40px; line-height: 1.1; }
+.card-text { margin: 0 0 24px; opacity: 0.9; }
+.card-text code { padding: 1px 6px; border-radius: 4px; background: rgb(0 0 0 / 0.3); font-size: 14px; }
+.card-button { padding: 10px 18px; border: 0; border-radius: 999px; background: #fff; color: #2c1747; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* Straight lines and big type show the bend best. */
+.lines { position: relative; min-height: 70vh; display: grid; place-items: center; overflow: hidden; background: repeating-linear-gradient(90deg, #111 0 14px, #f2efe6 14px 28px); }
+.lines-type { margin: 0; padding: 24px; max-width: 900px; background: #f2efe6; color: #111; font: 800 72px/1.05 Georgia, serif; text-align: center; }
+.pill { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 18px 40px; border-radius: 999px; background-color: rgb(255 255 255 / 0.06); color: #111; font-weight: 700; }

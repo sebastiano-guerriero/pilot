@@ -101,6 +101,8 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
       "background-blend-mode",
       "filter",
       "backdrop-filter",
+      // what's behind, bent at the edges: after backdrop-filter, which changes what's behind too (placed for the owner to move, 2026-12-14)
+      "glass",
     ],
   },
   {

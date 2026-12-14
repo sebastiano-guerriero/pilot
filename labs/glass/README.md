@@ -102,7 +102,7 @@ Safari is what's left. Its filter runs on the processor, each time what's behind
 
 ## Files
 
-- `glass/glass.js`: the script. Written here, from how the techniques work (Aave's article, kube.io), not copied from a library.
+- `glass/glass.js`: the script. Written here, from how the techniques work (Aave's article, kube.io), not copied from a library. In Pilot's repo it's the `usepilot-glass` package's file ([packages/glass](../../packages/glass)), and this copy is the same (a test checks it). Its elements are tags of its own (`<glass-layer>`, `<glass-tint>`), not `div`s: the layer goes first inside the glass, and a `div` there moved the page's `div:nth-of-type()` along, which tools like Pilot find elements by.
 - `serve.py`: the server, never cached.
 - `stress.html`: many glasses over one busy page, for measuring.
 - `long.html`: glasses far down a long page (`?length=2000000`, `#middle`, `#bottom`), over the page and over a section of its own.

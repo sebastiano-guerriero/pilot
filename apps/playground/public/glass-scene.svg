@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- The glass demo's background (glass.html): a dusk landscape, drawn here, with sharp edges for the glass to bend. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10163f"/>
+      <stop offset="0.35" stop-color="#4b2a7a"/>
+      <stop offset="0.6" stop-color="#e0647a"/>
+      <stop offset="0.78" stop-color="#f7a65b"/>
+      <stop offset="1" stop-color="#ffd98a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff2c4" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffb36b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a4f8f"/>
+      <stop offset="1" stop-color="#5a3270"/>
+    </linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a2563"/>
+      <stop offset="1" stop-color="#2c1747"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d0f33"/>
+      <stop offset="1" stop-color="#0d0719"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f39a6a"/>
+      <stop offset="1" stop-color="#3a1f5c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <g fill="#fff" opacity="0.8">
+    <circle cx="120" cy="80" r="2"/><circle cx="260" cy="150" r="1.5"/><circle cx="410" cy="60" r="2.5"/><circle cx="560" cy="130" r="1.5"/>
+    <circle cx="720" cy="40" r="2"/><circle cx="880" cy="110" r="1.5"/><circle cx="1010" cy="70" r="2"/><circle cx="1180" cy="140" r="2.5"/>
+    <circle cx="1320" cy="50" r="1.5"/><circle cx="1470" cy="120" r="2"/><circle cx="340" cy="230" r="1.5"/><circle cx="1260" cy="230" r="1.5"/>
+  </g>
+  <circle cx="1060" cy="560" r="260" fill="url(#glow)"/>
+  <circle cx="1060" cy="560" r="110" fill="#fff0c2"/>
+  <polygon fill="url(#far)" points="0,560 140,470 260,520 390,400 520,500 640,430 760,520 880,450 1000,540 1130,440 1260,520 1400,420 1520,500 1600,470 1600,1000 0,1000"/>
+  <polygon fill="url(#mid)" points="0,640 110,560 230,620 360,520 470,600 610,540 720,630 840,560 960,650 1100,570 1220,640 1350,560 1480,630 1600,580 1600,1000 0,1000"/>
+  <rect y="700" width="1600" height="300" fill="url(#lake)"/>
+  <g fill="#ffe7b0" opacity="0.7">
+    <rect x="960" y="720" width="200" height="6" rx="3"/><rect x="990" y="745" width="140" height="5" rx="2.5"/>
+    <rect x="1010" y="770" width="100" height="4" rx="2"/><rect x="1030" y="795" width="60" height="4" rx="2"/>
+  </g>
+  <polygon fill="url(#near)" points="0,760 90,700 170,740 250,680 330,750 400,720 400,1000 0,1000"/>
+  <polygon fill="url(#near)" points="1180,770 1260,700 1330,740 1420,660 1500,730 1600,690 1600,1000 1180,1000"/>
+  <g fill="#0d0719">
+    <polygon points="60,760 80,690 100,760"/><polygon points="120,770 145,670 170,770"/><polygon points="200,765 220,700 240,765"/>
+    <polygon points="1300,770 1325,680 1350,770"/><polygon points="1380,760 1400,700 1420,760"/><polygon points="1460,770 1490,650 1520,770"/>
+  </g>
+</svg>

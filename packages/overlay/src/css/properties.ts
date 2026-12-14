@@ -450,6 +450,17 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   },
   "transition-delay": { initial: "0s", keywords: [], negative: true },
   "backdrop-filter": { initial: "none", keywords: ["none"], negative: false },
+  // Glass (editors/glass): the glass script's variables, `--glass` and its settings (glass.ts has their defaults and ranges).
+  "--glass": { initial: "none", keywords: ["liquid", "none"], negative: false },
+  "--glass-refraction": { initial: "24px", keywords: [], negative: false },
+  "--glass-depth": { initial: "16px", keywords: [], negative: false },
+  "--glass-lip": { initial: "0", keywords: [], negative: false, kind: "number" },
+  "--glass-dispersion": { initial: "0", keywords: [], negative: false, kind: "number" },
+  "--glass-blur": { initial: "0px", keywords: [], negative: false },
+  "--glass-saturation": { initial: "1", keywords: [], negative: false, kind: "number" },
+  "--glass-highlight": { initial: "0.5", keywords: [], negative: false, kind: "number" },
+  "--glass-highlight-width": { initial: "1px", keywords: [], negative: false },
+  "--glass-highlight-angle": { initial: "-60deg", keywords: [], negative: true },
   "mask-composite": { initial: "add", keywords: [...MASK_COMPOSITE_VALUES], negative: false },
   "border-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
   // The shape of the corners border-radius rounds: a keyword, or superellipse(n) (round is 1, squircle 2).

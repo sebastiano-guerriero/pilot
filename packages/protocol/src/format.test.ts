@@ -41,6 +41,23 @@ describe("formatPrompt", () => {
     expect(prompt).toContain('"only this one" for a comment or a task, "only the ones you changed" for their edits');
   });
 
+  it("asks for the glass script only when a change makes an element glass", () => {
+    const glass = (changes: ChangeSet["edits"][number]["changes"]) => formatPrompt({ ...changeSet, edits: [{ target: changeSet.edits[0]!.target, changes }] });
+    const set = glass([
+      { property: "--glass", from: "", to: "liquid" },
+      { property: "--glass-refraction", from: "", to: "40px" },
+    ]);
+    expect(set).toContain("| `--glass` | *not set* | `liquid` | base |");
+    expect(set).toContain("## Glass");
+    expect(set).toContain("the `usepilot-glass` npm package");
+    expect(set).toContain('`import "usepilot-glass";`');
+    expect(set).toContain("Not in code that runs only on the server.");
+    // a setting changed, a glass taken off, the other prompts: nothing about it
+    expect(glass([{ property: "--glass-refraction", from: "24px", to: "40px" }])).not.toContain("## Glass");
+    expect(glass([{ property: "--glass", from: "liquid", to: "", removed: true }])).not.toContain("## Glass");
+    expect(formatPrompt(changeSet)).not.toContain("## Glass");
+  });
+
   it("spells out a removal: not a new value, and where the page sets it", () => {
     const prompt = formatPrompt({
       ...changeSet,

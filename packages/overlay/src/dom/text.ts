@@ -1,3 +1,5 @@
+import { GLASS_OWN } from "./glass.ts";
+
 /**
  * Text edits: the designer double-clicks a text and types (see
  * select/inlineText.ts). The change is recorded like a CSS one, under a
@@ -237,8 +239,12 @@ export const domTextPreview: TextPreview = {
 export function pageTextContent(element: Element): string {
   flush();
   let text = "";
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  // a glass's layer left out: the glass script's copy of what's behind, not the element's text
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && (node as Element).hasAttribute(GLASS_OWN) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType !== Node.TEXT_NODE) continue;
     const own = originals.get(node as Text);
     text += own ?? (node as Text).data;
   }

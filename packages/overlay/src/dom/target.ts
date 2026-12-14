@@ -1,3 +1,4 @@
+import { GLASS_OWN } from "./glass.ts";
 import type { ElementTarget } from "@pilot/protocol";
 import { componentSource } from "./component.ts";
 import { pageTextContent } from "./text.ts";
@@ -67,7 +68,8 @@ export function elementContext(el: Element): ElementTarget["context"] | undefine
     addAttrs(node);
     for (const child of node.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) addText(child.textContent ?? "");
-      else if (child instanceof Element && depth < 4 && texts.length < CONTEXT_TEXTS) walk(child, depth + 1);
+      // a glass's layer, the glass script's (its copy of what's behind): not the element's
+      else if (child instanceof Element && !child.hasAttribute(GLASS_OWN) && depth < 4 && texts.length < CONTEXT_TEXTS) walk(child, depth + 1);
     }
   };
   walk(el, 0);
@@ -94,7 +96,7 @@ function headingAbove(el: Element): string | undefined {
   const headings = el.ownerDocument.querySelectorAll("h1, h2, h3, h4, h5, h6");
   for (let i = headings.length - 1; i >= 0; i--) {
     const h = headings[i] as Element;
-    if (h.contains(el) || !(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    if (h.contains(el) || h.closest(`[${GLASS_OWN}]`) || !(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
     const text = (h.textContent ?? "").replace(/\s+/g, " ").trim();
     return text.length >= 2 && text.length <= 80 ? text : undefined;
   }
@@ -124,7 +126,7 @@ function textBeside(el: Element, forward: boolean): string | undefined {
     const node = walker.currentNode;
     const parent = node.parentElement;
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
-    if (parent && !parent.closest("script, style, noscript, template") && text.length >= 2 && text.length <= 80) return text;
+    if (parent && !parent.closest(`script, style, noscript, template, [${GLASS_OWN}]`) && text.length >= 2 && text.length <= 80) return text;
     if (!(forward ? walker.nextNode() : walker.previousNode())) return undefined;
   }
   return undefined;

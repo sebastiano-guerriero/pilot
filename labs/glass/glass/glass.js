@@ -649,8 +649,13 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       }
     }
 
+    /**
+     * An element of the script's own, named by its class (`<glass-layer>`): not a `div`, so the page's
+     * elements keep their places among their siblings of a type (`div:nth-of-type(2)`, a selector a tool like
+     * Pilot finds an element by), though the layer goes first inside the glass.
+     */
     ownDiv(className) {
-      const div = document.createElement('div');
+      const div = document.createElement(className);
       div.className = className;
       div.setAttribute(OWN, '');
       div.setAttribute('aria-hidden', 'true');

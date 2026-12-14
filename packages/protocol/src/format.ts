@@ -69,8 +69,34 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
     lines.push("", ...formatEdit(edit, index + 1));
   });
   lines.push(...fileTokenLines(changeSet.fileTokens));
+  lines.push(...glassLines(edits));
 
   return `${lines.join("\n")}\n`;
+}
+
+/** The npm package that draws glass (packages/glass): Pilot runs its own copy for the preview, the project needs its own. */
+const GLASS_PACKAGE = "usepilot-glass";
+
+/**
+ * What glass asks of the project, when a change makes an element glass (`--glass`, not `none`): the script that
+ * draws it, installed and loaded once, if the project doesn't have it. Said only then, so other prompts stay as
+ * they were.
+ */
+function glassLines(edits: ChangeSet["edits"]): string[] {
+  const sets = edits.some((edit) => edit.changes.some((c) => c.property === "--glass" && !c.removed && c.to.trim() !== "none"));
+  if (!sets) return [];
+  return [
+    "",
+    "## Glass",
+    "",
+    `\`--glass\` and its \`--glass-*\` settings are drawn by a script, the \`${GLASS_PACKAGE}\` npm package (one file, no dependencies), which Pilot ran on the page for the preview. If the project doesn't have it yet (look in its package.json):`,
+    "",
+    `- Add it as a regular dependency, with the project's package manager: it runs on the real site, since it's what draws the glass.`,
+    `- Import it once, in code that runs in the browser on every page: the app's entry, or the root layout's client side (\`import "${GLASS_PACKAGE}";\`). Not in code that runs only on the server.`,
+    `- With no bundler (a server-rendered site), copy \`node_modules/${GLASS_PACKAGE}/src/glass.js\` into the folder the site serves, and load it with one \`<script>\` in the layout every page shares.`,
+    "",
+    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--glass:liquid]`). The element's background color is the glass's tint: leave it as it is.",
+  ];
 }
 
 /** What the changes' file-token variables stand for (ChangeSet.fileTokens), as a section; none without any. */
@@ -639,6 +665,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
       ...editGuidelines(),
     );
     edits.forEach((edit, index) => lines.push("", ...formatEdit(edit, index + 1).map((l) => (l.startsWith("## ") ? `#${l}` : l))));
+    lines.push(...glassLines(edits));
     lines.push(...fileTokenLines(changeSet.fileTokens));
     lines.push(...newValueLines(latest?.newValues));
   }

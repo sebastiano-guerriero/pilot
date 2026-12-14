@@ -47,6 +47,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0(postcss@8.5.32)(typescript@7.0.2)
 
+  packages/glass: {}
+
   packages/overlay:
     dependencies:
       '@pilot/protocol':
@@ -55,6 +57,9 @@ importers:
       preact:
         specifier: ^11.2.0
         version: 11.2.0
+      usepilot-glass:
+        specifier: workspace:^
+        version: link:../glass
 
   packages/protocol: {}
 
