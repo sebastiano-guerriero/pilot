@@ -123,12 +123,14 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   const [height, setHeight] = useState(0);
   // From the panel's top to its title's middle: what's level with the row's middle.
   const [titleMiddle, setTitleMiddle] = useState(0);
-  // Dragged this far from where it opens.
-  const [moved, setMoved] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; from: { x: number; y: number } } | null>(null);
-  // Where it is before the drag, on screen (set each render): the drag stays within the window from there.
-  const baseRef = useRef({ x: 0, y: 0 });
+  // Dragged by hand: where it was put, on screen, and how tall it could be then. From then on it's on its own: the
+  // dialog moving (dragged, scrolled) no longer moves it, until it's closed (the owner's call, 2026-12-14: it followed
+  // the dialog from wherever it was dropped, far away). It stays where it was put in the window, as a panel of its own.
+  const [placed, setPlaced] = useState<{ x: number; y: number; maxHeight: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; from: { x: number; y: number }; maxHeight: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // How far it was moved from its row where it opened (clear of the toolbar, on screen), kept (`lift`, below).
+  const lift = useRef<number | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   useLayoutEffect(() => {
@@ -178,28 +180,36 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   let left = box ? (box.right - OVERLAP + WIDTH <= vw - EDGE ? box.right - OVERLAP : box.left + OVERLAP - WIDTH) : vw - EDGE - WIDTH;
   // By the row: its title level with the row's label; without a header, its top level with the row's.
   let top = row ? (header ? row.top + row.height / 2 - titleMiddle : row.top) : box ? box.top : EDGE;
-  const [left0, top0] = [left, top];
-  // On screen, then the drag, then on screen again: a row scrolled out of the window holds the panel at
-  // the edge, and a drag from there must move it at once (added before, it went into the part held off).
   // Clear of the toolbar, as the dialog is (panelRoom, the owner's call, 2026-12-14): in line with it, above it (or
   // below, with the toolbar at the top), and no taller than that room; it used to slide under it, its footer covered.
   const toolbar = toolbarBox(ref.current);
-  const roomAt = (x: number) => panelRoom(x, WIDTH, { width: vw, height: vh }, toolbar);
+  const roomAt = (x: number, clear = true) => panelRoom(x, WIDTH, { width: vw, height: vh }, clear ? toolbar : undefined);
   const onScreenX = (x: number) => Math.min(Math.max(EDGE, x), vw - EDGE - WIDTH);
   const onScreenY = (y: number, room: { top: number; bottom: number }) =>
     Math.min(Math.max(room.top + EDGE, y), Math.max(room.top + EDGE, room.bottom - EDGE - height));
   const baseX = onScreenX(left);
-  const base = { x: baseX, y: onScreenY(top, roomAt(baseX)) };
-  baseRef.current = base;
-  const wanted = { x: base.x + moved.x, y: base.y + moved.y };
+  // Where it opens only: how far it was moved from its row then, to clear the toolbar or the window's bottom, is kept,
+  // so it follows the dialog (dragged, scrolled) as one piece, instead of staying put until the dialog is far enough
+  // from the toolbar or the edge (the owner's call, 2026-12-14). Taken once it's measured (its first frame has no
+  // height yet). After that, only leaving the window holds it at the edge.
+  const liveLift = onScreenY(top, roomAt(baseX)) - top;
+  if (lift.current === null && height > 0) lift.current = liveLift;
+  top += lift.current ?? liveLift;
+  const [left0, top0] = [left, top];
+  // On screen, then the drag, then on screen again: a row scrolled out of the window holds the panel at
+  // the edge, and a drag from there must move it at once (added before, it went into the part held off).
+  const base = { x: baseX, y: onScreenY(top, roomAt(baseX, false)) };
+  const wanted = placed ?? base;
   left = onScreenX(wanted.x);
-  const room = roomAt(left);
-  top = onScreenY(wanted.y, room);
+  top = onScreenY(wanted.y, roomAt(left, false));
+  // As tall as where it opened allows (its rows scroll); dragged, as tall as it could be then: moving never resizes it.
+  const room = roomAt(baseX);
+  const maxHeight = placed ? placed.maxHeight : Math.max(0, room.bottom - room.top - 2 * EDGE);
   // Drawn in the page, in the dialog's PageAnchor (a portal to its panel layer): the browser scrolls it with
   // the page, no lag. Its spot is worked out in the window, then taken from the anchor's. Fixed instead while
   // it's held on screen (the row or the dialog scrolled out of the window), as the dialog is: in the page it
   // would go with the scroll, then jump back.
-  const held = left !== wanted.x || top !== wanted.y || base.x !== left0 || base.y !== top0;
+  const held = !!placed || left !== wanted.x || top !== wanted.y || base.x !== left0 || base.y !== top0;
   const page = layer?.parentElement?.hasAttribute("data-page") ? layer.parentElement : null;
   // Pinch-zoomed, the anchor draws in the window (PageAnchor.css): from the window's corner.
   const origin = page && !held && !isZoomed(zoom) ? page.getBoundingClientRect() : { left: 0, top: 0 };
@@ -252,22 +262,20 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     if (e.button !== 0) return;
     e.preventDefault();
     const at = pointerOnScreen(e);
-    drag.current = { x: at.x, y: at.y, from: moved };
+    drag.current = { x: at.x, y: at.y, from: { x: left, y: top }, maxHeight };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDragging(true);
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    // No further than the window's edges: what's dragged past them would have to be dragged back first.
-    const { x, y } = baseRef.current;
+    // No further than the window's edges (over the toolbar too: by hand): what's dragged past them would have to be
+    // dragged back first.
     const { width: vw, height: vh } = windowBox();
     const at = pointerOnScreen(e);
-    const dx = Math.min(Math.max(EDGE - x, d.from.x + at.x - d.x), vw - EDGE - WIDTH - x);
-    // Clear of the toolbar where it'll be (panelRoom).
-    const room = panelRoom(Math.min(Math.max(EDGE, x + dx), vw - EDGE - WIDTH), WIDTH, { width: vw, height: vh }, toolbarBox(ref.current));
-    const dy = Math.min(Math.max(room.top + EDGE - y, d.from.y + at.y - d.y), Math.max(room.top + EDGE, room.bottom - EDGE - height) - y);
-    setMoved({ x: dx, y: dy });
+    const x = Math.min(Math.max(EDGE, d.from.x + at.x - d.x), vw - EDGE - WIDTH);
+    const y = Math.min(Math.max(EDGE, d.from.y + at.y - d.y), Math.max(EDGE, vh - EDGE - height));
+    setPlaced({ x, y, maxHeight: d.maxHeight });
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -285,7 +293,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
         left: px(left - origin.left),
         top: px(top - origin.top),
         // No taller than the room beside the toolbar (its rows scroll).
-        maxHeight: px(Math.max(0, room.bottom - room.top - 2 * EDGE)),
+        maxHeight: px(maxHeight),
       }}
       data-dragging={dragging || undefined}
       data-headerless={header ? undefined : ""}

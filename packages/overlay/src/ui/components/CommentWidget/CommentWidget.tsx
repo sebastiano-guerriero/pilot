@@ -20,7 +20,7 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
+import { dialogAnchor, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
@@ -353,7 +353,8 @@ export function CommentWidget({
   const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
   const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, size.width, vw, scroll);
   // Clear of the toolbar (panelRoom), growing down to the room's bottom (its thread scrolls), as the dialog does.
-  const toolbar = toolbarBox(ref.current);
+  // Dragged (as the dialog too, draggedSpot), it goes where the designer puts it, over the toolbar too (the dialog's rule).
+  const toolbar = draggedSpot(beside) ? undefined : toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll, toolbar);
   const room = panelRoom(left, size.width, { width: vw, height: vh }, toolbar);
   useLayoutEffect(() => {
@@ -367,8 +368,11 @@ export function CommentWidget({
     x: number;
     y: number;
     from: { left: number; top: number };
+    height: number;
   } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Moved, it keeps its height, as the dialog does (movedWhole), until its thread changes.
+  const [held, setHeld] = useState<number | null>(null);
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -377,7 +381,9 @@ export function CommentWidget({
       x: at.x,
       y: at.y,
       from: { left: left + scroll.x, top: top + scroll.y },
+      height: size.height,
     };
+    setHeld(size.height);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDragging(true);
   };
@@ -385,7 +391,7 @@ export function CommentWidget({
     const d = drag.current;
     if (!d) return;
     const at = pointerOnScreen(e, zoom);
-    const shown = dialogPosition(
+    const placed = dialogPosition(
       {
         left: d.from.left + at.x - d.x,
         top: d.from.top + at.y - d.y,
@@ -393,8 +399,8 @@ export function CommentWidget({
       size,
       { width: vw, height: vh },
       scroll,
-      toolbar,
     );
+    const shown = movedWhole(placed, d.height, panelRoom(placed.left, size.width, { width: vw, height: vh }));
     const next = unmagnified({ left: shown.left + scroll.x, top: shown.top + scroll.y }, zoom);
     setSpot(next);
     // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
@@ -446,6 +452,7 @@ export function CommentWidget({
     for (const child of list.children) resize.observe(child);
     return () => resize.disconnect();
   }, [count, status, !!shownError]);
+  useLayoutEffect(() => setHeld(null), [count, status, !!shownError]);
 
   // The field grows with its text, up to FIELD_MAX.
   const fit = () => {
@@ -743,7 +750,7 @@ export function CommentWidget({
         ref={ref}
         class="comment-widget"
         // Down to the room's bottom (the window's, or the toolbar's top, panelRoom): its thread scrolls.
-        style={{ left: px(left), top: px(top), maxHeight: px(roomBelow(top, room)) }}
+        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
