@@ -153,7 +153,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [ ] Many glasses in Safari over moving content: its filter runs on the processor, each time what's behind changes (10 glasses all over moving content: 13 fps, Chrome 30; each step limited to the glass took it from 8, the look unchanged). To try: what's behind followed at half the frame rate, or a cheaper look in Safari
   - [x] Safari's size ceiling for a filter: never reached, since only the window around a glass is filtered (a page 2 million px long, the same to the pixel in every browser)
   - [x] A list behind a glass in step with its copy in Safari: the script scrolls it by the wheel's and the trackpad's moves (Safari's own scrolling ran ahead of the copy)
-  - [ ] The same on phones (touch scrolling) and for a scroll bar dragged or the keyboard in Safari
+  - [x] On phones: a list behind a glass in step with a touch scroll, in Safari as it was, in Chrome by scroll-driven animations moving the copy (Android's fling ran ahead of it)
+  - [ ] A list behind a glass in step for a scroll bar dragged or the keyboard in Safari
+  - [ ] A line along the rim on an Android phone, from the far side of the glass's surroundings (a lime line from the row below a glass near a list's top edge): not seen on a Mac, in Chrome's software or GPU drawing; an invisible fill around the glass didn't fix it
   - [x] A glass near a scrolling box's edge no longer makes it scroll sideways
 
 ## Handoff

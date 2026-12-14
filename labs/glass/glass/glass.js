@@ -80,7 +80,7 @@ ${!BLINK && !WEBKIT ? '.glass-layer { overflow: clip; }' : ''}
    browser paints and filters only that part of the copy: a whole page per glass, painted and filtered whole on
    every change in it, froze with many glasses (in Safari from about 10). Chrome and Firefox clip the window
    itself (a clip inside it was slower with many glasses). Safari is the other way round: the window clipping
-   was a third as fast as a clip inside it, with its content contained. */
+   was a third as fast as a clip inside it, with its content contained.*/
 .glass-window { position: absolute; ${WEBKIT ? '' : 'overflow: hidden; contain: strict;'} }
 .glass-clip { position: absolute; inset: 0; ${WEBKIT ? 'overflow: hidden; contain: strict;' : ''} }
 /* The copy, placed with left and top, never a transform (Safari drops a filter on a transformed element). */
@@ -547,6 +547,37 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
    * box). Rejected: a background fixed to the window inside the box, meant to have Safari scroll it with the
    * page's frames: it still trailed. `?glass-scroll=async` leaves Safari's own scrolling, to compare.
    */
+  /**
+   * Chrome: a scrolled box's copy follows it through scroll-driven animations, which Chrome runs on the
+   * thread that scrolls, in the same frame. Moved in the page's next frame, the copy trailed a fling on
+   * Android (a row already gone by still showed in the glass). The copy stays unscrolled, and each of its
+   * children moves by the box's scroll; its range is set again when the box's grows. Not Safari, whose filter
+   * goes with any animation in the copy, nor Firefox, which has no scroll-driven animations yet. A sticky
+   * element in the copy doesn't stick then (the copy isn't scrolled). Text right in the box can't be moved
+   * apart: such a box's copy is scrolled as before.
+   */
+  const SCROLL_TIMELINE = BLINK && SCROLL_IN_STEP && typeof ScrollTimeline === 'function';
+  const followers = new WeakMap();
+  const looseText = new WeakMap();
+  function followScroll(original, twin) {
+    if (!looseText.has(twin)) looseText.set(twin, [...twin.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
+    if (looseText.get(twin)) return false;
+    if (twin.scrollTop) twin.scrollTop = 0;
+    if (twin.scrollLeft) twin.scrollLeft = 0;
+    const y = original.scrollHeight - original.clientHeight;
+    const x = original.scrollWidth - original.clientWidth;
+    for (const child of twin.children) {
+      const known = followers.get(child);
+      if (known && known.x === x && known.y === y && known.source === original) continue;
+      known?.animations.forEach((animation) => animation.cancel());
+      const animations = [];
+      if (y > 0) animations.push(child.animate([{ translate: '0 0' }, { translate: `0 ${-y}px` }], { timeline: new ScrollTimeline({ source: original, axis: 'y' }), fill: 'both' }));
+      if (x > 0) animations.push(child.animate([{ translate: '0 0' }, { translate: `${-x}px 0` }], { timeline: new ScrollTimeline({ source: original, axis: 'x' }), fill: 'both', composite: 'add' }));
+      followers.set(child, { animations, x, y, source: original });
+    }
+    return true;
+  }
+
   const inStep = new WeakSet();
   function scrollInStep(box) {
     if (inStep.has(box)) return;
@@ -955,6 +986,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     syncScroll() {
       for (const [original, twin] of this.scrolled ?? []) {
         if (WEBKIT && SCROLL_IN_STEP) scrollInStep(original);
+        if (SCROLL_TIMELINE && followScroll(original, twin)) continue;
         twin.scrollTop = original.scrollTop;
         twin.scrollLeft = original.scrollLeft;
       }
