@@ -50,6 +50,11 @@ export interface ElementTarget {
    * the change stays on this page. Absent: none, or some left out (lookAlikes).
    */
   everyCopy?: { of?: string };
+  /**
+   * It's glass on the page (`--glass`, drawn by the glass script), or has glass in it: the prompt says how glass
+   * works. Absent: no glass.
+   */
+  glass?: true;
   /** The component rendering it and its file, from the framework's dev info (React, Vue), when the page has it; the CLI finds a file the page couldn't name (`componentFile`). */
   source?: {
     component?: string;

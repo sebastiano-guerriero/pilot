@@ -58,6 +58,30 @@ describe("formatPrompt", () => {
     expect(formatPrompt(changeSet)).not.toContain("## Glass");
   });
 
+  it("says how glass works when a change sets it, or the job's element is glass, once", () => {
+    const target = { ...changeSet.edits[0]!.target, glass: true as const };
+    const thread = [{ from: "designer" as const, text: "Put colored circles behind the glass", at: "" }];
+    const comment = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, thread, breakpoints: [] } });
+    expect(comment).toContain("- Glass: it's glass on the page, or has glass in it (*Glass*, below)");
+    expect(comment).toContain("## Glass");
+    expect(comment).toContain("put it behind the element (positioned under it, or in an ancestor's background), never inside it");
+    expect(comment).toContain("- `--glass-refraction` (24px):");
+    expect(comment).not.toContain("npm package");
+    // With an edit setting it: the script asked for too, the explanation not repeated.
+    const sets = formatPrompt({
+      ...changeSet,
+      edits: [{ target, changes: [{ property: "--glass", from: "", to: "liquid" }] }],
+      request: { kind: "comment", target, thread, breakpoints: [] },
+    });
+    expect(sets.match(/is glass: the `usepilot-glass` script draws it/g)).toHaveLength(1);
+    expect(sets).toContain("## The glass script");
+    // Send: a setting changed on a glass element.
+    const send = formatPrompt({ ...changeSet, edits: [{ target, changes: [{ property: "--glass-refraction", from: "24px", to: "14px" }] }] });
+    expect(send).toContain("## Glass");
+    expect(send).toContain("never inside it");
+    expect(send).not.toContain("npm package");
+  });
+
   it("spells out a removal: not a new value, and where the page sets it", () => {
     const prompt = formatPrompt({
       ...changeSet,

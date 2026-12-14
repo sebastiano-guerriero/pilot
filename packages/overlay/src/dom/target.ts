@@ -30,7 +30,15 @@ export function describeElement(el: Element): ElementTarget {
   if (source) target.source = source;
   const context = elementContext(el);
   if (context) target.context = context;
+  if (hasGlass(el)) target.glass = true;
   return target;
+}
+
+/** Whether it's glass (the glass script marks each glass it draws), or has glass in it, outside the script's own copies. */
+function hasGlass(el: Element): boolean {
+  if (el.hasAttribute("data-glass")) return true;
+  for (const glass of el.querySelectorAll("[data-glass]")) if (!glass.closest(`[${GLASS_OWN}]`)) return true;
+  return false;
 }
 
 /** Texts, attribute values and parents at most (see ElementContext): enough to tell, small to send. */

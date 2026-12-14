@@ -1,6 +1,7 @@
 import type { LookRequest, LookState } from "@pilot/protocol";
 import { withContent } from "../checks/stress.ts";
 import { buildCheck, inFrame, type Measured, measure, pageCopy, problemLines } from "../checks/widths.ts";
+import { copyGlass } from "./glass.ts";
 import { elementPicture } from "./picture.ts";
 
 /**
@@ -10,7 +11,8 @@ import { elementPicture } from "./picture.ts";
  * when it has none), the state forced in the copy's stylesheets only: the page itself is never resized, hovered,
  * focused or moved, and the picture shows the page at rest, not what the mouse happens to be over (the live page
  * drew a `group-hover` the designer's mouse was on, 2026-12-04). With `content`, the stress test's odd content is put
- * into it first (Break and fix), in the copy only.
+ * into it first (Break and fix), in the copy only. Glass, which a script draws, is the live page's, put in the copy
+ * (copyGlass): at another width, or in a version, it bends what's behind as the page shows it now.
  */
 export interface DrawnLook {
   png: Blob | null;
@@ -35,7 +37,7 @@ export async function drawLook(selector: string, look: LookRequest, url: string,
   const drawn = await inFrame<DrawnLook>(
     url,
     selector,
-    async (doc, at) => {
+    async (doc, at, source) => {
       // Odd content first (Break and fix), so what's measured at each width has it.
       if (look.content) {
         const first = doc.querySelector(selector);
@@ -58,6 +60,8 @@ export async function drawLook(selector: string, look: LookRequest, url: string,
         forceState(doc, target, look.state);
         await at(width);
       }
+      // Glass as the designer sees it: the copy runs no scripts, so the live page's glass goes in (dom/glass.ts).
+      if (source === "copy") copyGlass(doc);
       const png = await elementPicture(root);
       const notes = width !== designer ? problemLines(buildCheck(selector, [designer, width], designer, measured)) : [];
       return { png, ...(notes.length ? { notes } : {}), ...(png ? {} : { error: NOT_DRAWN }) };

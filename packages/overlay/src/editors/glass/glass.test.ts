@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { GLASS_SETTINGS_HELP } from "@pilot/protocol";
 import { describe, expect, test } from "vitest";
 import { GLASS_SETTINGS, parseSetting, settingValue } from "./glass.ts";
 
@@ -15,6 +16,10 @@ test("the settings are the glass script's, in its order", () => {
   expect(GLASS_SETTINGS.map(({ property, initial, unit, min, max, step }) => ({ property, initial, unit, min, max, step }))).toEqual(
     scriptSettings().map(({ name, initial, unit, min, max, step }) => ({ property: name, initial, unit: unit ?? "", min, max, step })),
   );
+});
+
+test("the prompt's settings (how glass works, for the agent) are the script's, with its defaults", () => {
+  expect(GLASS_SETTINGS_HELP.map((s) => [s.name, s.initial])).toEqual(scriptSettings().map((s) => [s.name, `${s.initial}${s.unit ?? ""}`]));
 });
 
 describe("a setting's text", () => {

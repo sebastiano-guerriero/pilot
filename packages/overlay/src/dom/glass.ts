@@ -30,3 +30,29 @@ export function previewGlass(): void {
     loading = null;
   });
 }
+
+/** On each glass element (the script's), its number: the same in a copy of the page. */
+const HOST = "data-glass";
+
+/**
+ * The live page's glass put into a copy of it (`doc`, a look's frame: dom/look.ts), which has none: the copy leaves
+ * the script's nodes out (pageCopy), and runs no scripts. Each glass's layer (its copy of what's behind, bent by its
+ * filter), the script's stylesheet and filters, moved over as nodes, never as HTML (see pageCopy). Each glass is found
+ * in the copy by its number. What it shows is what's behind it on the live page: its copy is laid out as there, inside
+ * the glass, whatever the copy's width.
+ */
+export function copyGlass(doc: Document, source: Document = document): void {
+  const own = `[${GLASS_OWN}]`;
+  for (const node of source.querySelectorAll(own)) {
+    const parent = node.parentElement;
+    if (parent === source.head) doc.head.append(doc.importNode(node, true));
+    else if (parent === source.body) doc.body.append(doc.importNode(node, true));
+  }
+  for (const host of source.querySelectorAll(`[${HOST}]`)) {
+    if (host.closest(own)) continue;
+    const copy = doc.querySelector(`[${HOST}="${CSS.escape(host.getAttribute(HOST) ?? "")}"]`);
+    // The script puts its nodes first in the element.
+    const nodes = Array.from(host.children).filter((c) => c.hasAttribute(GLASS_OWN));
+    copy?.prepend(...nodes.map((n) => doc.importNode(n, true)));
+  }
+}

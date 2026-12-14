@@ -87,6 +87,19 @@ describe("pageCopy", () => {
     for (const gone of ["<script", "track()", "<noscript", "pilot-root", "99px"]) expect(html).not.toContain(gone);
     expect(html).toMatch(/<head><base href=/);
   });
+
+  it("without the glass script's nodes: its copy of what's behind a glass button, holding buttons, would spill out of it", () => {
+    const doc = document.implementation.createHTMLDocument("Page");
+    doc.body.innerHTML = `<ul><li><button data-glass="1"><glass-layer data-glass-own=""><ul><li><button>Home</button></li></ul></glass-layer>Add</button></li></ul><svg data-glass-own=""><filter id="glass-1-1"></filter></svg>`;
+    const own = doc.createElement("style");
+    own.setAttribute("data-glass-own", "");
+    own.textContent = ".glass-layer { position: absolute; }";
+    doc.head.append(own);
+    for (const html of [pageCopy(doc), pageCopy(doc, { live: true })]) {
+      expect(html).toContain('<button data-glass="1">Add</button>');
+      for (const gone of ["data-glass-own", "Home", "glass-1-1", ".glass-layer"]) expect(html).not.toContain(gone);
+    }
+  });
 });
 
 describe("pageCopy, live (a version of a variants job)", () => {

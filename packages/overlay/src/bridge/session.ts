@@ -16,6 +16,7 @@ import { EditHistory, type RecordedChange } from "../edits/history.ts";
 import { offSystem } from "../dom/designSystem.ts";
 import { elementPicture } from "../dom/picture.ts";
 import { isZoomNode, withoutZoom } from "../dom/pageZoom.ts";
+import { GLASS_OWN } from "../dom/glass.ts";
 import { drawLook } from "../dom/look.ts";
 import { type FontProblem, fontKey, versionFonts, WebFonts } from "../dom/webFonts.ts";
 import { type CheckProblem, compareProblems, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
@@ -2524,7 +2525,8 @@ function variantTargets(request: Extract<AgentRequest, { kind: "variants" }>): E
 /** The first of the page's own elements `selector` matches (Pilot's left out), or null (none, or not a selector). */
 function pageQuery(selector: string): Element | null {
   try {
-    return [...document.querySelectorAll(selector)].find((el) => !el.closest("pilot-root")) ?? null;
+    // Not Pilot's, nor in a glass's copy of what's behind it (an element after the glass is copied into it first).
+    return [...document.querySelectorAll(selector)].find((el) => !el.closest(`pilot-root, [${GLASS_OWN}]`)) ?? null;
   } catch {
     return null;
   }

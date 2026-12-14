@@ -47,6 +47,15 @@ describe("describeElement", () => {
     expect(target.text).toBe("Get started");
     expect(describeElement($("h1")).text).toBe("Ship the design you meant");
   });
+
+  it("says it's glass when it is, or has glass in it, not when glass only copied it", () => {
+    document.body.innerHTML = `<ul class="bar"><li class="home"><button>Home</button></li><li class="add"><button data-glass="1"><glass-layer data-glass-own=""><ul><li class="home"><button data-glass="1">Copy</button></li></ul></glass-layer>Add</button></li></ul>`;
+    expect(describeElement($("[data-glass]")).glass).toBe(true);
+    expect(describeElement($(".add")).glass).toBe(true);
+    expect(describeElement($(".bar")).glass).toBe(true);
+    expect(describeElement($(".home")).glass).toBeUndefined();
+    expect(describeElement($("glass-layer .home")).glass).toBeUndefined();
+  });
 });
 
 describe("what the code search finds an element by", () => {

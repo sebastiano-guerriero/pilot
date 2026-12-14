@@ -78,16 +78,55 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
 const GLASS_PACKAGE = "usepilot-glass";
 
 /**
- * What glass asks of the project, when a change makes an element glass (`--glass`, not `none`): the script that
- * draws it, installed and loaded once, if the project doesn't have it. Said only then, so other prompts stay as
- * they were.
+ * The glass script's settings, for the agent: each `--glass-*` variable, its default and what it does (the script's
+ * SETTINGS, packages/glass; the overlay's glass.test.ts checks they're the script's).
  */
-function glassLines(edits: ChangeSet["edits"]): string[] {
+export const GLASS_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; does: string }> = [
+  { name: "--glass-refraction", initial: "24px", does: "how far the rim bends what's behind (at most 60% of the glass's smaller side)" },
+  { name: "--glass-depth", initial: "16px", does: "how wide the curved rim is (the middle, inside it, shows what's behind as it is)" },
+  { name: "--glass-lip", initial: "0", does: "0 to 1: a raised lip at the edge, the rim dipping behind it, so what it shows looks smaller" },
+  { name: "--glass-dispersion", initial: "0", does: "0 to 1: colors split at the rim" },
+  { name: "--glass-blur", initial: "0px", does: "frost" },
+  { name: "--glass-saturation", initial: "1", does: "how vivid what's behind looks" },
+  { name: "--glass-angle", initial: "0deg", does: "where the light comes from: 0deg from the top, 90deg from the right" },
+  { name: "--glass-highlight", initial: "0.5", does: "0 to 1: the light on the rim" },
+  { name: "--glass-shadow", initial: "0", does: "0 to 1: a shade on the rim where the light doesn't fall, in the deep colors behind" },
+  { name: "--glass-stroke", initial: "1px", does: "how wide the line of light and shade along the edge is" },
+];
+
+/**
+ * How glass works, for an agent changing glass or what's around it: the script's source is often outside the folders
+ * it may read (a package), and what it does can't be guessed from the CSS (a run put circles inside a glass button to
+ * be bent, 2026-12-14).
+ */
+function glassWorks(): string[] {
+  return [
+    `An element whose CSS sets \`--glass: liquid\` is glass: the \`${GLASS_PACKAGE}\` script draws it in the browser. Its source may be outside the folders you can read; this is how it works:`,
+    "",
+    "- It shows what the page paints behind the element, bent at its rim like a lens; the middle shows it as it is. What's behind is the element's nearest ancestor that paints a background (a color or an image), with everything in it that's under the element: siblings or other elements positioned beneath it, and that ancestor's background.",
+    "- Its own content (its children: text, icons) sits on top, not bent, and so does what's in front of it (a later sibling over it, a higher z-index). To have something bent by the glass, put it behind the element (positioned under it, or in an ancestor's background), never inside it.",
+    "- The element's background color is a tint over what it shows (translucent, or nothing shows through); its border, radius and shadow stay its own, and its corners shape the glass.",
+    "- The settings are CSS variables, written like any property, in any rule (at a width, on hover: transitions animate them):",
+    ...GLASS_SETTINGS_HELP.map((s) => `  - \`${s.name}\` (${s.initial}): ${s.does}`),
+    "- The script adds nodes of its own inside each glass and at the end of `<body>` (with `data-glass-own`: its copy of what's behind, its SVG filters): they aren't the project's. Don't edit, style or select them.",
+    "- A look at an element (`look`) shows glass as the page draws it.",
+  ];
+}
+
+/**
+ * What glass asks of the project, when a change makes an element glass (`--glass`, not `none`): the script that
+ * draws it, installed and loaded once, if the project doesn't have it; and how glass works, when a change sets it or
+ * an element changed is glass (unless `explained`: the job's elements said it, elementsSection). Said only then, so
+ * other prompts stay as they were.
+ */
+function glassLines(edits: ChangeSet["edits"], explained = false): string[] {
   const sets = edits.some((edit) => edit.changes.some((c) => c.property === "--glass" && !c.removed && c.to.trim() !== "none"));
-  if (!sets) return [];
+  const works = explained ? [] : ["", ...glassWorks()];
+  if (!sets) return !explained && edits.some((edit) => edit.target.glass) ? ["", "## Glass", ...works] : [];
   return [
     "",
-    "## Glass",
+    explained ? "## The glass script" : "## Glass",
+    ...works,
     "",
     `\`--glass\` and its \`--glass-*\` settings are drawn by a script, the \`${GLASS_PACKAGE}\` npm package (one file, no dependencies), which Pilot ran on the page for the preview. If the project doesn't have it yet (look in its package.json):`,
     "",
@@ -665,7 +704,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
       ...editGuidelines(),
     );
     edits.forEach((edit, index) => lines.push("", ...formatEdit(edit, index + 1).map((l) => (l.startsWith("## ") ? `#${l}` : l))));
-    lines.push(...glassLines(edits));
+    lines.push(...glassLines(edits, requestTargets(request).some((t) => t.glass)));
     lines.push(...fileTokenLines(changeSet.fileTokens));
     lines.push(...newValueLines(latest?.newValues));
   }
@@ -819,11 +858,16 @@ function elementsSection(request: AgentRequest): string[] {
   const inner = (n: number) => (request.kind === "variants" ? insideLines(request, n) : []);
   if (targets.length === 1) {
     const one = request.kind === "variants" && request.inside?.length ? `## 1. \`${request.target.path}\`` : `## \`${request.target.path}\``;
-    return [one, "", ...targetLines(request.target), ...inner(1)];
+    return [one, "", ...targetLines(request.target), ...inner(1), ...glassSection(targets)];
   }
   const out = [`## The elements (${targets.length})`];
   targets.forEach((target, i) => out.push("", `### ${i + 1}. \`${target.path}\``, "", ...targetLines(target), ...inner(i + 1)));
-  return out;
+  return [...out, ...glassSection(targets)];
+}
+
+/** How glass works, after the job's elements when one is glass or has glass in it (ElementTarget.glass). */
+function glassSection(targets: readonly ElementTarget[]): string[] {
+  return targets.some((t) => t.glass) ? ["", "## Glass", "", ...glassWorks()] : [];
 }
 
 /**
@@ -859,6 +903,7 @@ function targetLines(target: ElementTarget): string[] {
       "- It's the page itself, its `<body>`: build what goes on it in the page's own code (the route's page, or the app's root component, what renders into `#root`, `#app` or the root layout), not in the `index.html` a framework app mounts into; only a site without one has its HTML file for that. Its style goes where the project styles the whole page.",
     );
   if (target.text) out.push(`- Text: "${target.text}"`);
+  if (target.glass) out.push("- Glass: it's glass on the page, or has glass in it (*Glass*, below)");
   if (target.source?.component || target.source?.file) {
     const { component, file, line } = target.source;
     const where = [component && `\`${component}\``, file && `\`${file}${line ? `:${line}` : ""}\``].filter(Boolean).join(", in ");

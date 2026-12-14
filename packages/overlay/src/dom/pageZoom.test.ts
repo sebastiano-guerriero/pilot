@@ -289,7 +289,7 @@ describe("every live-page read in the checking code is accounted for", () => {
     "checks/widths.ts": 8, // in a page copy
     "dom/currentStyle.ts": 1, // buildChangeSet, through withoutZoom
     "dom/inside.ts": 1, // buildChangeSet, through withoutZoom
-    "dom/picture.ts": 2, // elementPicture, through withoutZoom (the box), and the copy's backdrop color
+    "dom/picture.ts": 4, // elementPicture, through withoutZoom (the box; a glass's window and what shows through it), and the copy's backdrop color
     "dom/tokens.ts": 1, // the :root custom properties: not lengths, not moved by the zoom
     "edits/condition.ts": 1, // a container's size: its layout, which the zoom doesn't change
     "edits/look.ts": 1, // looksOf, through history.probe

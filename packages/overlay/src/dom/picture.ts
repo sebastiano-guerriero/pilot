@@ -6,9 +6,10 @@
  * and whatever can't be fetched (a font, an image) is left out of the picture, not waited for.
  */
 
-/** Elements at most: a block a designer restyles, not a whole page. */
+import { GLASS_OWN } from "./glass.ts";
 import { withoutZoom } from "./pageZoom.ts";
 
+/** Elements at most: a block a designer restyles, not a whole page. */
 const MAX_ELEMENTS = 1500;
 /** The picture's longer side at most, in pixels. */
 const MAX_SIDE = 1600;
@@ -34,7 +35,7 @@ export async function elementPicture(element: Element): Promise<Blob | null> {
     // laid out at, a magnified one), all before the first await.
     const measured = withoutZoom(() => {
       const box = element.getBoundingClientRect();
-      if (box.width < 1 || box.height < 1 || element.querySelectorAll("*").length > MAX_ELEMENTS) return null;
+      if (box.width < 1 || box.height < 1 || elementCount(element) > MAX_ELEMENTS) return null;
       const copy = new Copy();
       const root = copy.element(element, null);
       return root ? { box, copy, root } : null;
@@ -52,9 +53,13 @@ export async function elementPicture(element: Element): Promise<Blob | null> {
     const [urls, fonts] = await Promise.all([fetchAll(copy.urls), fontFaces(element, copy)]);
     copy.inline(root, urls);
     const css = [...fonts, ...copy.pseudo.map((rule) => replaceUrls(rule, urls))].join("\n");
-    const html = new XMLSerializer().serializeToString(root);
+    const serializer = new XMLSerializer();
+    const html = serializer.serializeToString(root);
+    // The SVG filters, clips and masks its styles use (`url(#id)`, glass's filter), in the picture with it.
+    const defs = [...copy.refs].map((id) => element.ownerDocument.getElementById(id)).filter((el) => el?.namespaceURI === SVG_NS);
     const svg =
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+      `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+      (defs.length ? `<defs>${defs.map((el) => serializer.serializeToString(el as Element)).join("")}</defs>` : "") +
       `<foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px">` +
       `<style>${css.replace(/</g, "\\3c ")}</style>${html}</div></foreignObject></svg>`;
     const image = new Image();
@@ -67,8 +72,10 @@ export async function elementPicture(element: Element): Promise<Blob | null> {
     const context = canvas.getContext("2d");
     if (!context) return null;
     // What's behind it on the page, under a see-through element.
-    context.fillStyle = backdrop(element);
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    for (const color of backdrop(element)) {
+      context.fillStyle = color;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   } catch {
@@ -82,6 +89,10 @@ class Copy {
   urls = new Set<string>();
   /** Rules for its `::before` and `::after`, by `data-pilot-pseudo`. */
   pseudo: string[] = [];
+  /** The ids its styles point to (`url(#id)`: a filter, a clip, a mask), to draw with it. */
+  refs = new Set<string>();
+  /** In a glass's copy of what's behind: what shows through it, the rest left out (see `backdrop`). */
+  private shows: Set<Element> | null = null;
   /** The font families and characters it uses, for its fonts. */
   families = new Set<string>();
   text = "";
@@ -119,7 +130,16 @@ class Copy {
         return copy;
       }
     }
+    const outer = this.shows;
+    if (isBackdrop(source)) this.shows = showing(source);
     for (const node of source.childNodes) {
+      if (this.shows && node.nodeType === Node.ELEMENT_NODE && !this.shows.has(node as Element)) {
+        const space = this.space(node as Element, style);
+        if (space) {
+          copy.append(space);
+          continue;
+        }
+      }
       if (node.nodeType === Node.TEXT_NODE) {
         copy.append(node.cloneNode());
         this.text += node.textContent ?? "";
@@ -128,7 +148,22 @@ class Copy {
         if (child) copy.append(child);
       }
     }
+    this.shows = outer;
     if (source.localName === "textarea") copy.textContent = (source as HTMLTextAreaElement).value;
+    return copy;
+  }
+
+  /**
+   * What doesn't show through a glass (`shows`), in its copy of what's behind: its box alone, empty and hidden, so
+   * what does show stays where it is. Null for what has no box of its own to keep (inline, `contents`): copied.
+   */
+  private space(source: Element, parent: CSSStyleDeclaration): Element | null {
+    if (SKIP.has(source.localName)) return null;
+    const style = styleOf(source);
+    if (/^(inline|contents)$/.test(style.display)) return null;
+    const copy = source.cloneNode(false) as Element;
+    copy.removeAttribute("id");
+    copy.setAttribute("style", `${style.display === "none" ? "" : this.styleText(style, parent)}display:${style.display};visibility:hidden;`);
     return copy;
   }
 
@@ -140,7 +175,11 @@ class Copy {
       if (name.startsWith("--") || SKIP_PROPERTY.test(name)) continue;
       const value = style.getPropertyValue(name);
       if (!value || (parent && INHERITED.test(name) && parent.getPropertyValue(name) === value)) continue;
-      for (const m of value.matchAll(/url\("([^"]+)"\)/g)) if (!m[1]?.startsWith("data:")) this.urls.add(m[1] as string);
+      for (const m of value.matchAll(/url\("([^"]+)"\)/g)) {
+        const url = m[1] as string;
+        if (url.startsWith("#")) this.refs.add(decodeURIComponent(url.slice(1)));
+        else if (!url.startsWith("data:")) this.urls.add(url);
+      }
       out += `${name}:${value};`;
     }
     return out;
@@ -155,6 +194,36 @@ class Copy {
       if (src && urls.has(src)) el.setAttribute("src", urls.get(src) as string);
     }
   }
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** A glass's copy of what's behind it (the glass script's: dom/glass.ts), a whole part of the page. */
+function isBackdrop(element: Element): boolean {
+  return element.hasAttribute(GLASS_OWN) && element.classList.contains("glass-backdrop");
+}
+
+/** Its elements, a glass's copy of what's behind left out: what's drawn of it is only what shows through (`showing`). */
+function elementCount(element: Element): number {
+  let count = element.querySelectorAll("*").length;
+  for (const backdrop of element.querySelectorAll(".glass-backdrop")) if (isBackdrop(backdrop)) count -= backdrop.querySelectorAll("*").length;
+  return count;
+}
+
+/**
+ * What shows through a glass of what's behind it (its copy, `backdrop`): the elements that reach into its window
+ * (the glass, and around it as far as the bend reaches), with the elements they're in. The rest of the copy, all of
+ * what's behind's ancestor, is clipped away: not drawn.
+ */
+function showing(backdrop: Element): Set<Element> {
+  const out = new Set<Element>();
+  const area = (backdrop.closest(".glass-window") ?? backdrop).getBoundingClientRect();
+  for (const el of backdrop.querySelectorAll("*")) {
+    const r = el.getBoundingClientRect();
+    if (r.right < area.left || r.left > area.right || r.bottom < area.top || r.top > area.bottom) continue;
+    for (let at: Element | null = el; at && at !== backdrop && !out.has(at); at = at.parentElement) out.add(at);
+  }
+  return out;
 }
 
 /** An element's computed style, from its own document's window (a frame's, for a copy of the page). */
@@ -268,11 +337,19 @@ export function inWeight(weight: string, used: Set<number>): boolean {
   return [...used].some((w) => w >= from && w <= (to as number));
 }
 
-/** The first background color behind the element that isn't see-through; the page's white otherwise. */
-function backdrop(element: Element): string {
-  for (let el: Element | null = element; el; el = el.parentElement) {
+/**
+ * What's behind the element, as colors to fill, from the bottom up: its ancestors' backgrounds down to the first
+ * opaque one (the page's white without one), translucent ones over it. From its parent: its own background is in
+ * the picture (a glass's tint, a rounded corner's outside).
+ */
+export function backdrop(element: Element): string[] {
+  const colors: string[] = [];
+  for (let el = element.parentElement; el; el = el.parentElement) {
     const color = styleOf(el).backgroundColor;
-    if (color && !/^(transparent|rgba\(.*,\s*0\))$/.test(color.replace(/\s+/g, " "))) return color;
+    if (!color || /^(transparent|rgba\(.*,\s*0\))$/.test(color.replace(/\s+/g, " "))) continue;
+    colors.unshift(color);
+    // Opaque: nothing under it shows.
+    if (/^rgb\(/.test(color)) return colors;
   }
-  return "#fff";
+  return ["#fff", ...colors];
 }

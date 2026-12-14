@@ -1,6 +1,7 @@
 import type { WidthCheck, WidthReport } from "@pilot/protocol";
 import { describe } from "../dom/domTree.ts";
 import { textRuns } from "../dom/text.ts";
+import { GLASS_OWN } from "../dom/glass.ts";
 import { isZoomNode, withoutZoom, ZOOM_ATTRIBUTE } from "../dom/pageZoom.ts";
 
 /**
@@ -489,7 +490,8 @@ async function openUrl(frame: HTMLIFrameElement, url: string, selector: string):
  * The page as the designer has it now, as an HTML document to put in a
  * frame: its elements (state included: an open modal, classes and inline
  * styles set by scripts), without scripts, Pilot's UI, its previews (the
- * check measures the code) or Pilot's other frames. Styles a script added
+ * check measures the code), Pilot's other frames or the nodes the glass
+ * script adds (a look puts the live ones back, dom/look.ts). Styles a script added
  * through the CSSOM (CSS-in-JS), which a `<style>`'s text doesn't hold, are
  * written out, and so are adopted stylesheets. A `<base>` keeps relative
  * URLs (stylesheets, images, fonts) pointing where they did.
@@ -515,8 +517,9 @@ function copyOf(source: Document, options: CopyOptions): string {
     const copied = Array.from(root.querySelectorAll(sheets));
     live.forEach((node, i) => {
       const target = copied[i];
-      // The zoom's sheet: removed with Pilot's other nodes below (its attribute is kept: not rewritten here).
-      if (isZoomNode(node)) return;
+      // The zoom's sheet and the glass script's: removed with Pilot's other nodes below (their attribute is kept: not
+      // rewritten here).
+      if (isZoomNode(node) || node.hasAttribute(GLASS_OWN)) return;
       const href = node instanceof HTMLLinkElement ? node.href : undefined;
       const text = rulesOf(node.sheet, href);
       if (!target || (!text && href)) return;
@@ -541,7 +544,9 @@ function copyOf(source: Document, options: CopyOptions): string {
       if (target && text && !style.textContent?.trim()) target.textContent = text;
     });
   }
-  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, ${ZOOM_STYLES}, iframe[name="${PROBE_NAME}"]${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
+  // Glass's own nodes too (its copy of what's behind each glass): written out as HTML, they don't come back as they
+  // were (a copy holding a button, in a glass button, is closed by the parser where it starts, and spills into the page).
+  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, ${ZOOM_STYLES}, iframe[name="${PROBE_NAME}"], [${GLASS_OWN}]${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
   const head = root.querySelector("head") ?? root.insertBefore(source.createElement("head"), root.firstChild);
   const adopted = (source.adoptedStyleSheets ?? []).map((sheet) => rulesOf(sheet)).filter(Boolean).join("\n");
   if (adopted) {
