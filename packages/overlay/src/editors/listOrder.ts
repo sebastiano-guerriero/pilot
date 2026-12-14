@@ -184,6 +184,16 @@ export function listedIds(): string[] {
 const position = new Map(listedIds().map((id, i) => [id, i]));
 
 /**
+ * The editors listed in the group named `name` (`effects`, any case), in its order: a revealing editor's rows aren't
+ * (they show inside it). Undefined when no group has that name. The search lists them all for the group's name (the
+ * owner's ask, 2026-12-14).
+ */
+export function groupEntries(name: string): string[] | undefined {
+  const group = LIST_ORDER.find((g) => g.group.toLowerCase() === name.trim().toLowerCase());
+  return group?.entries.map((e) => (typeof e === "string" ? e : e.id));
+}
+
+/**
  * Groups whose properties are about how the element looks: while one of
  * their editors is in use, the page hides every highlight on the selection
  * (outline, dots, grid lines and numbers, the hover), so the element shows

@@ -98,6 +98,7 @@ import { sizeEditor } from "./size/SizeEditor.tsx";
 import { normalizeQuery } from "./query.ts";
 import type { PropertyEditor } from "./types.ts";
 import { maxWidthEditor, minWidthEditor, widthEditor } from "./width/WidthEditor.tsx";
+import { groupEntries } from "./listOrder.ts";
 
 /**
  * All built-in property editors. Each lives in `editors/<name>/` with its
@@ -256,6 +257,21 @@ const MAX_SHOWN = 4;
  *   editors).
  */
 export function matchEditors(query: string, list: PropertyEditor[] = editors): PropertyEditor[] {
+  // A group's whole name (`effects`, `typography`): every editor it lists, in its order, then what the name finds
+  // otherwise (`image`: the image's src and alt, then background-image and mask-image). A property of that very name
+  // first (`appearance`, before the Appearance group).
+  const group = groupEntries(query);
+  if (group) {
+    const found = byName(query, list);
+    const named = found.filter((e) => e.id === query.trim().toLowerCase());
+    const listed = group.flatMap((id) => list.filter((e) => e.id === id && !named.includes(e)));
+    return [...named, ...listed, ...found.filter((e) => !named.includes(e) && !listed.includes(e))];
+  }
+  return byName(query, list);
+}
+
+/** The editors `query` finds by their names (matchEditors, without the groups). */
+function byName(query: string, list: PropertyEditor[]): PropertyEditor[] {
   const q = normalizeQuery(query);
   if (!q) return [];
   const ranked = rank(q, list);

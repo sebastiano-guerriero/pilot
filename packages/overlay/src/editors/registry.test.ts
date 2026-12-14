@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abbreviationPenalty, matchEditors, searchEditors } from "./registry.ts";
+import { abbreviationPenalty, editors, matchEditors, searchEditors } from "./registry.ts";
 import type { PropertyEditor } from "./types.ts";
 
 const stub = (id: string, properties: string[]): PropertyEditor => ({
@@ -237,6 +237,33 @@ describe("matchEditors: an editor is always found by any word of its names (from
   it("one letter keeps to the best matches: it's part of most names", () => {
     expect(ids("w")).toEqual(["width", "min-width", "max-width"]);
     expect(ids("p")).toEqual(["padding"]);
+  });
+});
+
+describe("matchEditors: a group's name lists the group (the owner's ask)", () => {
+  const ids = (q: string) => matchEditors(q).map((e) => e.id);
+
+  it("every editor of the group, in the list's order, any case", () => {
+    const effects = ["box-shadow", "outline-width", "outline-style", "outline-color", "outline-offset", "mix-blend-mode", "background-blend-mode", "filter", "backdrop-filter"];
+    expect(ids("effects")).toEqual(effects);
+    expect(ids("Effects ")).toEqual(effects);
+    expect(ids("typography").slice(0, 3)).toEqual(["color", "font-family", "font-size"]);
+  });
+
+  it("then what the name finds otherwise; a property of that very name first", () => {
+    expect(ids("image")).toEqual(["image-src", "image-alt", "background-image", "mask-image"]);
+    expect(ids("appearance")).toEqual(["appearance", "background-color", "background-image", "background-clip", "border", "border-radius", "corner-shape", "opacity"]);
+    expect(ids("position").slice(0, 3)).toEqual(["position", "z-index", "isolation"]);
+  });
+
+  it("only the whole name: part of one searches the names, as before", () => {
+    expect(ids("effect")).toEqual([]);
+    expect(ids("typo")).toEqual([]);
+  });
+
+  it("only the editors the element gets (an image's src and alt only for an image)", () => {
+    const notImage = editors.filter((e) => e.id !== "image-src" && e.id !== "image-alt");
+    expect(matchEditors("image", notImage).map((e) => e.id)).toEqual(["background-image", "mask-image"]);
   });
 });
 
