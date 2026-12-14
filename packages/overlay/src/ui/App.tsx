@@ -47,6 +47,7 @@ import { usePageZoomed } from "./usePageZoomed.ts";
 import { playSound } from "../sounds/output.ts";
 import { watchCues } from "../sounds/cues.ts";
 import { windowSize, zoomOf } from "../dom/zoom.ts";
+import { cornerMarks } from "./cornerMarks.ts";
 
 interface AppProps {
   /** Pilot's Shadow DOM host, so the picker can ignore events from Pilot's own UI. */
@@ -291,22 +292,30 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // drawn again (the element selected, the page scrolled) doesn't wiggle again; drawn again partway (selected by a
   // click on it), it joins the wiggle where it is. The toolbar's pill already counts the threads.
   const [nudges, setNudges] = useState<Record<string, number>>({});
+  // Threads replied to while their icon waits behind a loader (`marks`, below), by id: they wiggle once it shows.
+  const deferred = useRef(new Set<string>());
+  const nudgeTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const nudge = (threads: string[]) => {
+    if (!threads.length) return;
+    const at = performance.now();
+    setNudges((all) => ({ ...all, ...Object.fromEntries(threads.map((id) => [id, at])) }));
+    const timer = setTimeout(() => {
+      nudgeTimers.current.delete(timer);
+      setNudges((all) => Object.fromEntries(Object.entries(all).filter(([, k]) => k !== at)));
+    }, NUDGE_MS);
+    nudgeTimers.current.add(timer);
+  };
   useEffect(() => {
     if (!session) return;
-    const timers = new Set<ReturnType<typeof setTimeout>>();
     const stop = watchCues(session, (_, threads) => {
-      if (!threads.length) return;
-      const at = performance.now();
-      setNudges((all) => ({ ...all, ...Object.fromEntries(threads.map((id) => [id, at])) }));
-      const timer = setTimeout(() => {
-        timers.delete(timer);
-        setNudges((all) => Object.fromEntries(Object.entries(all).filter(([, k]) => k !== at)));
-      }, NUDGE_MS);
-      timers.add(timer);
+      // The session as it is now: the reply comes before the overlay draws it, and the job's loader with it.
+      const { waiting } = liveMarks(session);
+      for (const id of threads) if (waiting.has(id)) deferred.current.add(id);
+      nudge(threads.filter((id) => !waiting.has(id)));
     });
     return () => {
       stop();
-      for (const timer of timers) clearTimeout(timer);
+      for (const timer of nudgeTimers.current) clearTimeout(timer);
     };
   }, [session]);
   useEffect(() => history.subscribe(() => setSessionTick((n) => n + 1)), [history]);
@@ -352,14 +361,14 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // loader, and the comment icon of an unresolved thread (unless its
   // comment is with the agent: its loader says so then). Both come with the
   // element's outline.
-  const marks = new Map<Element, { job?: JobRecord; thread?: CommentThread }>();
-  for (const { element, job } of session?.busy ?? []) if (jobShown(job)) marks.set(element, { job });
-  for (const thread of session?.threads ?? []) {
-    const job = session?.threadJob(thread);
-    if (job && job.status !== "cancelled" && !job.checked && !needsYou(thread)) continue; // with the agent
-    const element = session?.threadElement(thread);
-    if (element) marks.set(element, { ...marks.get(element), thread });
-  }
+  // A thread's icon waits while a loader is on its element, wiggling once it goes (cornerMarks).
+  const { marks, waiting: waitingNow } = liveMarks(session);
+  // Replied to behind a loader that's gone now: the icon shows, and wiggles.
+  useEffect(() => {
+    const shown = [...deferred.current].filter((id) => !waitingNow.has(id));
+    for (const id of shown) deferred.current.delete(id);
+    nudge(shown);
+  });
   // The selected element's thread, whatever stands: on the page, a thread
   // with the agent shows only its loader (the comment icon is for a reply to
   // read); selected, its icon is the selection's own action, beside the
@@ -1099,6 +1108,18 @@ export function toolShortcut(code: string): Exclude<Tool, null> | null {
  * top-right corner a job's loader (hover for an X that cancels it) and the
  * comment icon of an unresolved thread (which opens it).
  */
+/** What shows on elements' corners, from the session as it is (cornerMarks): loaders, and comment icons. */
+function liveMarks(session: PilotSession | undefined) {
+  return cornerMarks({
+    // A job waiting for the designer's answer shows no loader: its question, in the thread, says so (see PilotSession.ask).
+    loaders: (session?.busy ?? []).filter(({ job }) => !awaitsAnswer(job)),
+    threads: session?.threads ?? [],
+    threadJob: (thread) => session?.threadJob(thread),
+    threadElement: (thread) => session?.threadElement(thread),
+    isStuck: (job) => !!session?.stuck?.jobs.includes(job.id),
+  });
+}
+
 function CornerMarks({ element, busy, onOpenThread, nudge }: { element: Element; busy?: Busy; onOpenThread?(): void; nudge?: number }) {
   const rect = useElementRect(element);
   if (!rect) return null;
