@@ -88,7 +88,8 @@ describe("row-span, row-start, row-end", () => {
   });
 
   it("Tailwind's names find each one", () => {
-    expect(matchEditors("row-span").map((e) => e.id)).toEqual(["grid-row"]);
+    // The span brings its start and end (its family); each of those alone.
+    expect(matchEditors("row-span").map((e) => e.id)).toEqual(["grid-row", "grid-row-start", "grid-row-end"]);
     expect(matchEditors("row-start").map((e) => e.id)).toEqual(["grid-row-start"]);
     expect(matchEditors("row-end").map((e) => e.id)).toEqual(["grid-row-end"]);
     expect(matchEditors("grid-rows").map((e) => e.id)).toEqual(["grid-rows"]);
@@ -112,7 +113,16 @@ describe("col-start, col-end, order", () => {
 
 describe("search", () => {
   it("Tailwind's names find each one; col finds all three (and gap, by column-gap, and color)", () => {
-    expect(matchEditors("col-span").map((e) => e.id)).toEqual(["grid-column"]);
+    expect(matchEditors("col-span").map((e) => e.id)).toEqual(["grid-column", "grid-column-start", "grid-column-end"]);
+    // `span`: both spans, each with its start and end.
+    expect(matchEditors("span").map((e) => e.id)).toEqual([
+      "grid-column",
+      "grid-column-start",
+      "grid-column-end",
+      "grid-row",
+      "grid-row-start",
+      "grid-row-end",
+    ]);
     expect(matchEditors("col-start").map((e) => e.id)).toEqual(["grid-column-start"]);
     expect(matchEditors("col-end").map((e) => e.id)).toEqual(["grid-column-end"]);
     expect(matchEditors("order").map((e) => e.id).slice(0, 1)).toEqual(["order"]);

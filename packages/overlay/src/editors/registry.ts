@@ -293,7 +293,13 @@ export function matchEditors(query: string, list: PropertyEditor[] = editors): P
           aliasesFor(x.editor, q).some((n) => (q.length >= CLASS_WORDS_FROM ? startsAWord(asWritten(n), part) : asWritten(n).startsWith(part)))),
     )
     .map((x) => x.editor);
-  return [...first, ...rest];
+  // Each with its family after it, as the best matches (`span` → col-span with col-start and col-end, then row-span
+  // with row-start and row-end): a family is shown together wherever its head is.
+  const withFamilies = [...first];
+  for (const editor of rest) {
+    for (const e of [editor, ...list.filter((m) => m.family === editor.id)]) if (!withFamilies.includes(e)) withFamilies.push(e);
+  }
+  return withFamilies;
 }
 
 /**

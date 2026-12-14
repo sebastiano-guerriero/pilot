@@ -119,9 +119,7 @@ describe("grid rows", () => {
       "flex-wrap",
       "gap",
       "justify-content",
-      "justify-items",
       "align-items",
-      "align-content",
     ]);
     expect(gridColumnsEditor.properties).toEqual(["grid-template-columns"]);
     expect(gridRowsEditor.properties).toEqual(["grid-template-rows"]);
@@ -130,13 +128,13 @@ describe("grid rows", () => {
   it("grid shows the grid rows, flex the flex rows, anything else none", () => {
     mount();
     pick("grid");
-    expect(labels()).toEqual(["display", "grid-columns", "grid-rows", "gap", "justify-content", "justify-items", "align-items", "align-content"]);
+    expect(labels()).toEqual(["display", "grid-columns", "grid-rows", "gap", "justify-content", "align-items"]);
     pick("inline-grid");
-    expect(labels()).toEqual(["display", "grid-columns", "grid-rows", "gap", "justify-content", "justify-items", "align-items", "align-content"]);
+    expect(labels()).toEqual(["display", "grid-columns", "grid-rows", "gap", "justify-content", "align-items"]);
     pick("flex");
-    expect(labels()).toEqual(["display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items", "align-content"]);
+    expect(labels()).toEqual(["display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items"]);
     pick("inline-flex");
-    expect(labels()).toEqual(["display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items", "align-content"]);
+    expect(labels()).toEqual(["display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items"]);
     pick("block");
     expect(labels()).toEqual(["display"]);
   });
@@ -226,7 +224,7 @@ describe("grid rows", () => {
 });
 
 describe("keyboard", () => {
-  it("Tab goes display → columns → rows → gap → the four alignments, then out of the editor", () => {
+  it("Tab goes display → columns → rows → gap → justify-content and align-items, then out of the editor", () => {
     element.style.display = "grid";
     element.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
     mount({ query: "grid" });
@@ -244,18 +242,10 @@ describe("keyboard", () => {
     key(field("gap") as HTMLInputElement, "Tab");
     expect(focused()).toBe("justify-content");
     key(select("justify-content"), "Tab");
-    expect(focused()).toBe("justify-items");
-    key(select("justify-items"), "Tab");
     expect(focused()).toBe("align-items");
     key(select("align-items"), "Tab");
-    expect(focused()).toBe("align-content");
-    key(select("align-content"), "Tab");
     expect(tabbedOut).toEqual([1]);
-    key(select("align-content"), "Tab", { shiftKey: true });
-    expect(focused()).toBe("align-items");
     key(select("align-items"), "Tab", { shiftKey: true });
-    expect(focused()).toBe("justify-items");
-    key(select("justify-items"), "Tab", { shiftKey: true });
     expect(focused()).toBe("justify-content");
     key(select("justify-content"), "Tab", { shiftKey: true });
     expect(focused()).toBe("gap");
@@ -295,7 +285,7 @@ describe("keyboard", () => {
     mount({ query: "grid" });
     expect(focused()).toBe("display");
     mount({ query: "", edge: "last" });
-    expect(focused()).toBe("align-content");
+    expect(focused()).toBe("align-items");
   });
 });
 

@@ -21,6 +21,8 @@ export const colStartEditor = lengthEditor({
   name: "col-start",
   label: "Column start",
   aliases: ["col-start"],
+  // Shown with the span when it's searched (the owner's call, 2026-12-14); searched itself, alone.
+  family: "grid-column",
 });
 
 export const colEndEditor = lengthEditor({
@@ -28,6 +30,8 @@ export const colEndEditor = lengthEditor({
   name: "col-end",
   label: "Column end",
   aliases: ["col-end"],
+  // Shown with the span when it's searched (the owner's call, 2026-12-14); searched itself, alone.
+  family: "grid-column",
 });
 
 /**
@@ -46,6 +50,8 @@ export const rowStartEditor = lengthEditor({
   name: "row-start",
   label: "Row start",
   aliases: ["row-start"],
+  // Shown with the span when it's searched (the owner's call, 2026-12-14); searched itself, alone.
+  family: "grid-row",
 });
 
 export const rowEndEditor = lengthEditor({
@@ -53,4 +59,6 @@ export const rowEndEditor = lengthEditor({
   name: "row-end",
   label: "Row end",
   aliases: ["row-end"],
+  // Shown with the span when it's searched (the owner's call, 2026-12-14); searched itself, alone.
+  family: "grid-row",
 });

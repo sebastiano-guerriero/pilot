@@ -32,10 +32,14 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
       {
         id: "display",
         rows: {
-          grid: ["grid-columns", "grid-rows", "gap", "justify-content", "justify-items", "align-items", "align-content"],
-          flex: ["flex-direction", "flex-wrap", "gap", "justify-content", "align-items", "align-content"],
+          // Only the common ones (the owner's call, 2026-12-14): justify-items and align-content are editors of their
+          // own, listed right after when set, and found by the search.
+          grid: ["grid-columns", "grid-rows", "gap", "justify-content", "align-items"],
+          flex: ["flex-direction", "flex-wrap", "gap", "justify-content", "align-items"],
         },
       },
+      "justify-items",
+      "align-content",
       "float",
       "width",
       "min-width",

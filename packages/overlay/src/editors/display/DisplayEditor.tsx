@@ -1,12 +1,10 @@
 import { DISPLAY_VALUES } from "../../css/properties.ts";
-import { alignContentEditor } from "../align/AlignContentEditor.tsx";
 import { alignItemsEditor } from "../align/AlignItemsEditor.tsx";
 import { flexDirectionEditor, flexWrapEditor } from "../flex/FlexEditors.tsx";
 import { gapEditor } from "../gap/GapEditor.tsx";
 import { gridColumnsEditor } from "../grid-columns/GridColumnsEditor.tsx";
 import { gridRowsEditor } from "../grid-rows/GridRowsEditor.tsx";
 import { justifyContentEditor } from "../justify/JustifyContentEditor.tsx";
-import { justifyItemsEditor } from "../justify/JustifyItemsEditor.tsx";
 import { revealEditor, revealedRows } from "../reveal/RevealEditor.tsx";
 import type { PropertyEditor } from "../types.ts";
 
@@ -24,9 +22,7 @@ const ROW_EDITORS: PropertyEditor[] = [
   flexWrapEditor,
   gapEditor,
   justifyContentEditor,
-  justifyItemsEditor,
   alignItemsEditor,
-  alignContentEditor,
 ];
 
 /**
