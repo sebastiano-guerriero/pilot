@@ -1,4 +1,5 @@
 import { splitTopLevel } from "../../dom/declared.ts";
+import { GLASS_SETTINGS } from "../glass/glass.ts";
 
 /**
  * transition as the editor sees it (TransitionEditor, the owner's model,
@@ -35,10 +36,47 @@ export const TRANSITION_PROPERTIES = [
   "background-color",
   "border-color",
   "box-shadow",
+  "glass",
   "filter",
   "width",
   "height",
 ] as const;
+
+/**
+ * Glass in the property select: CSS has no `glass` to transition, so it stands for every glass setting
+ * (`--glass-angle`…, the script registers them with their types), one transition each with the same timing,
+ * read back as one (`--glass` itself only switches).
+ */
+export const GLASS_TRANSITION = "glass";
+const GLASS_NAMES = GLASS_SETTINGS.map((s) => s.property);
+
+/** The transitions as CSS writes them: glass as one per glass setting. */
+export function expandGlass(items: Item[]): Item[] {
+  return items.flatMap((item) => (item.name === GLASS_TRANSITION ? GLASS_NAMES.map((name) => ({ ...item, name })) : [item]));
+}
+
+const sameTiming = (a: Item, b: Item) => a.duration === b.duration && a.easing === b.easing && a.delay === b.delay && a.behavior === b.behavior;
+
+/**
+ * The transitions as the editor shows them: every glass setting, next to each other with the same timing, is
+ * one glass (in any order); some of them alone stay as they are (custom).
+ */
+export function collapseGlass(items: Item[]): Item[] {
+  const out: Item[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const run = items.slice(i, i + GLASS_NAMES.length);
+    const first = run[0] as Item;
+    if (
+      run.length === GLASS_NAMES.length &&
+      new Set(run.map((item) => item.name)).size === GLASS_NAMES.length &&
+      run.every((item) => GLASS_NAMES.includes(item.name) && sameTiming(item, first))
+    ) {
+      out.push({ ...first, name: GLASS_TRANSITION });
+      i += GLASS_NAMES.length - 1;
+    } else out.push(items[i] as Item);
+  }
+  return out;
+}
 
 /** A list value's items: `opacity, transform` → two; "" → none. */
 export function splitList(value: string): string[] {
@@ -159,13 +197,13 @@ export function parseShorthand(value: string): Item[] | "none" | null {
     items.push({ ...item, name: item.name || "all" });
   }
   if (items.length === 1 && items[0]?.name === "none") return "none";
-  return items;
+  return collapseGlass(items);
 }
 
 /** Transitions as the shorthand: each its property, then what its panel sets (a delay needs a duration before it). */
 export function formatShorthand(items: Item[] | "none"): string {
   if (items === "none") return "none";
-  return items
+  return expandGlass(items)
     .map((i) => [i.name, i.duration || (i.delay ? "0s" : ""), i.easing, i.delay, i.behavior === "allow-discrete" ? i.behavior : ""].filter(Boolean).join(" "))
     .join(", ");
 }

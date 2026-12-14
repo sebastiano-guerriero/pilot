@@ -41,6 +41,8 @@ Then style any element:
 | `--glass-shadow` | `0` | A shade on the rim where the light doesn't fall, in the deep colors behind it (0 to 1) |
 | `--glass-stroke` | `1px` | How wide the line of light and shade along the edge is |
 
+The settings are registered with their types, so they transition like any CSS property: `.card { transition: --glass-highlight 0.3s, --glass-angle 0.6s; } .card:hover { --glass-highlight: 1; --glass-angle: 120deg; }`. `--glass` itself switches at once.
+
 Set them in any rule, for any width or state; the glass follows. `--glass: none` (or no `--glass`) and the element is as it was.
 
 Made for [Pilot](https://www.npmjs.com/package/usepilot), which sets these variables from its Glass editor; it works on its own too.

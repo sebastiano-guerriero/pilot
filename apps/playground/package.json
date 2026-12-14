@@ -9,7 +9,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@pilot/overlay": "workspace:^"
+    "@pilot/overlay": "workspace:^",
+    "usepilot-glass": "workspace:^"
   },
   "devDependencies": {
     "preact": "^11.2.0"

@@ -70,7 +70,7 @@ Both ways use the same SVG filter and the same map, drawn on a canvas for each e
 
 ## How the script notices a change
 
-As the shaders lab: `--glass` turned on or off is a change to a `<style>` element (Pilot adds a declaration), so a `MutationObserver` on the page has it look again; the settings are read from each glass element's computed style every frame, so Pilot's value changes (written through the CSSOM) and CSS transitions show at once.
+As the shaders lab: `--glass` turned on or off is a change to a `<style>` element (Pilot adds a declaration), so a `MutationObserver` on the page has it look again; the settings are read from each glass element's computed style every frame, so Pilot's value changes (written through the CSSOM) and CSS transitions show at once: the settings are registered with their types (`CSS.registerProperty`, as `@property` does), so a `transition` on them interpolates (`transition: --glass-highlight 0.3s` with a `:hover`), in Chrome, Safari and Firefox. `--glass` itself switches at once. What the map holds (depth, lip, stroke, angle, shadow) is a new map, drawn again every frame while the last one took at most 4 ms (and the frame's maps leave room), else at most every 50 ms: a card's takes about 1 ms, so an angle transitioned glides; a large panel's stays at 20 a second (every frame, the page stuttered). The map's canvas is kept in memory (`willReadFrequently`): Chrome's, on the GPU, took 4 to 14 ms to read back as a PNG.
 
 ## Many glasses
 

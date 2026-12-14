@@ -32,6 +32,9 @@ importers:
       '@pilot/overlay':
         specifier: workspace:^
         version: link:../../packages/overlay
+      usepilot-glass:
+        specifier: workspace:^
+        version: link:../../packages/glass
     devDependencies:
       preact:
         specifier: ^11.2.0

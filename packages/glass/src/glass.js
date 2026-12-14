@@ -172,6 +172,14 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     return `${rows.map((row) => `${row.map((v) => +(v * brightness).toFixed(4)).join(' ')} 0 0`).join('  ')}  0 0 0 1 0`;
   }
 
+  // How often a map is drawn again: every frame when its last one took at most CHEAP_MAP ms and the frame's
+  // maps so far, every glass's, leave room (MAP_BUDGET ms), else at most every MAP_EVERY ms.
+  const CHEAP_MAP = 4;
+  const MAP_BUDGET = 6;
+  const MAP_EVERY = 50;
+  /** This frame's maps so far, in ms. */
+  let mapSpent = 0;
+
   /** The far edge's light, as a share of the lit edge's. */
   const FAR_LIGHT = 0.5;
 
@@ -187,7 +195,9 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     const mh = Math.max(2, Math.round(height * fit));
     mapCanvas.width = mw;
     mapCanvas.height = mh;
-    const ctx = mapCanvas.getContext('2d');
+    // read back as a PNG each time: kept in memory (Chrome's canvas on the GPU took 4 to 14 ms to read and
+    // encode a card's map, 0.6 ms so; an angle transitioned redrew it at a few frames a second)
+    const ctx = mapCanvas.getContext('2d', { willReadFrequently: true });
     const image = ctx.createImageData(mw, mh);
     const data = image.data;
 
@@ -661,6 +671,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       this.mapKey = '';
       this.filterKey = '';
       this.mapAt = 0;
+      this.mapCost = 0;
       element.setAttribute(HOST, String(this.number));
 
       this.filter = document.createElementNS(SVG_NS, 'filter');
@@ -1109,11 +1120,18 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       const region = { width: lens.x + width + reach, height: lens.y + height + reach };
 
       const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow].join('|');
-      if (mapKey !== this.mapKey && now - this.mapAt > 50) {
+      // The map again (a setting it holds changed: a field dragged, a transition): every frame while it's cheap
+      // (a button, a card: an angle or a stroke transitioned glides), else at most every MAP_EVERY ms (a large
+      // panel's took a frame's worth; drawn every frame, the page stuttered). Its cost is timed each time.
+      const cheap = this.mapCost <= CHEAP_MAP && mapSpent + this.mapCost <= MAP_BUDGET;
+      if (mapKey !== this.mapKey && (cheap || now - this.mapAt > MAP_EVERY)) {
+        const start = performance.now();
         this.mapKey = mapKey;
         this.mapAt = now;
         this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow });
         this.filterKey = '';
+        this.mapCost = performance.now() - start;
+        mapSpent += this.mapCost;
       }
       // The filter is rebuilt when the glass changes shape or settings, never when it only moves (dragged,
       // scrolled, the page reflowed): the window moves with it, and the lens stays where it is in it.
@@ -1347,6 +1365,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     }
 
     const tick = (now) => {
+      mapSpent = 0;
       if (scanQueued) {
         scanQueued = false;
         scan();

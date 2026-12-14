@@ -1,3 +1,4 @@
+import { GLASS_SETTINGS } from "../glass/glass.ts";
 import { describe, expect, it } from "vitest";
 import { formatShorthand, parseEasing, parsePropertyName, parseShorthand, parseTime, parseTransitionProperty, stepTime } from "./transition.ts";
 
@@ -48,5 +49,28 @@ describe("transition's values", () => {
     expect(parsePropertyName("none")).toBeNull();
     expect(parsePropertyName("two words")).toBeNull();
     expect(parseEasing("cubic-bezier(0.4,  0, 0.2, 1)")).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
+  });
+});
+
+describe("glass in the property select", () => {
+  const glass = { name: "glass", duration: "300ms", easing: "ease-out", delay: "", behavior: "" };
+
+  it("is written as every glass setting, with the same timing", () => {
+    const written = formatShorthand([glass]);
+    expect(written.split(", ")).toHaveLength(GLASS_SETTINGS.length);
+    expect(written).toContain("--glass-angle 300ms ease-out");
+    expect(written).not.toMatch(/(^|, )glass /);
+  });
+
+  it("is read back as one, among the others, in any order", () => {
+    const shuffled = [...GLASS_SETTINGS].reverse().map((s) => `${s.property} 300ms ease-out`).join(", ");
+    expect(parseShorthand(`opacity 150ms, ${shuffled}`)).toEqual([{ name: "opacity", duration: "150ms", easing: "", delay: "", behavior: "" }, glass]);
+    expect(parseShorthand(formatShorthand([glass]))).toEqual([glass]);
+  });
+
+  it("stays as it is when only some settings transition, or their timings differ", () => {
+    expect(parseShorthand("--glass-angle 300ms")).toEqual([{ name: "--glass-angle", duration: "300ms", easing: "", delay: "", behavior: "" }]);
+    const uneven = GLASS_SETTINGS.map((s, i) => `${s.property} ${i ? 300 : 200}ms`).join(", ");
+    expect((parseShorthand(uneven) as unknown[]).length).toBe(GLASS_SETTINGS.length);
   });
 });

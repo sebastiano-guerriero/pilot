@@ -38,6 +38,7 @@ import {
   type Timing,
   TIMINGS,
   TRANSITION_PROPERTIES,
+  collapseGlass,
 } from "./transition.ts";
 
 const CUSTOM = "custom";
@@ -99,7 +100,7 @@ function read(props: PropertyEditorProps) {
   const shorthand = parseShorthand(declaredOf(props, SHORTHAND));
   const names = shorthand ? null : parseTransitionProperty(declaredOf(props, PROPERTY));
   const items: Item[] | "none" =
-    shorthand ?? (names === "none" ? "none" : (names ?? []).map((name) => ({ name, duration: "", easing: "", delay: "", behavior: "" })));
+    shorthand ?? (names === "none" ? "none" : collapseGlass((names ?? []).map((name) => ({ name, duration: "", easing: "", delay: "", behavior: "" }))));
   const pageShorthand = !!pageOf(props, SHORTHAND);
   const row = (t: Timing) => (isOwn(props, t) ? declaredOf(props, t) : pageShorthand ? "" : pageOf(props, t));
   return { items, row };

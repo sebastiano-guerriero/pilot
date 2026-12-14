@@ -1,4 +1,4 @@
-/* The glass demo (glass.html): a picture and lines to see the glass over. No glass is set here: Pilot sets it. */
+/* The glass demo (glass.html): a picture and lines to see the glass over. The card and the pill aren't glass: Pilot makes them. */
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0d0719; color: #fff; }
 
@@ -14,6 +14,11 @@ body { margin: 0; font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe
 .card-text { margin: 0 0 24px; opacity: 0.9; }
 .card-text code { padding: 1px 6px; border-radius: 4px; background: rgb(0 0 0 / 0.3); font-size: 14px; }
 .card-button { padding: 10px 18px; border: 0; border-radius: 999px; background: #fff; color: #2c1747; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* Glass set in the page's CSS, with a hover: the settings transition (the script registers them with their types). */
+.scene { gap: 32px; }
+.hover-glass { --glass: liquid; --glass-angle: 30deg; --glass-highlight: 0.4; --glass-stroke: 1px; --glass-shadow: 0.3; padding: 18px 44px; border: 0; border-radius: 999px; background-color: rgb(255 255 255 / 0.06); color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: --glass-angle 0.6s ease, --glass-highlight 0.6s ease, --glass-stroke 0.6s ease, --glass-shadow 0.6s ease; }
+.hover-glass:hover { --glass-angle: 210deg; --glass-highlight: 1; --glass-stroke: 2px; --glass-shadow: 0.8; }
 
 /* Straight lines and big type show the bend best. */
 .lines { position: relative; min-height: 70vh; display: grid; place-items: center; overflow: hidden; background: repeating-linear-gradient(90deg, #111 0 14px, #f2efe6 14px 28px); }
