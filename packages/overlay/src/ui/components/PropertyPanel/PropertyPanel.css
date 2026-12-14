@@ -88,13 +88,50 @@
     }
   }
 
+  /* The rows scroll inside the frame, between the header and the footer, as the dialog's list does
+     (PropertyDialog.css, .properties-frame): the frame holds the fades and the thumb. */
+  .panel-rows-frame {
+    position: relative;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
   .panel-rows {
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    /* No native scrollbar: ScrollThumb draws one over the edge. */
+    scrollbar-width: none;
     padding: 12px 16px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .panel-rows::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Rows fade out over 12px (their padding: nothing fades when they don't scroll) as they scroll under the header
+     and the footer, as the dialog's do. Separate elements, so what opens out of the rows (a select's menu) isn't cut. */
+  .fade {
+    position: absolute;
+    /* 1px in from each side: the panel's inset ring stays drawn over. */
+    left: 1px;
+    right: 1px;
+    height: 12px;
+    pointer-events: none;
+  }
+
+  .fade[data-edge="top"] {
+    top: 0;
+    background: linear-gradient(to bottom, var(--plt-color-background), transparent);
+  }
+
+  .fade[data-edge="bottom"] {
+    bottom: 0;
+    background: linear-gradient(to top, var(--plt-color-background), transparent);
   }
 
   /* Help under the rows: the property dialog's footer (PropertyDialog.css),

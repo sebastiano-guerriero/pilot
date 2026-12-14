@@ -4,6 +4,7 @@ import { createPortal } from "preact/compat";
 import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
+import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { panelRoom, toolbarBox } from "../../toolbarSpot.ts";
 import { isZoomed, pointerOnScreen, screenRect, toScreen, windowBox, zoomOf } from "../../../dom/zoom.ts";
 
@@ -126,11 +127,15 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   // Dragged by hand: where it was put, on screen, and how tall it could be then. From then on it's on its own: the
   // dialog moving (dragged, scrolled) no longer moves it, until it's closed (the owner's call, 2026-12-14: it followed
   // the dialog from wherever it was dropped, far away). It stays where it was put in the window, as a panel of its own.
-  const [placed, setPlaced] = useState<{ x: number; y: number; maxHeight: number } | null>(null);
+  // Once the window's size changes, it's held clear of the toolbar again (stuck above it when in line with it, else at
+  // the window's bottom), as where it opens: dropped over the toolbar was by hand, a window resize isn't (the owner's
+  // call, 2026-12-14). Back at the size it was dropped at, it's where it was dropped.
+  const [placed, setPlaced] = useState<{ x: number; y: number; maxHeight: number; window: { width: number; height: number } } | null>(null);
   const drag = useRef<{ x: number; y: number; from: { x: number; y: number }; maxHeight: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   // How far it was moved from its row where it opened (clear of the toolbar, on screen), kept (`lift`, below).
-  const lift = useRef<number | null>(null);
+  const lift = useRef<{ by: number; window: string } | null>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   useLayoutEffect(() => {
@@ -191,20 +196,28 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   // Where it opens only: how far it was moved from its row then, to clear the toolbar or the window's bottom, is kept,
   // so it follows the dialog (dragged, scrolled) as one piece, instead of staying put until the dialog is far enough
   // from the toolbar or the edge (the owner's call, 2026-12-14). Taken once it's measured (its first frame has no
-  // height yet). After that, only leaving the window holds it at the edge.
+  // height yet), and again when the window's size changes: the toolbar and the window's bottom have moved, so it's
+  // held clear of them again (the owner's call, 2026-12-14: undragged, it stayed under the toolbar after a resize).
+  // After that, only leaving the window holds it at the edge.
   const liveLift = onScreenY(top, roomAt(baseX)) - top;
-  if (lift.current === null && height > 0) lift.current = liveLift;
-  top += lift.current ?? liveLift;
+  const windowNow = `${vw}x${vh}`;
+  if (height > 0 && (lift.current === null || lift.current.window !== windowNow)) lift.current = { by: liveLift, window: windowNow };
+  top += lift.current?.by ?? liveLift;
   const [left0, top0] = [left, top];
   // On screen, then the drag, then on screen again: a row scrolled out of the window holds the panel at
   // the edge, and a drag from there must move it at once (added before, it went into the part held off).
   const base = { x: baseX, y: onScreenY(top, roomAt(baseX, false)) };
   const wanted = placed ?? base;
   left = onScreenX(wanted.x);
-  top = onScreenY(wanted.y, roomAt(left, false));
-  // As tall as where it opened allows (its rows scroll); dragged, as tall as it could be then: moving never resizes it.
+  const resized = !!placed && (placed.window.width !== vw || placed.window.height !== vh);
+  const placedRoom = roomAt(left, resized);
+  // As tall as where it opened allows (its rows scroll); dragged, as tall as it could be then: moving never resizes
+  // it, a window too short for it does.
   const room = roomAt(baseX);
-  const maxHeight = placed ? placed.maxHeight : Math.max(0, room.bottom - room.top - 2 * EDGE);
+  const maxHeight = placed
+    ? Math.min(placed.maxHeight, Math.max(0, placedRoom.bottom - placedRoom.top - 2 * EDGE))
+    : Math.max(0, room.bottom - room.top - 2 * EDGE);
+  top = placed ? Math.min(Math.max(placedRoom.top + EDGE, wanted.y), Math.max(placedRoom.top + EDGE, placedRoom.bottom - EDGE - Math.min(height, maxHeight))) : onScreenY(wanted.y, roomAt(left, false));
   // Drawn in the page, in the dialog's PageAnchor (a portal to its panel layer): the browser scrolls it with
   // the page, no lag. Its spot is worked out in the window, then taken from the anchor's. Fixed instead while
   // it's held on screen (the row or the dialog scrolled out of the window), as the dialog is: in the page it
@@ -275,7 +288,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     const at = pointerOnScreen(e);
     const x = Math.min(Math.max(EDGE, d.from.x + at.x - d.x), vw - EDGE - WIDTH);
     const y = Math.min(Math.max(EDGE, d.from.y + at.y - d.y), Math.max(EDGE, vh - EDGE - height));
-    setPlaced({ x, y, maxHeight: d.maxHeight });
+    setPlaced({ x, y, maxHeight: d.maxHeight, window: { width: vw, height: vh } });
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -320,8 +333,15 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
         </div>
       )}
       {above}
-      <div class="panel-rows">
-        <ParentPanel.Provider value={self}>{children}</ParentPanel.Provider>
+      {/* Its rows scroll between the header and the footer as the dialog's do (PropertyDialog's .properties-frame):
+          fades at their edges and Pilot's thumb, no native scrollbar (the owner's ask, 2026-12-14). */}
+      <div class="panel-rows-frame">
+        <div class="panel-rows" ref={rowsRef}>
+          <ParentPanel.Provider value={self}>{children}</ParentPanel.Provider>
+        </div>
+        <div class="fade" data-edge="top" aria-hidden="true" />
+        <div class="fade" data-edge="bottom" aria-hidden="true" />
+        <ScrollThumb target={rowsRef} />
       </div>
       {footer && (
         <footer class="footer" aria-live="polite">
