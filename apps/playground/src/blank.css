@@ -33,10 +33,23 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  position: relative;
+}
+
+.buttons::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  pointer-events: none;
 }
 
 .circle {
-  display: block;
+  display: grid;
+  place-items: center;
+  color: inherit;
   width: 40px;
   height: 40px;
   padding: 0;
@@ -46,6 +59,91 @@ body {
   cursor: pointer;
 }
 
-.circle:hover {
+.circle > svg,
+.circle:not(.circle--tinted)::after {
+  grid-area: 1 / 1;
+}
+
+.circle > svg {
+  display: block;
+}
+
+.circle:not(.circle--tinted)::after {
+  content: "";
+  position: relative;
+  z-index: 2;
+}
+
+.circle--transparent {
+  background: transparent;
+  color: #71717a;
+}
+
+.circle--tinted {
+  background: #ffffff17;
+  position: relative;
+  --glass: liquid;
+  --glass-refraction: 24px;
+  --glass-depth: 16px;
+  --glass-lip: 0;
+  --glass-dispersion: 0;
+  --glass-blur: 0px;
+  --glass-saturation: 1;
+  --glass-angle: 0deg;
+  --glass-highlight: 0.2;
+  --glass-shadow: 0;
+  --glass-stroke: 1px;
+}
+
+/* The item holding the colored circles, under its button. */
+.behind-glass {
+  position: relative;
+}
+
+/* Colored blobs behind the button (the glass bends what's behind it, not what's inside), blurred into one soft
+   field that fills the button's circle, as in a gradient sphere. Clipped to the circle. */
+.orbs {
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  background: #c084fc;
+}
+
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(5px);
+}
+
+.orb--yellow {
+  width: 28px;
+  height: 28px;
+  top: -6px;
+  left: -6px;
+  background: #fcd34d;
+}
+
+.orb--pink {
+  width: 26px;
+  height: 26px;
+  top: 2px;
+  right: -8px;
+  background: #f9a8d4;
+}
+
+/* Past the bottom edge, where the glass bends most: the rim stretches it along the curve. */
+.orb--blue {
+  width: 30px;
+  height: 30px;
+  bottom: -12px;
+  left: 50%;
+  translate: -50% 0;
+  background: #3b82f6;
+}
+
+.circle:not(.circle--tinted):hover {
   background: #52525b;
 }
