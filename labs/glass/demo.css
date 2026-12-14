@@ -218,3 +218,14 @@ code { color: #cfcfcf; }
 .tuner-row.is-set .tuner-name { color: #1cf69e; }
 .tuner input[type='range'] { width: 100%; }
 .tuner pre { white-space: pre-wrap; color: #bbb; background: #0e0e0e; padding: 8px; border-radius: 6px; }
+
+/* Phones and narrow windows: the scenes alone, one or two across (the panel needs a mouse anyway) */
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .tuner { display: none; }
+  .scenes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  main { padding: 12px; }
+  .scenes { grid-template-columns: minmax(0, 1fr); }
+}
