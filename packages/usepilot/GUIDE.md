@@ -131,7 +131,7 @@ To choose the widths yourself, start the search with a **width modifier**:
 - While a property is in use, the ruler shows bars for where its values apply: green where your edit goes.
 - The ruler isn't there while the page is zoomed in: back at 100% (**Cmd/Ctrl + 0**), it is.
 
-Modifiers stay set across selections until you remove them (the pill's ×, or Backspace at the start of the search). Click **default** in the pill row to go back to no modifiers without losing them. Edits for widths other than the window's don't show on the page until you resize into them.
+Modifiers stay set across selections until you remove them (the pill's ×, or Backspace at the start of the search). Click **default** in the pill row to go back to no modifiers without losing them. It keeps `before:`, `after:` and `placeholder:`, since they say which part you're editing: with `dark:before`, **default** is the `::before` without dark; with `after` alone, there's no **default**. Edits for widths other than the window's don't show on the page until you resize into them.
 
 ## Hover, focus, dark mode and other states
 

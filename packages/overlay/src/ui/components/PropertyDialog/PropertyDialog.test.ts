@@ -594,6 +594,28 @@ describe("width chip", () => {
     history.clear();
   });
 
+  it("before/after alone: no default (nothing to drop); with other modifiers, default keeps the pseudo-element", () => {
+    const history = new EditHistory();
+    mountWithWidths(history);
+    const defaultPill = () => container.querySelector('.pill[data-pill="default"]') as HTMLButtonElement | null;
+    type("after:opacity");
+    expect(label()).toBe("after");
+    expect(defaultPill()).toBeNull();
+    // With dark too: default is the ::after without dark.
+    act(() => (container.querySelector('.pill[data-pill="modifiers"] .pill-remove') as HTMLButtonElement).click());
+    type("dark:after:opacity");
+    expect(label()).toBe("dark:after");
+    act(() => defaultPill()?.click());
+    act(() => (container.querySelector('[data-editor="opacity"] .stub') as HTMLButtonElement).click());
+    // For the ::after, not the element (with the `content` that makes it show, as any edit of it), and not for dark.
+    expect(history.changes().map((c) => [c.property, c.value, c.states ?? null])).toEqual([
+      ["content", '""', ["after"]],
+      ["opacity", "0.5", ["after"]],
+    ]);
+    expect(label()).toBe("dark:after");
+    history.clear();
+  });
+
   it("a change made with state pills is for those states", () => {
     const history = new EditHistory();
     mountWithWidths(history);

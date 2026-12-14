@@ -2,6 +2,7 @@ import { actionsBox } from "../SelectionActions/SelectionActions.tsx";
 import { isModifierQuery } from "../../../search/modifiers.ts";
 import { usedModifiers } from "../../../search/used.ts";
 import { type ElementState, type WidthRange, isPseudoElement } from "@pilot/protocol";
+import { defaultStates } from "../../../edits/states.ts";
 import { Component, type ComponentChildren, Fragment } from "preact";
 import { type Declared, conditionValue, declaredValue, isFromReset } from "../../../dom/declared.ts";
 import { type Condition, conditionKey } from "../../../edits/condition.ts";
@@ -212,8 +213,10 @@ export function PropertyDialog({
   // The window's width: with no chip, where each property's edits go (the rule that applies there).
   const windowWidth = viewportWidth ?? window.innerWidth;
   // The modifiers edits are for: the pill's, or none while `default` is on (the element with no modifier,
-  // its fields following the rule that applies at the window's width; a width modifier drops that).
-  const states = defaultState ? NO_STATES : pillStates;
+  // its fields following the rule that applies at the window's width; a width modifier drops that), but for its
+  // pseudo-element, which says which box is edited (defaultStates).
+  const keptStates = useMemo(() => defaultStates(pillStates), [pillStates]);
+  const states = defaultState ? keptStates : pillStates;
   const widths = defaultState ? null : pillWidths;
   const condition = defaultState ? null : pillCondition;
   const conditionId = conditionKey(condition);
