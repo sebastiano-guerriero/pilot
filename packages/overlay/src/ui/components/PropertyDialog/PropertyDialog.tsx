@@ -20,7 +20,9 @@ import { focusablesIn } from "../../focusable.ts";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { px } from "../../px.ts";
-import { toolbarBox } from "../../toolbarSpot.ts";
+import { type Box, panelRoom, toolbarBox } from "../../toolbarSpot.ts";
+
+export { type Box, panelRoom };
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
@@ -849,29 +851,6 @@ export function dialogSpot(
   const actions = actionsBox(new DOMRect(anchor.left, anchor.top, anchor.right - anchor.left, 0), 1, viewportWidth);
   const top = actions.inside ? actions.bottom + GAP : anchor.top;
   return { left: viewportWidth - GAP - width + scroll.x, top: top + scroll.y };
-}
-
-/** A box in viewport px: the toolbar's, which panels stay clear of (`toolbarBox()`). */
-export interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-/**
- * The room a panel `width` wide at `left` has, top to bottom (viewport px):
- * the window's, less the toolbar's side when they're in line (across, the
- * toolbar's box in the panel's). With the toolbar in the window's lower half
- * (where it starts), what's above it; in the upper half, what's below it. So
- * a panel never sits under the toolbar: it moves up (or down) clear of it,
- * and shorter when it doesn't fit (it scrolls). Before, it could open under
- * the toolbar, and the toolbar covered it.
- */
-export function panelRoom(left: number, width: number, viewport: { width: number; height: number }, toolbar?: Box | null): { top: number; bottom: number } {
-  const all = { top: 0, bottom: viewport.height };
-  if (!toolbar || width <= 0 || left + width <= toolbar.left || left >= toolbar.right) return all;
-  return (toolbar.top + toolbar.bottom) / 2 > viewport.height / 2 ? { top: 0, bottom: toolbar.top } : { top: toolbar.bottom, bottom: viewport.height };
 }
 
 /** How tall a panel may be in `room`, 8px from its edges. */
