@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glass, far down a long page</title>
+    <script src="glass/glass.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; color: #1a1a1a; }
+      /* the whole page is the backdrop (the nearest box that paints a background): its copy is as long as the page */
+      .page { position: relative; background: repeating-linear-gradient(90deg, #111 0 12px, #f2f2f2 12px 24px); }
+      /* a section of its own: its copy is only as tall as it */
+      .section { position: absolute; left: 0; right: 0; height: 400px; background: repeating-linear-gradient(0deg, #2a4bd7 0 10px, #f7d046 10px 20px); }
+      .mark { position: absolute; left: 16px; padding: 2px 8px; background: white; font-weight: 600; }
+      .glass { --glass: liquid; position: absolute; width: 240px; height: 140px; border-radius: 32px; background: rgb(255 255 255 / 0.06); display: grid; place-items: center; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main class="page" id="page"></main>
+    <script>
+      // ?length=50000: the page's height in px. A glass over the page and one over a section of its own, at the
+      // top, the middle and near the bottom; #top, #middle, #bottom scroll to each.
+      const length = Number(new URLSearchParams(location.search).get('length') ?? 50000);
+      const page = document.getElementById('page');
+      page.style.height = `${length}px`;
+      const spots = { top: 100, middle: Math.round(length / 2), bottom: length - 500 };
+      for (const [name, y] of Object.entries(spots)) {
+        page.insertAdjacentHTML('beforeend', `
+          <div class="mark" id="${name}" style="top: ${y - 40}px">${name}, ${y}px down</div>
+          <div class="glass" style="top: ${y}px; left: 80px">over the page</div>
+          <div class="section" style="top: ${y - 40}px; left: 480px">
+            <div class="glass" style="top: 80px; left: 80px">over a section</div>
+          </div>`);
+      }
+    </script>
+  </body>
+</html>

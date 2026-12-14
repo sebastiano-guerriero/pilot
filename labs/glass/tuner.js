@@ -190,7 +190,13 @@ setInterval(() => (count.textContent = String(++n % 100)), 1000);
 
 const scroller = document.querySelector('#scroller');
 let direction = 1;
+// Held while someone scrolls it, and for a while after: a scroll set by a script in the middle of a trackpad's
+// takes the list back to where the script put it (Safari, Firefox), and the list jumps.
+let heldUntil = 0;
+const hold = () => (heldUntil = performance.now() + 2000);
+for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) scroller.addEventListener(type, hold, { passive: true });
 setInterval(() => {
+  if (performance.now() < heldUntil) return;
   scroller.scrollTop += direction;
   if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) direction = -1;
   if (scroller.scrollTop <= 0) direction = 1;

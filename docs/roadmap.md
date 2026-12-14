@@ -151,7 +151,10 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [ ] Not shown in the copy: the caret, a selection and the focus ring (it can't take the focus), and a file field's file
   - [x] Glass in Safari over animations: the copy takes the page's animated values each frame instead of animating (Safari dropped the filter over any animation), and each glass is a layer of its own (a change anywhere on the page filtered every glass again)
   - [ ] Many glasses in Safari over moving content: its filter runs on the processor, each time what's behind changes (10 glasses all over moving content: 13 fps, Chrome 30; each step limited to the glass took it from 8, the look unchanged). To try: what's behind followed at half the frame rate, or a cheaper look in Safari
-  - [ ] Safari's size ceiling for a filter: a glass far down a very long page may reach it (the filter region starts at the copy's corner). Not tried yet
+  - [x] Safari's size ceiling for a filter: never reached, since only the window around a glass is filtered (a page 2 million px long, the same to the pixel in every browser)
+  - [x] A list behind a glass in step with its copy in Safari: the script scrolls it by the wheel's and the trackpad's moves (Safari's own scrolling ran ahead of the copy)
+  - [ ] The same on phones (touch scrolling) and for a scroll bar dragged or the keyboard in Safari
+  - [x] A glass near a scrolling box's edge no longer makes it scroll sideways
 
 ## Handoff
 

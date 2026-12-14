@@ -44,6 +44,7 @@
   // stays to compare, with ?glass=live: it also bends what the glass element paints itself (its background,
   // ring and shadow), which CSS can't keep out of its backdrop.
   const LIVE = forced === 'live' && BLINK;
+  const SCROLL_IN_STEP = new URLSearchParams(location.search).get('glass-scroll') !== 'async';
   /** Safari (and every browser on iOS): its filter coordinates need the box it measures (see the filter). */
   const WEBKIT = !BLINK && !/Firefox\//.test(navigator.userAgent);
 
@@ -67,6 +68,12 @@
   const BASE_CSS = `
 :where([${HOST}]) { position: relative; isolation: isolate; }
 .glass-layer, .glass-tint { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+/* The window reaches past the glass, and a glass near the edge of a box that scrolls made it scroll sideways.
+   Layout containment has what reaches out count as drawn, not as content to scroll to (Chrome, Safari), and
+   clips nothing: Safari feeds a filter only what a clip shows (an overflow clip here darkened the rim).
+   Firefox still counts it: there the layer clips (a clip margin, to keep the frost's edge, counts again). */
+.glass-layer { contain: layout; }
+${!BLINK && !WEBKIT ? '.glass-layer { overflow: clip; }' : ''}
 /* Clipped to the glass by clip-path, set by the script: Safari feeds a filter only the part of the copy an
    overflow clip shows, and the frost reaches just beyond it. */
 /* The window: the glass and as far around it as the bend and the frost reach, filtered. It's clipped, so the
@@ -532,6 +539,41 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   }
   const glasses = new Map();
 
+  /**
+   * Safari: a box scrolled behind a glass is scrolled by the script, by the wheel's (the trackpad's) moves, so
+   * it moves in the same frame as its copy. Safari scrolls it on a thread of its own, frames ahead of the page,
+   * and the copy, moved in the page's next frame, trailed it while it scrolled. The trackpad's momentum comes
+   * as wheel events too; at the box's end the wheel is Safari's again (the page scrolls on, no bounce in the
+   * box). Rejected: a background fixed to the window inside the box, meant to have Safari scroll it with the
+   * page's frames: it still trailed. `?glass-scroll=async` leaves Safari's own scrolling, to compare.
+   */
+  const inStep = new WeakSet();
+  function scrollInStep(box) {
+    if (inStep.has(box)) return;
+    inStep.add(box);
+    box.addEventListener('wheel', (event) => {
+      if (event.defaultPrevented || event.ctrlKey) return; // a box inside took it, or a pinch
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientHeight : 1;
+      const dx = event.deltaX * unit;
+      const dy = event.deltaY * unit;
+      const can = (element) =>
+        (dy < 0 && element.scrollTop > 0) || (dy > 0 && element.scrollTop + element.clientHeight < element.scrollHeight - 1) ||
+        (dx < 0 && element.scrollLeft > 0) || (dx > 0 && element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+      // a box inside that scrolls that way scrolls itself
+      for (let node = event.target; node instanceof Element && node !== box; node = node.parentElement) {
+        if (node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1) {
+          const { overflowX, overflowY } = getComputedStyle(node);
+          if (/auto|scroll/.test(overflowX + overflowY) && can(node)) return;
+        }
+      }
+      if (!can(box)) return;
+      event.preventDefault();
+      box.scrollLeft += dx;
+      box.scrollTop += dy;
+      glasses.forEach((glass) => glass.syncScroll());
+    }, { passive: false });
+  }
+
   function readSettings(style) {
     const settings = {};
     for (const setting of SETTINGS) {
@@ -912,6 +954,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
 
     syncScroll() {
       for (const [original, twin] of this.scrolled ?? []) {
+        if (WEBKIT && SCROLL_IN_STEP) scrollInStep(original);
         twin.scrollTop = original.scrollTop;
         twin.scrollLeft = original.scrollLeft;
       }
