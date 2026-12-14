@@ -552,6 +552,25 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
    * canvas of its own (`painted`), drawn from the original every frame: a clone would only show its first
    * frame, or nothing.
    */
+  /**
+   * How much the page is scaled at `element`, on screen (`rect`, its box there) against its own px: Pilot's zoom
+   * scales the body, a page may scale an ancestor. What's measured on screen is divided by it before it's written
+   * inside: the copy placed with the screen's numbers landed that many times too far, and too large.
+   */
+  function scaleOf(element, rect) {
+    // whole px: off by less than one, it isn't scaled (a box 40.4px wide isn't 1% larger)
+    const rounded = element.offsetWidth;
+    if (!(rounded > 0) || !(rect.width > 0) || Math.abs(rect.width - rounded) < 1) return 1;
+    // its exact width, border box, for the exact scale
+    const style = getComputedStyle(element);
+    let own = parseFloat(style.width);
+    if (!Number.isFinite(own)) own = rounded;
+    else if (style.boxSizing !== 'border-box') {
+      own += parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    }
+    return own > 0 ? rect.width / own : 1;
+  }
+
   function copyOf(source, twins = new WeakMap()) {
     const scrolled = [];
     const media = [];
@@ -845,10 +864,12 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       const source = backdropSourceOf(this.element);
       const made = copyOf(source);
       const rect = source.getBoundingClientRect();
+      // the copy's size in the page's own px, not the screen's: a page scaled (a zoom, a scaled ancestor) scales it
+      const scale = scaleOf(source, rect);
       const isBody = source === document.body;
       // the body may be shorter than what it holds: the copy is as tall as the page
-      const height = isBody ? Math.max(rect.height, document.documentElement.scrollHeight) : rect.height;
-      return { source, made, width: rect.width, height, background: isBody ? pageBackground() : '' };
+      const height = isBody ? Math.max(rect.height, document.documentElement.scrollHeight) / scale : rect.height / scale;
+      return { source, made, width: rect.width / scale, height, background: isBody ? pageBackground() : '' };
     }
 
     putCopy({ source, made, width, height, background }) {
@@ -1195,8 +1216,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // the glass's size: the element's border box (live), or the layer inside its border (copy)
       const own = this.element.getBoundingClientRect();
       const layerBox = LIVE ? own : this.layer.getBoundingClientRect();
-      const width = LIVE ? own.width : this.layer.clientWidth;
-      const height = LIVE ? own.height : this.layer.clientHeight;
+      const width = LIVE ? own.width / scaleOf(this.element, own) : this.layer.clientWidth;
+      const height = LIVE ? own.height / scaleOf(this.element, own) : this.layer.clientHeight;
       if (!width || !height) return;
       // the corners in px: a percentage is of the glass's size (`50%` on a circle)
       const corner = (value) => {
@@ -1221,9 +1242,11 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
           this.frame = frame;
           Object.assign(this.window.style, { left: `${-reach}px`, top: `${-reach}px`, width: `${width + 2 * reach}px`, height: `${height + 2 * reach}px` });
         }
+        // measured on screen, placed in the glass's own px: divided by how much the page is scaled there
+        const scale = scaleOf(this.layer, layerBox);
         const sourceBox = this.source.getBoundingClientRect();
-        const left = Math.round(sourceBox.left - layerBox.left) + reach;
-        const top = Math.round(sourceBox.top - layerBox.top) + reach;
+        const left = Math.round((sourceBox.left - layerBox.left) / scale) + reach;
+        const top = Math.round((sourceBox.top - layerBox.top) / scale) + reach;
         if (left !== this.left || top !== this.top) {
           this.left = left;
           this.top = top;

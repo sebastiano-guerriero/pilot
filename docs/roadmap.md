@@ -161,6 +161,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [ ] A list behind a glass in step for a scroll bar dragged or the keyboard in Safari
   - [ ] A line along the rim on an Android phone, from the far side of the glass's surroundings (a lime line from the row below a glass near a list's top edge): not seen on a Mac, in Chrome's software or GPU drawing; an invisible fill around the glass didn't fix it
   - [x] A glass near a scrolling box's edge no longer makes it scroll sideways
+  - [x] Glass in a scaled page (Pilot's zoom, a page scaling an ancestor): the copy measured on screen is placed and sized in the page's own px (`scaleOf()`), so it looks the same at any zoom. Placed with the screen's numbers, it landed that many times too far and too large
 
 ## Handoff
 
