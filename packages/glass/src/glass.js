@@ -1430,6 +1430,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     const made = [];
     for (const element of wanted) {
       if (glasses.has(element)) continue;
+      prepare();
       const glass = new Glass(element);
       glasses.set(element, glass);
       made.push(glass);
@@ -1437,8 +1438,19 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     recopyAll(made);
   }
 
-  function start() {
-    registerProperties();
+  /**
+   * What the script adds to the page, added with the first glass, not before: a page without glass (or not yet)
+   * is left as it is. Its stylesheet, the element its filters go in, and (copy only) the probe that has videos
+   * and canvases drawn into the copies, an element of its own out of the page's tree (in a shadow root, so
+   * changing it isn't a change to the page) that changes width every frame while there's something to draw,
+   * to have a resize observer run after the page's frame callbacks (where it draws its canvases) and before
+   * the paint.
+   */
+  let prepared = false;
+  let probe;
+  function prepare() {
+    if (prepared) return;
+    prepared = true;
     const base = document.createElement('style');
     base.setAttribute(OWN, '');
     base.textContent = BASE_CSS;
@@ -1448,6 +1460,25 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     svgRoot.setAttribute('aria-hidden', 'true');
     document.head.append(base);
     document.body.append(svgRoot);
+    if (!LIVE) {
+      const host = document.createElement('div');
+      host.setAttribute(OWN, '');
+      host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict;';
+      probe = host.attachShadow({ mode: 'closed' }).appendChild(document.createElement('div'));
+      probe.style.height = '1px';
+      new ResizeObserver(() => {
+        const writes = [];
+        glasses.forEach((glass) => glass.planFields(writes));
+        for (const write of writes) write();
+        glasses.forEach((glass) => glass.paint());
+      }).observe(probe);
+      document.body.append(host);
+    }
+  }
+
+  function start() {
+    // the settings' types first, so their transitions and values work before anything is glass
+    registerProperties();
 
     let scanQueued = true;
     const queueScan = () => (scanQueued = true);
@@ -1488,26 +1519,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     // a scrolled container behind the glass scrolls its copy too
     if (!LIVE) document.addEventListener('scroll', () => glasses.forEach((glass) => glass.syncScroll()), { capture: true, passive: true });
 
-    // Videos and canvases are drawn into the copy after the page's frame callbacks (where it draws its
-    // canvases) and before the paint: a resize observer runs then. An element of the script's own, out of the
-    // page's tree (in a shadow root, so changing it isn't a change to the page), changes width every frame
-    // while there's something to draw, to have it run.
+    // videos and canvases into the copies: the probe (prepare) changes width every frame there's something to draw
     let flip = false;
-    let probe;
-    if (!LIVE) {
-      const host = document.createElement('div');
-      host.setAttribute(OWN, '');
-      host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict;';
-      probe = host.attachShadow({ mode: 'closed' }).appendChild(document.createElement('div'));
-      probe.style.height = '1px';
-      new ResizeObserver(() => {
-        const writes = [];
-        glasses.forEach((glass) => glass.planFields(writes));
-        for (const write of writes) write();
-        glasses.forEach((glass) => glass.paint());
-      }).observe(probe);
-      document.body.append(host);
-    }
 
     const tick = (now) => {
       mapSpent = 0;

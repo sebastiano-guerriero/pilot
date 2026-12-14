@@ -12,6 +12,7 @@ beforeEach(() => {
     </section>
     <script>1</script>
     <pilot-root></pilot-root>
+    <svg data-glass-own class="glass-svg"></svg>
     <footer data-testid="foot"></footer>`;
   document.body.append(root);
 });
@@ -21,7 +22,7 @@ const names = (rows: ReturnType<typeof domRows>) =>
   rows.map((r) => `${"  ".repeat(r.depth)}${r.tag}${r.identifiers ?? ""}${r.details ? `(${r.details})` : ""}${r.text ? ` "${r.text}"` : ""}`);
 
 describe("layers", () => {
-  it("collapsed: the root's children, without scripts or Pilot", () => {
+  it("collapsed: the root's children, without scripts, Pilot or the glass script's elements", () => {
     expect(names(domRows(root, new Set()))).toEqual(["section#hero", "footer[data-testid=foot]"]);
   });
 

@@ -1,3 +1,4 @@
+import { GLASS_OWN } from "./glass.ts";
 import { isEditable } from "./target.ts";
 
 /**
@@ -32,9 +33,12 @@ export interface DomRow {
 const HIDDEN_TAGS = new Set(["script", "style", "link", "meta", "template", "noscript", "head", "title", "base", "pilot-root"]);
 const MAX_TEXT = 32;
 
-/** The children shown for an element: its elements (no scripts, styles, Pilot), in order. */
+/**
+ * The children shown for an element: its elements (no scripts, styles, Pilot, nor the glass script's own: its
+ * filters, a glass's layer and copy of what's behind), in order.
+ */
 export function domChildren(element: Element): Element[] {
-  return Array.from(element.children).filter((c) => !HIDDEN_TAGS.has(c.tagName.toLowerCase()));
+  return Array.from(element.children).filter((c) => !HIDDEN_TAGS.has(c.tagName.toLowerCase()) && !c.hasAttribute(GLASS_OWN));
 }
 
 /** The element's ::before / ::after, when they're drawn (`content` set). */
