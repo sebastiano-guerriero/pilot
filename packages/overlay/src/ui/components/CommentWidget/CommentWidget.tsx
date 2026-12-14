@@ -901,23 +901,6 @@ export function CommentWidget({
         <div class="composer">
           {(action || skill || (editsCount > 0 && withEdits)) && (
             <div class="action-chip-row">
-              {/* The editor's changes on the selection go with the comment; with an action or a skill, first, as a job of their own. */}
-              {editsCount > 0 && withEdits && (
-                <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
-                  {changesLabel(edits)}
-                  <button
-                    type="button"
-                    class="action-remove"
-                    aria-label={`Don't send the ${changesLabel(edits)} with the comment`}
-                    onClick={() => {
-                      setWithEdits(false);
-                      fieldRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close-small" />
-                  </button>
-                </span>
-              )}
               {action && (
                 <span class="action-chip">
                   <span class="action-chip-label">{actionName(action)}</span>
@@ -944,6 +927,25 @@ export function CommentWidget({
                     aria-label={`Remove ${skill}`}
                     onClick={() => {
                       setSkill(null);
+                      fieldRef.current?.focus();
+                    }}
+                  >
+                    <Icon name="close-small" />
+                  </button>
+                </span>
+              )}
+              {/* The editor's changes on the selection go with the comment; with an action or a skill, sent first, as a job of
+                  their own. Their chip comes after the action's and the skill's (the owner's call, 2026-12-14): what's asked
+                  first, and pilot-variants' chip right above its levels, whose bracket joins them. */}
+              {editsCount > 0 && withEdits && (
+                <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
+                  {changesLabel(edits)}
+                  <button
+                    type="button"
+                    class="action-remove"
+                    aria-label={`Don't send the ${changesLabel(edits)} with the comment`}
+                    onClick={() => {
+                      setWithEdits(false);
                       fieldRef.current?.focus();
                     }}
                   >

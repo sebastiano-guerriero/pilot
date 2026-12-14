@@ -267,7 +267,7 @@ describe("CommentWidget's edits chip", () => {
     expect(send().disabled).toBe(true);
   });
 
-  it("taken off, they stay for Send; with an action, the chip stays first (they go first, then the action)", async () => {
+  it("taken off, they stay for Send; with an action, the chip comes after the action's (they're sent first, then the action)", async () => {
     const onSend = drawWith({ styles: 1, texts: 1 });
     expect(chip()?.textContent).toBe("1 style change and 1 text change");
     act(() => (chip()?.querySelector("button") as HTMLButtonElement).click());
@@ -286,7 +286,7 @@ describe("CommentWidget's edits chip", () => {
     await type("/prop");
     await press("Enter");
     expect(chip()?.textContent).toBe("2 style changes");
-    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["2 style changes", "pilot-props"]);
+    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["pilot-props", "2 style changes"]);
     await press("Enter");
     expect(withAction).toHaveBeenCalledWith("", [], "props", [], true, []);
   });

@@ -257,7 +257,7 @@ const MAX_SHOWN = 4;
  *   editors).
  */
 export function matchEditors(query: string, list: PropertyEditor[] = editors): PropertyEditor[] {
-  // A group's whole name (`effects`, `typography`): every editor it lists, in its order, then what the name finds
+  // A group's name, from three letters (`eff`, `typography`): every editor it lists, in its order, then what the name finds
   // otherwise (`image`: the image's src and alt, then background-image and mask-image). A property of that very name
   // first (`appearance`, before the Appearance group).
   const group = groupEntries(query);

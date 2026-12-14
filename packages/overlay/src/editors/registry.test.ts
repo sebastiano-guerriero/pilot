@@ -240,7 +240,7 @@ describe("matchEditors: an editor is always found by any word of its names (from
   });
 });
 
-describe("matchEditors: a group's name lists the group (the owner's ask)", () => {
+describe("matchEditors: a group's name, from three letters, lists the group (the owner's ask)", () => {
   const ids = (q: string) => matchEditors(q).map((e) => e.id);
 
   it("every editor of the group, in the list's order, any case", () => {
@@ -256,9 +256,15 @@ describe("matchEditors: a group's name lists the group (the owner's ask)", () =>
     expect(ids("position").slice(0, 3)).toEqual(["position", "z-index", "isolation"]);
   });
 
-  it("only the whole name: part of one searches the names, as before", () => {
-    expect(ids("effect")).toEqual([]);
-    expect(ids("typo")).toEqual([]);
+  it("from three letters of its start, as the search's other later words; two search the names as before", () => {
+    expect(ids("eff")).toEqual(ids("effects"));
+    expect(ids("effect")).toEqual(ids("effects"));
+    expect(ids("typo")).toEqual(ids("typography"));
+    expect(ids("ef")).toEqual([]);
+    // Every group that starts so, in the list's order: Transform, then Transition.
+    expect(ids("tra").slice(0, 7)).toEqual(["transform", "transform-origin", "transform-style", "backface-visibility", "perspective", "perspective-origin", "transition"]);
+    // Not from inside a name.
+    expect(ids("fects")).toEqual([]);
   });
 
   it("only the editors the element gets (an image's src and alt only for an image)", () => {

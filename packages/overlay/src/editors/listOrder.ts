@@ -183,14 +183,20 @@ export function listedIds(): string[] {
 
 const position = new Map(listedIds().map((id, i) => [id, i]));
 
+/** From how many letters a group's name is matched by its start (`eff` → Effects), as the search's other later matches. */
+export const GROUP_FROM = 3;
+
 /**
- * The editors listed in the group named `name` (`effects`, any case), in its order: a revealing editor's rows aren't
- * (they show inside it). Undefined when no group has that name. The search lists them all for the group's name (the
- * owner's ask, 2026-12-14).
+ * The editors listed in the groups whose name starts with `query` (`eff`, `effects`, any case; from GROUP_FROM
+ * letters), in their order: a revealing editor's rows aren't (they show inside it). Undefined when no group's does.
+ * The search lists them all (the owner's ask, 2026-12-14).
  */
-export function groupEntries(name: string): string[] | undefined {
-  const group = LIST_ORDER.find((g) => g.group.toLowerCase() === name.trim().toLowerCase());
-  return group?.entries.map((e) => (typeof e === "string" ? e : e.id));
+export function groupEntries(query: string): string[] | undefined {
+  const q = query.trim().toLowerCase();
+  if (q.length < GROUP_FROM) return undefined;
+  const groups = LIST_ORDER.filter((g) => g.group.toLowerCase().startsWith(q));
+  if (groups.length === 0) return undefined;
+  return groups.flatMap((g) => g.entries.map((e) => (typeof e === "string" ? e : e.id)));
 }
 
 /**
