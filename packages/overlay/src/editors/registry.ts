@@ -249,13 +249,16 @@ const MAX_SHOWN = 4;
  *   the top one, so a single letter doesn't flood the dialog;
  * - plus, for each shown editor that heads a family, the family's members
  *   (`w` → width, min-width, max-width);
- * - then, from two letters, every other editor the query is part of (label, CSS property, Tailwind class), best first:
- *   `colu` → gap (column-gap), then grid-columns, col-span…
+ * - then, from two letters, every other editor with a word of its names that starts with the query (label, CSS
+ *   property, Tailwind class, whose later words are often values: `row` finds flex-direction by flex-row), best
+ *   first: `colu` → gap (column-gap), then grid-columns, col-span… Never inside a word: `ro` isn't overflow,
+ *   background or grow, nor justify-content by justify-around (the owner's rule, 2026-12-14, after `ro` listed 27
+ *   editors).
  */
 export function matchEditors(query: string, list: PropertyEditor[] = editors): PropertyEditor[] {
   const q = normalizeQuery(query);
   if (!q) return [];
-  const ranked = rank(q, list, query);
+  const ranked = rank(q, list);
   const best = ranked[0];
   if (!best) return [];
   // Ties count for prefix-or-better matches, and for abbreviations skipping
@@ -274,45 +277,79 @@ export function matchEditors(query: string, list: PropertyEditor[] = editors): P
     }
   }
   const first = best.score >= 1.75 ? shown : shown.slice(0, MAX_SHOWN);
-  // Then every other editor the query is part of (its label, a CSS property it writes, a Tailwind class), best first:
-  // an editor is always found by any part of its names (the owner's rule, 2026-12-11: `colu` showed gap, whose
-  // column-gap starts with it, and not grid-columns). From two letters: one letter is in most names.
-  // Part of a name as written, not with its hyphens gone: `grid-columns` isn't in grid-column-start's
-  // `gridcolumnstart`, `cols` isn't in col-start.
+  // Then every other editor a word of whose names starts with the query, best first: an editor is found by any word of
+  // its names (the owner's rule, 2026-12-11: `colu` showed gap, whose column-gap starts with it, and not
+  // grid-columns), but only from a word's start (2026-12-14). From two letters: one letter starts most words.
+  // Abbreviations (0.5) only count as the best match.
   if (q.length < 2) return first;
+  // As written, with hyphens: `rows` isn't the start of Row start (`rowstart` without its hyphen).
   const part = asWritten(query);
-  const rest = ranked.filter((x) => !first.includes(x.editor) && namesOf(x.editor).some((n) => asWritten(n).includes(part))).map((x) => x.editor);
+  const rest = ranked
+    .filter(
+      (x) =>
+        !first.includes(x.editor) &&
+        ([x.editor.label, ...propertiesFor(x.editor, q)].some((n) => startsAWord(asWritten(n), part)) ||
+          // A Tailwind class: from its start, and from a later word only from CLASS_WORDS_FROM letters.
+          aliasesFor(x.editor, q).some((n) => (q.length >= CLASS_WORDS_FROM ? startsAWord(asWritten(n), part) : asWritten(n).startsWith(part)))),
+    )
+    .map((x) => x.editor);
   return [...first, ...rest];
 }
+
+/**
+ * From how many letters a Tailwind class's later words count (`rou` finds bg-image by bg-repeat-round, `rot` filter
+ * by hue-rotate-90): with two, `ro` listed them beside what it's mostly typed for, the rows and rotate (the owner's
+ * call, 2026-12-14). A class's first word counts from the first letter, as the property names' words do.
+ */
+const CLASS_WORDS_FROM = 3;
+
+/** The Tailwind classes whose later words count for a query (`q` normalized): every one, from CLASS_WORDS_FROM letters. */
+const classesFor = (e: PropertyEditor, q: string) => (q.length >= CLASS_WORDS_FROM ? (e.aliases ?? []) : []);
+
+/**
+ * An editor's names for a query (`q` normalized), leaving out what's in its popover (`inPanel`: transform's rotate)
+ * under CLASS_WORDS_FROM characters: `ro` is mostly typed for the rows, not for what's inside transform's panel.
+ */
+const outsidePanel = (e: PropertyEditor, q: string, names: string[]) =>
+  q.length >= CLASS_WORDS_FROM || !e.inPanel?.length ? names : names.filter((n) => !e.inPanel?.includes(n));
+const propertiesFor = (e: PropertyEditor, q: string) => outsidePanel(e, q, e.properties);
+const aliasesFor = (e: PropertyEditor, q: string) => outsidePanel(e, q, e.aliases ?? []);
 
 /** A name or a query as written, lowercase, spaces as hyphens: `Grid columns` → `grid-columns`. */
 const asWritten = (text: string) => text.toLowerCase().trim().replace(/\s+/g, "-");
 
-/** Everything an editor is found by: its label, the CSS properties it writes, its Tailwind classes. */
-const namesOf = (e: PropertyEditor) => [e.label, ...e.properties, ...(e.aliases ?? [])];
+/** Whether `part` is in `name` from the start of one of its words (`template-col` in grid-template-columns), never inside one. */
+const startsAWord = (name: string, part: string) => name.split("-").some((_, i, words) => words.slice(i).join("-").startsWith(part));
 
-function rank(q: string, list: PropertyEditor[], typed = q): Array<{ editor: PropertyEditor; score: number; penalty: number }> {
-  // The query as typed, for "part of a name": within the name's words as written, so `cols` isn't found inside
-  // col-start (`colstart` without its hyphen).
-  const part = asWritten(typed);
+/** A name's words, each with the rest of the name after it, hyphens gone: `Grid template rows` → `templaterows`, `rows`. */
+function laterWords(name: string): string[] {
+  const words = name.toLowerCase().split(/[\s-]+/);
+  return words.slice(1).map((_, i) => words.slice(i + 1).join(""));
+}
+
+function rank(q: string, list: PropertyEditor[]): Array<{ editor: PropertyEditor; score: number; penalty: number }> {
   // `q` is already normalized; compare against normalized names too.
   const score = (e: PropertyEditor): number => {
-    if (e.aliases?.some((a) => normalizeQuery(a) === q)) return 4;
-    const names = [e.label, ...e.properties].map(normalizeQuery);
+    // What's in its popover only from CLASS_WORDS_FROM characters (outsidePanel).
+    const aliases = aliasesFor(e, q);
+    const properties = propertiesFor(e, q);
+    if (aliases.some((a) => normalizeQuery(a) === q)) return 4;
+    const names = [e.label, ...properties].map(normalizeQuery);
     if (names.some((n) => n === q)) return 3;
     if (names.some((n) => n.startsWith(q))) return 2;
     // A Tailwind class that starts with it, by whole words, or the first
     // word's start (`items` → items-center: align-items, not justify-items,
     // whose name only has the word later; `hue-rotate` → hue-rotate-90).
     // Not into a later word: `cols` isn't col-start.
-    if (e.aliases?.some((a) => startsByWords(a, q))) return 1.75;
-    const laterWords = [e.label, ...e.properties, ...(e.aliases ?? [])].flatMap((n) => n.toLowerCase().split(/[\s-]+/).slice(1));
-    if (laterWords.some((w) => w.startsWith(q))) return 1.5;
-    if (part && namesOf(e).some((n) => asWritten(n).includes(part))) return 1;
+    if (aliases.some((a) => startsByWords(a, q))) return 1.75;
+    // A later word of its label, a CSS property or a Tailwind class (often a value: flex-row), and the words after it
+    // (`rows` in Grid rows, `template-rows`, `cols` in grid-cols). Never inside a word. A class's later words only
+    // from CLASS_WORDS_FROM letters.
+    if ([e.label, ...properties, ...classesFor(e, q)].flatMap(laterWords).some((w) => w.startsWith(q))) return 1.5;
     return 0;
   };
   const abbreviation = (e: PropertyEditor): number | null => {
-    const penalties = [e.label, ...e.properties]
+    const penalties = [e.label, ...propertiesFor(e, q)]
       .map((name) => {
         const skipped = abbreviationPenalty(q, name);
         return skipped === null ? null : skipped + name.length * 0.01; // shorter names win ties

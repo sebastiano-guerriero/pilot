@@ -419,5 +419,15 @@ export const transformEditor: PropertyEditor = {
     ...(rotateEditor.aliases ?? []),
     ...(scaleEditor.aliases ?? []),
   ],
+  // Its panel's: translate, rotate, scale and skew, and their classes (not transform-none, transform-gpu).
+  inPanel: [
+    ...OWN,
+    "skew-12",
+    "skew-x-12",
+    "skew-y-12",
+    ...(translateEditor.aliases ?? []),
+    ...(rotateEditor.aliases ?? []),
+    ...(scaleEditor.aliases ?? []),
+  ],
   component: TransformEditor,
 };
