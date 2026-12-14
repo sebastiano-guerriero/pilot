@@ -553,9 +553,9 @@ export function PropertyDialog({
   const toolbar = toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, { width, height }, { width: vw, height: vh }, scroll, toolbar);
   const room = panelRoom(left, width, { width: vw, height: vh }, toolbar);
-  // When growing pushed it up (the list got taller than the room below),
-  // the spot moves up with it: shrinking afterwards (the / menu, a shorter
-  // list) keeps its top where it is instead of dropping back down.
+  // When growing pushed it up (less than MIN_HEIGHT left below it), the spot
+  // moves up with it: shrinking afterwards (the / menu, a shorter list) keeps
+  // its top where it is instead of dropping back down.
   useLayoutEffect(() => {
     if (!spot) return;
     const shown = magnified(spot, zoom);
@@ -622,8 +622,9 @@ export function PropertyDialog({
       <div
         ref={ref}
         class="property-dialog surface"
-        // Never taller than the window, less the toolbar's side (panelRoom), nor than it was resized to.
-        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, roomHeight(room))) }}
+        // Never past the room's bottom (the window's, or the toolbar's top, panelRoom): it grows down, its rows
+        // scrolling (roomBelow), nor taller than it was resized to.
+        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
         role="dialog"
         aria-label="Edit properties"
         data-dragging={dragging || undefined}
@@ -853,6 +854,14 @@ export function dialogSpot(
   return { left: viewportWidth - GAP - width + scroll.x, top: top + scroll.y };
 }
 
+/**
+ * How tall a panel drawn at `top` may be: down to its room's bottom, 8px from it. It grows down, its rows scrolling
+ * past that, rather than moving up (dialogPosition).
+ */
+export function roomBelow(top: number, room: { top: number; bottom: number }): number {
+  return Math.max(0, room.bottom - GAP - top);
+}
+
 /** How tall a panel may be in `room`, 8px from its edges. */
 export function roomHeight(room: { top: number; bottom: number }): number {
   return Math.max(0, room.bottom - room.top - 2 * GAP);
@@ -860,9 +869,12 @@ export function roomHeight(room: { top: number; bottom: number }): number {
 
 /**
  * Where the dialog is drawn (viewport px) from its spot: moved with the
- * page's scroll, and kept on screen, 8px from the edges (when scrolling would
- * take it off, or when it grows taller than the room below), clear of the
- * toolbar (`panelRoom`). Whole pixels: a fractional position antialiases the
+ * page's scroll, and kept on screen, 8px from the edges, clear of the toolbar
+ * (`panelRoom`). Growing, it doesn't move: it gets taller down to the room's
+ * bottom (`roomBelow`), its rows scrolling past it; only with less than
+ * MIN_HEIGHT left below does it move up, enough for that (the owner's call,
+ * 2026-12-14: a search with many results made it jump up, the search field
+ * leaving the designer's eyes). Whole pixels: a fractional position antialiases the
  * dialog's 1px edges and clipped shapes differently, so they visibly drift
  * apart at the corners.
  */
@@ -876,7 +888,7 @@ export function dialogPosition(
   const clamp = (v: number, min: number, max: number) => Math.round(Math.min(Math.max(min, v), Math.max(min, max)));
   const left = clamp(spot.left - scroll.x, GAP, viewport.width - GAP - size.width);
   const room = panelRoom(left, size.width, viewport, toolbar);
-  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - size.height) };
+  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - Math.min(size.height, MIN_HEIGHT)) };
 }
 
 /**
@@ -895,7 +907,8 @@ export function dialogAnchor(
 
 /**
  * The spot moved up to where the dialog is drawn, when its height (not the
- * scroll) pushed it above the spot to stay on screen; the same spot otherwise.
+ * scroll) pushed it above the spot: with less than MIN_HEIGHT below it
+ * (dialogPosition); the same spot otherwise.
  * Scrolling still only shifts the drawn dialog: a spot pushed up by a
  * scroll would stay up after scrolling back.
  */
@@ -908,7 +921,7 @@ export function raisedSpot(
 ): { left: number; top: number } {
   const { left } = dialogPosition(spot, size, viewport, scroll, toolbar);
   const room = panelRoom(left, size.width, viewport, toolbar);
-  const top = room.bottom - GAP - size.height + scroll.y;
+  const top = room.bottom - GAP - Math.min(size.height, MIN_HEIGHT) + scroll.y;
   return top < spot.top ? { left: spot.left, top: Math.max(top, room.top + GAP + scroll.y) } : spot;
 }
 

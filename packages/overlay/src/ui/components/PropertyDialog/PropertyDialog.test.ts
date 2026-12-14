@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EDIT_ATTRIBUTE, PREVIEW_ATTRIBUTE } from "../../../dom/preview.ts";
 import { EditHistory } from "../../../edits/history.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../../../editors/types.ts";
-import { PropertyDialog, type WidthPick, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "./PropertyDialog.tsx";
+import { MIN_HEIGHT, PropertyDialog, type WidthPick, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomBelow, roomHeight } from "./PropertyDialog.tsx";
 
 // Stub editors: render their id and the values they receive, expose onChange,
 // record the focus requests they get, and can hand focus back to the search.
@@ -800,25 +800,30 @@ describe("placement", () => {
     expect(dialogPosition(spot, { width: 260, height: 200 }, viewport, { x: 0, y: 150 })).toEqual({ left: 208, top: 250 });
   });
 
-  it("stays on screen, 8px from the edges: scrolled past the top, or grown past the bottom", () => {
+  it("stays on screen, 8px from the edges: scrolled past the top; grown past the bottom, it stays, its rows scrolling", () => {
     const spot = { left: 208, top: 400 };
     expect(dialogPosition(spot, { width: 260, height: 200 }, viewport, { x: 0, y: 600 }).top).toBe(8);
-    expect(dialogPosition(spot, { width: 260, height: 500 }, viewport, noScroll).top).toBe(292);
+    // 500px tall at 400: it doesn't move (the owner's call, 2026-12-14), drawn down to 8px from the bottom.
+    expect(dialogPosition(spot, { width: 260, height: 500 }, viewport, noScroll).top).toBe(400);
+    expect(roomBelow(400, { top: 0, bottom: 800 })).toBe(392);
   });
 
-  it("growing past the bottom moves the spot up with it, so shrinking keeps the top", () => {
-    const spot = { left: 208, top: 400 };
-    // 500px tall: pushed up to 292, and the spot moves there.
+  it("with less than MIN_HEIGHT below, it moves up for that much, and the spot with it: shrinking keeps the top", () => {
+    const spot = { left: 208, top: 700 };
+    // 500px tall at 700: 92px below, so up to 800 - 8 - 200; the spot moves there.
     const raised = raisedSpot(spot, { width: 260, height: 500 }, viewport, noScroll);
-    expect(raised).toEqual({ left: 208, top: 292 });
-    // Shrunk to 100px (the / menu): drawn at the raised spot, not back at 400.
-    expect(dialogPosition(raised, { width: 260, height: 100 }, viewport, noScroll).top).toBe(292);
-    // Room enough: the spot stays.
-    expect(raisedSpot(spot, { width: 260, height: 200 }, viewport, noScroll)).toBe(spot);
-    // In page coordinates, and never above the window's top edge.
+    expect(raised).toEqual({ left: 208, top: 800 - 8 - MIN_HEIGHT });
+    expect(dialogPosition(spot, { width: 260, height: 500 }, viewport, noScroll).top).toBe(800 - 8 - MIN_HEIGHT);
+    // Shorter than MIN_HEIGHT: only as far up as its own height.
+    expect(dialogPosition(spot, { width: 260, height: 150 }, viewport, noScroll).top).toBe(800 - 8 - 150);
+    // Shrunk to 100px (the / menu): drawn at the raised spot.
+    expect(dialogPosition(raised, { width: 260, height: 100 }, viewport, noScroll).top).toBe(800 - 8 - MIN_HEIGHT);
+    // Room enough below, however tall: the spot stays.
+    expect(raisedSpot({ left: 208, top: 400 }, { width: 260, height: 900 }, viewport, noScroll)).toEqual({ left: 208, top: 400 });
+    // In page coordinates.
     expect(raisedSpot({ left: 208, top: 700 }, { width: 260, height: 900 }, viewport, { x: 0, y: 100 })).toEqual({
       left: 208,
-      top: 108,
+      top: 800 - 8 - MIN_HEIGHT + 100,
     });
   });
 
@@ -828,17 +833,23 @@ describe("placement", () => {
     // In line with it (across): its room ends 8px above the toolbar.
     expect(panelRoom(400, 280, viewport, toolbar)).toEqual({ top: 0, bottom: 728 });
     expect(roomHeight(panelRoom(400, 280, viewport, toolbar))).toBe(712);
-    // 300px tall at 600: moved up, its bottom 8px above the toolbar.
-    expect(dialogPosition({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({ left: 400, top: 420 });
+    // 300px tall at 600: 120px above the toolbar, less than MIN_HEIGHT: moved up for that much.
+    expect(dialogPosition({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({
+      left: 400,
+      top: 728 - 8 - MIN_HEIGHT,
+    });
     // Beside it: the whole window, as before.
     expect(panelRoom(660, 280, viewport, toolbar)).toEqual({ top: 0, bottom: 800 });
-    expect(dialogPosition({ left: 660, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar).top).toBe(492);
-    // As tall as its room (its max-height): at the window's top, its bottom still clear.
+    expect(dialogPosition({ left: 660, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar).top).toBe(800 - 8 - MIN_HEIGHT);
+    // Taller than its room: it stays, drawn down to 8px above the toolbar (its max-height).
     const tall = dialogPosition({ left: 400, top: 300 }, { width: 280, height: 712 }, viewport, noScroll, toolbar);
-    expect(tall.top).toBe(8);
-    expect(tall.top + 712).toBeLessThanOrEqual(toolbar.top - 8);
+    expect(tall.top).toBe(300);
+    expect(tall.top + roomBelow(tall.top, panelRoom(400, 280, viewport, toolbar))).toBe(toolbar.top - 8);
     // Pushed up by the toolbar, the spot moves up with it (shrinking keeps its top).
-    expect(raisedSpot({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({ left: 400, top: 420 });
+    expect(raisedSpot({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({
+      left: 400,
+      top: 728 - 8 - MIN_HEIGHT,
+    });
     // The toolbar dragged to the top: below it.
     const high = { left: 350, top: 8, right: 650, bottom: 56 };
     expect(panelRoom(400, 280, viewport, high)).toEqual({ top: 56, bottom: 800 });

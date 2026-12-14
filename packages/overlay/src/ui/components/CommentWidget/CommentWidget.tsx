@@ -20,7 +20,7 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "../PropertyDialog/PropertyDialog.tsx";
+import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
@@ -352,7 +352,7 @@ export function CommentWidget({
   // Still on screen while the page is zoomed by Pilot, as if dragged where it is (useStillThroughZoom).
   const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
   const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, size.width, vw, scroll);
-  // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it (its thread scrolls).
+  // Clear of the toolbar (panelRoom), growing down to the room's bottom (its thread scrolls), as the dialog does.
   const toolbar = toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll, toolbar);
   const room = panelRoom(left, size.width, { width: vw, height: vh }, toolbar);
@@ -742,8 +742,8 @@ export function CommentWidget({
       <div
         ref={ref}
         class="comment-widget"
-        // No taller than the window, less the toolbar's side (panelRoom): its thread scrolls.
-        style={{ left: px(left), top: px(top), maxHeight: px(roomHeight(room)) }}
+        // Down to the room's bottom (the window's, or the toolbar's top, panelRoom): its thread scrolls.
+        style={{ left: px(left), top: px(top), maxHeight: px(roomBelow(top, room)) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
