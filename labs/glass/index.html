@@ -17,6 +17,14 @@
         </header>
 
         <div class="scenes">
+          <section class="scene scene-ball">
+            <div class="ball ball-left"></div>
+            <div class="blob"></div>
+            <div class="ball ball-right"></div>
+            <div id="glass-ball" class="glass ball-glass"></div>
+            <p class="scene-name">A ball: the rim as wide as the radius, bent far</p>
+          </section>
+
           <section class="scene scene-photo">
             <img class="photo" alt="" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff9a5a'/%3E%3Cstop offset='.55' stop-color='%23ff5e7e'/%3E%3Cstop offset='1' stop-color='%23361a5c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='400' height='300' fill='url(%23s)'/%3E%3Ccircle cx='290' cy='120' r='46' fill='%23ffe9a8'/%3E%3Cpath d='M0 220 L80 150 L150 205 L230 120 L320 200 L400 160 L400 300 L0 300Z' fill='%23231040'/%3E%3Cpath d='M0 250 L110 190 L200 240 L300 185 L400 235 L400 300 L0 300Z' fill='%23120826'/%3E%3C/svg%3E" />
             <div id="glass-card" class="glass card">
@@ -108,6 +116,7 @@
         <h2>Settings</h2>
         <label class="tuner-field">Element
           <select id="tuner-target">
+            <option value="glass-ball">Ball: glass</option>
             <option value="glass-card">Photo: card</option>
             <option value="glass-pill">Text: pill</option>
             <option value="glass-button">Lines: button</option>

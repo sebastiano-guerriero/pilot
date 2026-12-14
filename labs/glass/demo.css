@@ -67,6 +67,24 @@ code { color: #cfcfcf; }
 }
 .card span { color: rgb(255 255 255 / 0.8); font-size: 12px; }
 
+/* A ball: its rim as wide as its radius and bent far, so all of it curves, the middle stretched to the edge. */
+.scene-ball { grid-column: span 2; background: #e4e4e4; }
+.scene-ball .scene-name { color: rgb(0 0 0 / 0.55); }
+.ball { position: absolute; top: 50%; width: 180px; height: 180px; margin-top: -90px; border-radius: 50%; background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff9a5a'/%3E%3Cstop offset='.55' stop-color='%23ff5e7e'/%3E%3Cstop offset='1' stop-color='%23361a5c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='400' height='300' fill='url(%23s)'/%3E%3Ccircle cx='290' cy='120' r='46' fill='%23ffe9a8'/%3E%3Cpath d='M0 220 L80 150 L150 205 L230 120 L320 200 L400 160 L400 300 L0 300Z' fill='%23231040'/%3E%3Cpath d='M0 250 L110 190 L200 240 L300 185 L400 235 L400 300 L0 300Z' fill='%23120826'/%3E%3C/svg%3E") center / cover; }
+.ball-left { left: -60px; }
+.ball-right { right: -40px; width: 150px; height: 150px; margin-top: -75px; }
+.blob { position: absolute; left: 52%; top: 50%; width: 90px; height: 80px; margin: -40px 0 0 -45px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #a8e8f4, #a7b0ef); }
+.ball-glass {
+  --glass-refraction: 144px;
+  --glass-depth: 120px;
+  --glass-dispersion: 2;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.3);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.12);
+}
+
 .scene-text { background: #f4f1ea; color: #1a1a1a; }
 .words {
   position: absolute;
@@ -228,4 +246,5 @@ code { color: #cfcfcf; }
 @media (max-width: 640px) {
   main { padding: 12px; }
   .scenes { grid-template-columns: minmax(0, 1fr); }
+  .scene-ball { grid-column: auto; }
 }

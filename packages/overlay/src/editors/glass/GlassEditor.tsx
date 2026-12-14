@@ -8,7 +8,21 @@ import { isGlass } from "../../dom/glass.ts";
 import { declaredOf, isMixed, MIXED } from "../declared.ts";
 import { useHeldDrag } from "../heldDrag.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
-import { clampSetting, GLASS, GLASS_PROPERTIES, GLASS_SETTINGS, GLASS_TYPES, type GlassSetting, LIQUID, NONE, parseSetting, settingValue } from "./glass.ts";
+import { clampSetting, limitsOf, GLASS, GLASS_PROPERTIES, GLASS_SETTINGS, GLASS_TYPES, type GlassSetting, LIQUID, NONE, parseSetting, settingValue } from "./glass.ts";
+
+/**
+ * The glass's preview, for its chip and liquid in the type select: its light at the element's angle and highlight,
+ * drawn by CSS alone (GlassEditor.css); the defaults where the element doesn't set them, or sets them in a way not
+ * read here (a variable).
+ */
+function GlassSwatch(props: PropertyEditorProps) {
+  const read = (property: string) => {
+    const setting = GLASS_SETTINGS.find((s) => s.property === property)!;
+    return parseSetting(setting, declaredOf(props, property)) ?? setting.initial;
+  };
+  const style = { "--angle": `${read("--glass-angle")}deg`, "--light": String(read("--glass-highlight")) };
+  return <span class="glass-swatch" style={style} aria-hidden="true" />;
+}
 
 /** The panel's footer: what glass does, and where its tint comes from. */
 const HINT = "Bends what's behind it at the edges. Its background color is the tint.";
@@ -61,7 +75,7 @@ function GlassEditor(props: PropertyEditorProps) {
     <LayerList
       label="glass"
       class="glass-editor"
-      items={set ? [{ name: value.trim(), swatch: on ? undefined : <Icon name="mask-none" /> }] : []}
+      items={set ? [{ name: value.trim(), swatch: on ? <GlassSwatch {...props} /> : <Icon name="mask-none" /> }] : []}
       mixed={mixed}
       open={open}
       onOpen={setOpen}
@@ -83,7 +97,7 @@ function GlassEditor(props: PropertyEditorProps) {
               label="glass type"
               clearable={false}
               hintFor={(t) => (t === NONE ? "no glass" : undefined)}
-              iconFor={(t) => (t === NONE ? <Icon name="mask-none" /> : null)}
+              iconFor={(t) => (t === NONE ? <Icon name="mask-none" /> : <GlassSwatch {...props} />)}
               onChange={retype}
             />
           </PropertyRow>
@@ -116,7 +130,8 @@ function SettingRow(props: PropertyEditorProps & { setting: GlassSetting }) {
         onStep={(delta, text, gesture) => write(clampSetting(setting, from(text) + delta * setting.step), gesture)}
         onScrub={(steps, startText, gesture) => {
           const start = from(startText);
-          const { offset, overflow } = held(gesture, steps, start, setting.step, setting.min, setting.max);
+          const { min, max } = limitsOf(setting);
+          const { offset, overflow } = held(gesture, steps, start, setting.step, min, max);
           if (offset === 0) onRevert?.(setting.property, gesture);
           else write(clampSetting(setting, start + offset * setting.step), gesture);
           return overflow;

@@ -22,16 +22,18 @@
   const OWN = 'data-glass-own';
   /** On each glass element: its number, for its filter and rules. */
   const HOST = 'data-glass';
+  /** On what, in a glass's copy, paints over that glass: hidden there. */
+  const OVER = 'data-glass-over';
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const SETTINGS = [
-    { name: '--glass-refraction', syntax: '<length>', initial: 24, unit: 'px', min: 0, max: 80, step: 1, label: 'How far the rim bends what is behind it' },
-    { name: '--glass-depth', syntax: '<length>', initial: 16, unit: 'px', min: 1, max: 80, step: 1, label: 'How wide the curved rim is' },
+    { name: '--glass-refraction', syntax: '<length>', initial: 24, unit: 'px', min: 0, max: 200, step: 1, label: 'How far the rim bends what is behind it' },
+    { name: '--glass-depth', syntax: '<length>', initial: 16, unit: 'px', min: 1, max: 200, step: 1, label: 'How wide the curved rim is' },
     { name: '--glass-lip', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'A raised lip at the edge, the rim dipping behind it: what it shows looks smaller' },
     { name: '--glass-dispersion', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'Color split at the rim' },
     { name: '--glass-blur', syntax: '<length>', initial: 0, unit: 'px', min: 0, max: 30, step: 0.5, label: 'Frost' },
     { name: '--glass-saturation', syntax: '<number>', initial: 1, min: 0, max: 3, step: 0.05, label: 'How vivid what is behind looks' },
-    { name: '--glass-angle', syntax: '<angle>', initial: 30, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from: 0deg from the top, 90deg from the right' },
+    { name: '--glass-angle', syntax: '<angle>', initial: 0, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from: 0deg from the top, 90deg from the right' },
     { name: '--glass-highlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the rim' },
     { name: '--glass-shadow', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'A shade on the rim where the light doesn\'t fall, in the deep colors behind it' },
     { name: '--glass-stroke', syntax: '<length>', initial: 1, unit: 'px', min: 0.5, max: 4, step: 0.5, label: 'How wide the line of light and shade along the edge is' },
@@ -88,6 +90,8 @@ ${!BLINK && !WEBKIT ? '.glass-layer { overflow: clip; }' : ''}
 .glass-backdrop { position: absolute; left: 0; top: 0; }
 /* In a copy: the glass elements themselves (they'd show their own content twice), and what can't be copied. */
 .glass-backdrop [${HOST}], .glass-backdrop [data-glass-hidden] { visibility: hidden !important; }
+/* In a glass's copy: what paints over that glass (paintedOver), whole: it's in front, not behind. */
+.glass-backdrop [${OVER}] { opacity: 0 !important; }
 /* Safari: nothing in a copy animates or gets a layer of its own. Safari runs those on its compositor and
    then drops the glass's filter altogether (even with the animations paused); the copy takes the page's
    animated values every frame instead (mirrorStylesOf). */
@@ -420,6 +424,118 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     return document.body;
   }
 
+  // ── What paints over a glass ───────────────────────────────────────────────────────────────────────
+  // The copy is all of what's behind's ancestor, and some of it is in front of the glass: a pill over it, a
+  // menu, a sticky header. A backdrop shows only what's painted under the element: those are hidden in the
+  // copy (they showed twice, the real one and its copy bent).
+
+  /**
+   * The page's positioned elements, with their z-index (auto or a number), kept up to date where the page
+   * changes: the elements a change touched, and what's in them, are looked at again; the whole page only for
+   * a change to its CSS (a `<style>`, a `<link>`), to `<html>` or `<body>`, or a resize. Reading every
+   * element's position at each change made a page changing a counter's text 4 times a second (the stress
+   * page) an eighth slower in Chrome.
+   */
+  const positionedMap = new Map();
+  let positioned = []; // in the page's order
+  let positionsVersion = 0;
+  let positionsAll = true; // the whole page to look at
+  const positionsTouched = new Set();
+  /** Each glass's copy is to be marked again (markOver), at the next frame. */
+  let overDirty = false;
+  const positionedBySource = new WeakMap();
+
+  /** Looks at `root` and what's in it again: positioned or not, and its z-index (read only if positioned). */
+  function lookAtPositions(root) {
+    if (!root.isConnected || root.closest(`[${OWN}]`)) return;
+    const look = (element) => {
+      const style = getComputedStyle(element);
+      if (style.position === 'static') positionedMap.delete(element);
+      else positionedMap.set(element, style.zIndex === 'auto' ? 'auto' : Number(style.zIndex) || 0);
+    };
+    if (root !== document.body) look(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+      acceptNode: (node) => (node.hasAttribute(OWN) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    for (let element = walker.nextNode(); element; element = walker.nextNode()) look(element);
+  }
+
+  /** The positions, again where the page changed: the list in the page's order. */
+  function updatePositions() {
+    if (positionsAll) {
+      positionedMap.clear();
+      lookAtPositions(document.body);
+    } else {
+      // an element inside another touched is looked at with it
+      for (const root of positionsTouched) {
+        let inside = false;
+        for (let node = root.parentElement; node && !inside; node = node.parentElement) inside = positionsTouched.has(node);
+        if (!inside) lookAtPositions(root);
+      }
+    }
+    positionsAll = false;
+    positionsTouched.clear();
+    for (const element of positionedMap.keys()) if (!element.isConnected) positionedMap.delete(element);
+    positioned = [...positionedMap].sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    positionsVersion++;
+  }
+
+  /** What a change to the page may have changed of the positions (MutationObserver records, the page's). */
+  function touchPositions(record) {
+    const target = record.target;
+    const element = target.nodeType === 1 ? target : target.parentElement;
+    if (!element || positionsAll) return;
+    if (element === document.body || element === document.documentElement || !document.body.contains(element) || element.closest('style, link')) {
+      positionsAll = true; // its CSS, or everything
+      return;
+    }
+    if (record.type === 'attributes') positionsTouched.add(element);
+    else if (record.type === 'childList') {
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.tagName === 'STYLE' || node.tagName === 'LINK') positionsAll = true;
+        else positionsTouched.add(node);
+      }
+      for (const node of record.removedNodes) if (node.nodeType === 1 && (node.tagName === 'STYLE' || node.tagName === 'LINK')) positionsAll = true;
+    }
+  }
+
+  /** The positioned elements in `source`. */
+  function positionedIn(source) {
+    const cached = positionedBySource.get(source);
+    if (cached?.version === positionsVersion) return cached.list;
+    const list = source === document.body ? positioned : positioned.filter(([element]) => source.contains(element));
+    positionedBySource.set(source, { version: positionsVersion, list });
+    return list;
+  }
+
+  /**
+   * What in `source` paints over `glass`, as CSS stacks them (in one stacking context, the usual case): a
+   * positioned element with a higher z-index than the glass's (its own, or its outermost positioned
+   * ancestor's with one; the glass is positioned, by the script), or the same and later in the page. What's
+   * inside a stacking context under the glass is under it too, whatever its own z-index. Not the glass's
+   * ancestors, nor what's in it.
+   */
+  function paintedOver(glass, source) {
+    let level = 0;
+    for (let node = glass; node && node !== source; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.position !== 'static' && style.zIndex !== 'auto') level = Number(style.zIndex) || 0;
+    }
+    const over = [];
+    const under = []; // stacking contexts under the glass, the innermost last
+    for (const [element, z] of positionedIn(source)) {
+      while (under.length && !under[under.length - 1].contains(element)) under.pop();
+      if (under.length || element.contains(glass) || glass.contains(element)) continue;
+      if (over.length && over[over.length - 1].contains(element)) continue; // hidden with it
+      const value = z === 'auto' ? 0 : z;
+      const later = glass.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (value > level || (value === level && later)) over.push(element);
+      else if (z !== 'auto') under.push(element);
+    }
+    return over;
+  }
+
   /** The page's own background, under a copy of the body (it may paint none of its own). */
   function pageBackground() {
     for (const node of [document.body, document.documentElement]) {
@@ -747,6 +863,28 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       this.nearAt = -Infinity;
       this.followed = new Map();
       this.held = new WeakSet();
+      // what paints over the glass, hidden in it: at the next frame, with every glass's (markOver)
+      overDirty = true;
+    }
+
+    /** What in the copy paints over the glass (paintedOver): only reads the page. */
+    planOver() {
+      const next = new Set();
+      if (LIVE || !this.source || !this.twins) return next;
+      for (const element of paintedOver(this.element, this.source)) {
+        const twin = this.twins.get(element);
+        if (twin?.nodeType === 1) next.add(twin);
+      }
+      return next;
+    }
+
+    /** Hides it in the copy, and shows again what no longer does. */
+    markOver(next) {
+      // only what changed: an attribute set again, the same, still has the browser restyle the copy
+      const before = this.over ?? new Set();
+      for (const twin of before) if (!next.has(twin)) twin.removeAttribute(OVER);
+      for (const twin of next) if (!before.has(twin) || !twin.hasAttribute(OVER)) twin.setAttribute(OVER, '');
+      this.over = next;
     }
 
     /** The copy's scroll and animations, once it's in. */
@@ -811,6 +949,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       this.fields = this.fields.filter(([, old]) => old.isConnected);
       this.adopt(fields);
       this.nearAt = -Infinity;
+      overDirty = true;
     }
 
     /**
@@ -1065,8 +1204,10 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       };
       const radius = corner(style.borderTopLeftRadius);
       const corners = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((name) => `${corner(style[name])}px`).join(' ');
-      // the bend, at most 40% of the shorter side: a small chip bends gently, a large card fully
-      settings.refraction = Math.min(settings.refraction, 0.4 * Math.min(width, height));
+      // the bend, at most 60% of the shorter side: a small chip bends gently, a large card fully, a ball whose
+      // rim is its radius stretches its middle to the edge. Past that the edge breaks up (rings, a doubled
+      // outline): it reads further than the middle, then past the other side
+      settings.refraction = Math.min(settings.refraction, 0.6 * Math.min(width, height));
       const reach = Math.ceil(settings.refraction * 1.3 + settings.blur * 3 + 4);
 
       // Copy: the window around the glass is filtered, the copy in it placed where the original is; the lens
@@ -1322,8 +1463,11 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         if (record.type === 'attributes' && (record.attributeName === HOST || record.attributeName === 'data-glass-ready')) continue;
         // the script's own elements put in or taken out (a glass's layer, the forms for its fields)
         if (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every((node) => node.nodeType === 1 && node.hasAttribute(OWN))) continue;
-        // a text can't change which elements are glass
-        if (record.type !== 'characterData') pageChanged = true;
+        // a text can't change which elements are glass, nor what's positioned
+        if (record.type !== 'characterData') {
+          pageChanged = true;
+          touchPositions(record);
+        } else if (record.target.parentElement?.tagName === 'STYLE') positionsAll = true; // a stylesheet's text
         if (!LIVE) {
           for (const glass of glasses.values()) {
             if (!glass.source?.contains(record.target) || glass.element.contains(record.target)) continue;
@@ -1338,6 +1482,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
 
     window.addEventListener('resize', () => {
       queueScan();
+      positionsAll = true;
       recopyAll([...glasses.values()]);
     });
     // a scrolled container behind the glass scrolls its copy too
@@ -1369,6 +1514,18 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       if (scanQueued) {
         scanQueued = false;
         scan();
+      }
+      // a copy put in, the page or its CSS changed: what's in front of each glass, again; every glass reads,
+      // then every glass marks (cheap: what's positioned is looked for once per change, for all glasses over
+      // the same background)
+      if (!LIVE && glasses.size && (positionsAll || positionsTouched.size)) {
+        updatePositions();
+        overDirty = true;
+      }
+      if (overDirty) {
+        overDirty = false;
+        const plans = [...glasses.values()].map((glass) => [glass, glass.planOver()]);
+        plans.forEach(([glass, next]) => glass.markOver(next));
       }
       glasses.forEach((glass) => glass.update(now));
       const due = [...glasses.values()].filter((glass) => glass.animationsDue);

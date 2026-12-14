@@ -29,11 +29,16 @@ describe("a setting's text", () => {
   test("a bare number takes the unit, out of range is brought in", () => {
     expect(parseSetting(refraction, "30")).toBe(30);
     expect(parseSetting(refraction, "30px")).toBe(30);
-    expect(parseSetting(refraction, "200")).toBe(80);
+    expect(parseSetting(refraction, "500")).toBe(200);
     expect(parseSetting(refraction, "2em")).toBeNull();
     expect(parseSetting(lip, "0.333")).toBe(0.33);
     expect(parseSetting(lip, "2px")).toBeNull();
     expect(parseSetting(angle, "0.25turn")).toBe(90);
+  });
+  test("an angle has no limits: what's typed stays", () => {
+    expect(parseSetting(angle, "225")).toBe(225);
+    expect(parseSetting(angle, "-270deg")).toBe(-270);
+    expect(parseSetting(angle, "1.5turn")).toBe(540);
   });
   test("written with its unit", () => {
     expect(settingValue(refraction, 24)).toBe("24px");

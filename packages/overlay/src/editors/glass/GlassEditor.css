@@ -1,0 +1,29 @@
+/* Glass's preview (the chip, liquid in the type select): the glass's light as the element's settings draw it,
+   in CSS alone. The mask types' rounded square (12px, its corners 2.5px), tinted with the accent, and its edge
+   a 1px line lit side by side as the glass script lights its rim: a side facing the light at the highlight's
+   strength, the opposite side half as much, as much as each faces it (squared, so the sides across from the
+   light stay dark); the corners blend two sides. No shadow, and always 1px, whatever the stroke. Its angle and
+   highlight come in as --angle and --light (the defaults without them: 0deg, 0.5). */
+@scope (.glass-swatch) {
+  :scope {
+    --a: var(--angle, 0deg);
+    --h: var(--light, 0.5);
+    /* how squarely each side faces the light: the light's way (sin, -cos) against the side's outward normal */
+    --top: cos(var(--a));
+    --right: sin(var(--a));
+    --bottom: calc(-1 * cos(var(--a)));
+    --left: calc(-1 * sin(var(--a)));
+    display: block;
+    flex: none;
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 1px solid transparent;
+    border-radius: 2.5px;
+    background: hsl(from var(--plt-color-accent) h s l / 0.2);
+    border-top-color: hsl(from var(--plt-color-contrast-high) h s l / calc(var(--h) * (max(var(--top), 0) * max(var(--top), 0) + 0.5 * min(var(--top), 0) * min(var(--top), 0))));
+    border-right-color: hsl(from var(--plt-color-contrast-high) h s l / calc(var(--h) * (max(var(--right), 0) * max(var(--right), 0) + 0.5 * min(var(--right), 0) * min(var(--right), 0))));
+    border-bottom-color: hsl(from var(--plt-color-contrast-high) h s l / calc(var(--h) * (max(var(--bottom), 0) * max(var(--bottom), 0) + 0.5 * min(var(--bottom), 0) * min(var(--bottom), 0))));
+    border-left-color: hsl(from var(--plt-color-contrast-high) h s l / calc(var(--h) * (max(var(--left), 0) * max(var(--left), 0) + 0.5 * min(var(--left), 0) * min(var(--left), 0))));
+  }
+}
