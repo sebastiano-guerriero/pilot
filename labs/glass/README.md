@@ -80,18 +80,19 @@ As the shaders lab: `--glass` turned on or off is a change to a `<style>` elemen
 - **A copy is built element by element, the script's own left out**, so 30 glasses don't each copy the 29 others' copies; looking for new glasses skips them too, and a change to the script's own elements, or to a text alone, doesn't send it looking.
 - **A text that changed is changed in the copy, nothing else**: the copy's scrolls and animations are followed again only when elements were added.
 - Only radio buttons and fields tied to a form by `form="…"` get a form of the script's own: giving every copied field one was slow with hundreds.
+- **Each step of the filter works out only what shows:** the glass and a pixel around it, though the filter's region reaches out for the bend and the frost. A bend covers as far as it moves a point (Safari reads a step's input only inside the step's own area, and behind a lip the bend reads from outside the glass), and the blurs keep the whole region (limiting them too gained nothing). A saturation of 1 gets no step. The look is the same to the pixel in Chrome and Safari's engine, and Safari went from 19 to 33 fps in the lab. Rejected: the grey drawn into the map's image instead of filled by the filter, a few steps fewer: Chrome draws the image again every frame, and at the region's size instead of the glass's 30 glasses went from 26 to 12 fps.
 
 Measured on a Mac (30 glasses and 300 fields, 2 videos, 2 canvases, 40 animated blobs): Chrome and Firefox headless, Safari's engine in the Mac's own WebKit, offscreen:
 
 | Glasses | Chrome | Firefox | Safari's engine |
 | --- | --- | --- | --- |
 | 1 | 30 fps (its most, headless) | 60 fps | 60 fps |
-| 10 | 30 fps | 57 fps | 7 fps (was 1) |
-| 30 | 22 fps | 33 fps | 3 fps (was 1) |
+| 10 | 30 fps | 58 fps | 13 fps (8 with the whole region filtered) |
+| 30 | 30 fps (26) | 36 fps | 6 fps (3) |
 
-Measured with other apps busy on the same Mac: the version before Safari's fix, measured the same way next to it, got the same in Chrome and Firefox (30 glasses in Chrome had given 25 fps on a quieter machine).
+Measured with other apps busy on the same Mac, each next to the version before, the same way (30 glasses in Chrome had given 25 fps on a quieter machine).
 
-Safari is what's left. Its filter runs on the processor, about 7ms per glass each time what's behind it changes, and here 8 of 10 glasses are over something moving every frame. Over a still page, 10 glasses run at 60 fps; the lab runs at 16 fps (12 before Safari's fix, with the glass over the animation showing nothing). Ways to try: a cheaper filter for Safari (fewer steps), or what's behind a glass followed at half the frame rate.
+Safari is what's left. Its filter runs on the processor, each time what's behind a glass changes, and here 8 of 10 glasses are over something moving every frame. Over a still page, 10 glasses run at 60 fps; the lab runs at 33 fps. Left to try: what's behind a glass followed at half the frame rate in Safari (27 fps in the lab, before the steps were limited), or a cheaper look there (one bend instead of two, no light: 30 fps, the stripes' rim grainy).
 
 ## For Pilot
 

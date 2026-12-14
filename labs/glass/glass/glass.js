@@ -155,7 +155,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
 
   /**
    * The lens map, at the screen's pixel density: the rim's bend (red, green) and its light (blue). One
-   * corner is worked out, the other three mirror it.
+   * corner is worked out, the other three mirror it. (Grey around it, drawn in, made Chrome slower: it
+   * draws the image again every frame, and that was the whole region instead of the glass.)
    */
   function makeMap(width, height, o) {
     const density = Math.min(2, window.devicePixelRatio || 1);
@@ -310,22 +311,43 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     }
     parts.push(
       `<feComposite in="flowing" in2="rim" operator="in" result="edge"/>`,
-      `<feComposite in="still" in2="rim" operator="out" result="middle"/>`,
-      `<feComposite in="edge" in2="middle" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="bent"/>`,
+      // the rim over the middle: the same as rim plus what the rim leaves of the middle, in one step less
+      `<feComposite in="edge" in2="still" operator="over" result="bent"/>`,
     );
     // The light on the rim: what's behind, made far more vivid along the line (so the rim glints in the
     // colors behind it), and white over it.
     const glint = Math.min(1, 2 * o.highlight);
     parts.push(
-      `<feColorMatrix in="bent" type="saturate" values="${o.saturation}" result="vivid"/>`,
+      // a saturation of 1 changes nothing: no step for it
+      ...(o.saturation === 1 ? [] : [`<feColorMatrix in="bent" type="saturate" values="${o.saturation}" result="vivid"/>`]),
       `<feColorMatrix in="bent" type="saturate" values="6" result="glowing"/>`,
       `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${glint} 0 0" result="line"/>`,
       `<feComposite in="glowing" in2="line" operator="in" result="glint"/>`,
-      `<feComposite in="glint" in2="vivid" operator="over" result="glinting"/>`,
+      `<feComposite in="glint" in2="${o.saturation === 1 ? 'bent' : 'vivid'}" operator="over" result="glinting"/>`,
       `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 ${o.highlight} 0 0" result="shine"/>`,
       `<feComposite in="shine" in2="glinting" operator="over"/>`,
     );
-    return { attributes: place.filter, markup: parts.join('') };
+    // Each step works out only what's needed (a subregion), not the whole region: what shows is the glass
+    // alone (the layer's clip-path), as little as a third of the region, which reaches out for the frost and
+    // the bend. Safari reads a step's input only inside the step's own subregion, so a bend (behind a lip,
+    // it reads from outside the glass) covers as far as it moves a point; the blurs it reads keep the whole
+    // region; the rest is the glass and a pixel around it.
+    const area = (margin) => {
+      const x = Math.max(0, lens.x - margin);
+      const y = Math.max(0, lens.y - margin);
+      const right = Math.min(region.width, lens.x + lens.width + margin);
+      const bottom = Math.min(region.height, lens.y + lens.height + margin);
+      return ` x="${fx(x)}" y="${fy(y)}" width="${fx(right - x)}" height="${fy(bottom - y)}"`;
+    };
+    const glass = area(1);
+    const moved = area(Math.ceil(o.refraction * (1 + 0.25 * o.dispersion)) + 2);
+    const markup = parts
+      .map((part) => {
+        if (part.startsWith('<feImage') || part.startsWith('<feGaussianBlur')) return part;
+        return part.replace(/^<(fe\w+)/, (tag, name) => `${tag}${name === 'feDisplacementMap' ? moved : glass}`);
+      })
+      .join('');
+    return { attributes: place.filter, markup };
   }
 
   // ── What's behind, for the copy ────────────────────────────────────────────────────────────────────
@@ -974,24 +996,17 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings['highlight-width'], angle: settings['highlight-angle'] });
         this.filterKey = '';
       }
-      // The filter is rebuilt when the glass changes shape or settings; when it only moves (dragged, scrolled,
-      // the page reflowed), only the lens map's spot and the region change.
+      // The filter is rebuilt when the glass changes shape or settings, never when it only moves (dragged,
+      // scrolled, the page reflowed): the window moves with it, and the lens stays where it is in it.
       if (!this.map) return;
       const filterKey = [mapKey, box.width, box.height, settings.refraction, settings.dispersion, settings.blur, settings.saturation, settings.highlight].join('|');
       const placeKey = [lens.x, lens.y, region.width, region.height].join('|');
       if (filterKey === this.filterKey && placeKey === this.placeKey) return;
-      if (filterKey !== this.filterKey) {
-        this.filterKey = filterKey;
-        const { attributes, markup } = filterMarkup(box, lens, region, this.map, settings);
-        for (const [name, value] of Object.entries(attributes)) this.filter.setAttribute(name, String(value));
-        this.filter.innerHTML = markup;
-        this.lensImage = this.filter.querySelector('feImage');
-      } else {
-        const place = placement(box, lens, region);
-        for (const [name, value] of Object.entries(place.filter)) this.filter.setAttribute(name, String(value));
-        for (const [name, value] of Object.entries(place.lens)) this.lensImage.setAttribute(name, String(value));
-      }
+      this.filterKey = filterKey;
       this.placeKey = placeKey;
+      const { attributes, markup } = filterMarkup(box, lens, region, this.map, settings);
+      for (const [name, value] of Object.entries(attributes)) this.filter.setAttribute(name, String(value));
+      this.filter.innerHTML = markup;
       // a new id each time: Safari caches a filter's output by its id
       this.filter.id = `glass-${this.number}-${++this.version}`;
       const bend = `url(#${this.filter.id})`;
