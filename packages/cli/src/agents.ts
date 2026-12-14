@@ -178,10 +178,14 @@ function parseCodex(stdout: string): RunOutput {
 }
 
 /**
- * What the designer reads when a run was refused something, as briefly as it
- * can be said, after the agent's reply (`note`), and, for what can be
- * allowed safely, a request for their agent's chat that Pilot's thread copies
- * with a button (`allow`).
+ * What the designer reads when a run was refused something they can allow,
+ * as briefly as it can be said, after the agent's reply (`note`), with a
+ * request for their agent's chat that Pilot's thread copies with a button
+ * (`allow`). Refused commands and files outside the project aren't said in
+ * the thread (the owner's call, 2026-12-14: "running `cat` and `ls`" means
+ * nothing to a designer, and there's nothing for them to do: commands are
+ * never allowed, below); the terminal lists them (`refusedLog`), and the
+ * agent says in its reply when one kept it from something.
  *
  * Safely means narrow, and the designer's own: an MCP server they installed
  * (a skill's tools: Nucleo's), a website to look at; in the project's own
@@ -197,7 +201,34 @@ function parseCodex(stdout: string): RunOutput {
  * to confirm, as it does. An MCP server's request allows all its tools: the
  * note names the server, the designer decides. Null when nothing was refused.
  */
-export function refusedNote(cli: AgentCli, refused: Refused[] | undefined): { note: string; allow?: string } | null {
+export function refusedNote(cli: AgentCli, refused: Refused[] | undefined): { note: string; allow: string } | null {
+  const { servers, sites } = refusedKinds(refused);
+  const allowable = [
+    ...[...servers].map((m) => ({ ask: `the ${m} MCP server`, said: `the \`${m}\` MCP server` })),
+    ...[...sites].map((w) => ({ ask: `fetching ${w}`, said: `fetching \`${w}\`` })),
+  ];
+  if (!allowable.length) return null;
+  const head = `**Not allowed in this run** (${cli.label} can't ask you here, as in its chat): ${list(allowable.map((a) => a.said))}.`;
+  const them = allowable.length > 1 ? "them" : "it";
+  return {
+    note: `${head} To allow ${allowable.length > 1 ? "the MCP servers and sites" : servers.size ? "the MCP server" : "the site"}, copy the instructions for ${cli.label}.`,
+    allow: `Allow ${list(allowable.map((a) => a.ask))} in this project's ${cli.label} settings (${cli.projectSettings}), so Pilot's runs here can use ${them}.`,
+  };
+}
+
+/** Everything a run was refused, for the terminal (the developer's view): MCP servers, sites, programs once each, files. Null when nothing. */
+export function refusedLog(refused: Refused[] | undefined): string | null {
+  const { servers, sites, programs, files } = refusedKinds(refused);
+  const said = [
+    ...[...servers].map((m) => `the ${m} MCP server`),
+    ...[...sites].map((w) => `fetching ${w}`),
+    ...(programs.size ? [`running ${list([...programs])}`] : []),
+    ...files,
+  ];
+  return said.length ? `Not allowed in this run: ${list(said)}.` : null;
+}
+
+function refusedKinds(refused: Refused[] | undefined) {
   const servers = new Set<string>();
   const sites = new Set<string>();
   const programs = new Set<string>();
@@ -208,19 +239,7 @@ export function refusedNote(cli: AgentCli, refused: Refused[] | undefined): { no
     else if ("command" in r) programs.add(program(r.command));
     else files.add(FILE_TOOLS[r.tool] ?? `using ${r.tool}`);
   }
-  const allowable = [
-    ...[...servers].map((m) => ({ ask: `the ${m} MCP server`, said: `the \`${m}\` MCP server` })),
-    ...[...sites].map((w) => ({ ask: `fetching ${w}`, said: `fetching \`${w}\`` })),
-  ];
-  const said = [...allowable.map((a) => a.said), ...(programs.size ? [`running ${list([...programs].map((p) => `\`${p}\``))}`] : []), ...files];
-  if (!said.length) return null;
-  const head = `**Not allowed in this run** (${cli.label} can't ask you here, as in its chat): ${list(said)}.`;
-  if (!allowable.length) return { note: head };
-  const them = allowable.length > 1 ? "them" : "it";
-  return {
-    note: `${head} To allow ${allowable.length > 1 ? "the MCP servers and sites" : servers.size ? "the MCP server" : "the site"}, copy the instructions for ${cli.label}.`,
-    allow: `Allow ${list(allowable.map((a) => a.ask))} in this project's ${cli.label} settings (${cli.projectSettings}), so Pilot's runs here can use ${them}.`,
-  };
+  return { servers, sites, programs, files };
 }
 
 /** The file tools a run is refused outside the project, said in words. */

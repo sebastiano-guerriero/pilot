@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentFromEnv, childEnv, exec, findBin, missingFlags, refusedNote, refusedOf } from "./agents.ts";
+import { AGENTS, agentFromEnv, childEnv, exec, findBin, missingFlags, refusedLog, refusedNote, refusedOf } from "./agents.ts";
 
 // What each tool printed in real runs (2026-11), trimmed.
 const CLAUDE_STREAM = [
@@ -209,7 +209,8 @@ describe("what a run was refused", () => {
 
   it("what was refused, said briefly; a request to copy only for MCP servers and sites, in the project's own settings", () => {
     expect(refusedNote(AGENTS.claude, AGENTS.claude.parse(REFUSED).refused)).toEqual({
-      note: "**Not allowed in this run** (Claude Code can't ask you here, as in its chat): the `nucleo-icons` MCP server, fetching `linear.app` and running `curl`. To allow the MCP servers and sites, copy the instructions for Claude Code.",
+      // `curl`, refused too, isn't said: nothing the designer can do (the terminal lists it).
+      note: "**Not allowed in this run** (Claude Code can't ask you here, as in its chat): the `nucleo-icons` MCP server and fetching `linear.app`. To allow the MCP servers and sites, copy the instructions for Claude Code.",
       allow: "Allow the nucleo-icons MCP server and fetching linear.app in this project's Claude Code settings (.claude/settings.local.json), so Pilot's runs here can use them.",
     });
   });
@@ -224,7 +225,7 @@ describe("what a run was refused", () => {
     );
   });
 
-  it("never anything to allow for commands (they can do anything) or files outside the project: only named, programs once", () => {
+  it("commands (never allowed: they can do anything) and files outside the project: not said in the thread, only in the terminal, programs once", () => {
     // What a real run was refused (a skill's checks), trimmed: a script written in a heredoc, run twice, a long sed, and cat, cd, curl.
     const refused = [
       { command: "mkdir -p /tmp/bc && cat > /tmp/bc/c.mjs <<'EOF'\nconst hex=h=>{};\nEOF\nnode /tmp/bc/c.mjs" },
@@ -234,13 +235,13 @@ describe("what a run was refused", () => {
       { command: "sed -i '' \\\n -e 's/a/b/' \\\n src/components/dashboard.tsx && git diff --stat" },
       { command: "FOO=1 /usr/bin/curl -s http://localhost:5188/" },
     ];
-    expect(refusedNote(AGENTS.claude, refused)).toEqual({
-      note: "**Not allowed in this run** (Claude Code can't ask you here, as in its chat): running `mkdir`, `node`, `sed` and `curl` and writing files outside the project.",
-    });
+    expect(refusedNote(AGENTS.claude, refused)).toBeNull();
+    expect(refusedLog(refused)).toBe("Not allowed in this run: running mkdir, node, sed and curl and writing files outside the project.");
   });
 
   it("nothing refused: no note", () => {
     expect(refusedNote(AGENTS.claude, undefined)).toBeNull();
     expect(refusedNote(AGENTS.cursor, [])).toBeNull();
+    expect(refusedLog(undefined)).toBeNull();
   });
 });

@@ -41,7 +41,7 @@ How to use Pilot, task by task. This guide is for **usepilot 0.30.0**: it ships 
 
 **Choosing the agent:** Pilot uses the agent you set it up with. `npx usepilot init --agent codex` (or `claude`, `cursor`) switches, remembered for the project; then restart your dev server. (`npx usepilot --agent codex` does the same when you run Pilot that way.)
 
-**What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; its reply says what was refused. For an MCP server or a website, the reply has a **Copy instructions** button: paste them into your agent's chat to allow it for this project. Commands are never allowed this way.
+**What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; the agent works around it, and says so in its reply when it mattered. An MCP server or a website it was refused is named under its reply, with a **Copy instructions** button: paste them into your agent's chat to allow it for this project. Commands are never allowed this way (the terminal running Pilot lists them).
 
 **Updating:** run `npx usepilot@latest update` in the project's folder, then restart your dev server (and `npx usepilot`, if you run it).
 
@@ -285,7 +285,7 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 - **"… couldn't do this job"**: the dev server's terminal (or the one running `npx usepilot`) shows what the agent said.
 - **"… needs an update"**: your agent's command-line tool is too old for Pilot; run the command it gives.
 - **"… has gone quiet"**: no sign of work for 2 minutes. Click to stop the job, then send again.
-- **A reply says something was refused**: the agent wasn't allowed to do it in its settings. See *What the agent may do* in [Setting up](#setting-up).
+- **A reply says an MCP server or a website was refused**: the agent wasn't allowed to use it in its settings. See *What the agent may do* in [Setting up](#setting-up).
 - **A change shows on the page but not in the code yet**: it stays previewed until the agent's job lands. A change for another screen width or a state can't be checked on the page, so Pilot takes the agent's word for it.
 
 ## What Pilot doesn't do (yet)
