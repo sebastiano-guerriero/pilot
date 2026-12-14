@@ -719,7 +719,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
    * children moves by the box's scroll; its range is set again when the box's grows. Not Safari, whose filter
    * goes with any animation in the copy, nor Firefox, which has no scroll-driven animations yet. A sticky
    * element in the copy doesn't stick then (the copy isn't scrolled). Text right in the box can't be moved
-   * apart: such a box's copy is scrolled as before.
+   * apart: such a box's copy is scrolled as before. The moves are added to the children's own `translate`: they
+   * replaced it at first, and a child centered with `translate: -50%` was off center in the copy.
    */
   const SCROLL_TIMELINE = BLINK && SCROLL_IN_STEP && typeof ScrollTimeline === 'function';
   const followers = new WeakMap();
@@ -736,7 +737,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       if (known && known.x === x && known.y === y && known.source === original) continue;
       known?.animations.forEach((animation) => animation.cancel());
       const animations = [];
-      if (y > 0) animations.push(child.animate([{ translate: '0 0' }, { translate: `0 ${-y}px` }], { timeline: new ScrollTimeline({ source: original, axis: 'y' }), fill: 'both' }));
+      // added to the child's own translate (a blob centered with `translate: -50%`), never in its place
+      if (y > 0) animations.push(child.animate([{ translate: '0 0' }, { translate: `0 ${-y}px` }], { timeline: new ScrollTimeline({ source: original, axis: 'y' }), fill: 'both', composite: 'add' }));
       if (x > 0) animations.push(child.animate([{ translate: '0 0' }, { translate: `${-x}px 0` }], { timeline: new ScrollTimeline({ source: original, axis: 'x' }), fill: 'both', composite: 'add' }));
       followers.set(child, { animations, x, y, source: original });
     }
