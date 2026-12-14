@@ -7,10 +7,14 @@ export const GLASS = "--glass";
 
 /** The value that makes an element glass (the only kind so far). */
 export const LIQUID = "liquid";
+/** Declared to take off glass the page sets (at a width, say): box-shadow's none. */
+export const NONE = "none";
+/** The panel's type select. */
+export const GLASS_TYPES = [LIQUID, NONE] as const;
 
 export interface GlassSetting {
   property: string;
-  /** The row's label: hyphenated, as a CSS name is (`highlight-width`), as every row's. */
+  /** The row's label: the variable's name after `--glass-`, as every row's label is a CSS name. */
   label: string;
   /** What the script uses when it isn't set. */
   initial: number;
@@ -28,9 +32,10 @@ export const GLASS_SETTINGS: readonly GlassSetting[] = [
   { property: "--glass-dispersion", label: "dispersion", initial: 0, unit: "", min: 0, max: 1, step: 0.01 },
   { property: "--glass-blur", label: "blur", initial: 0, unit: "px", min: 0, max: 30, step: 0.5 },
   { property: "--glass-saturation", label: "saturation", initial: 1, unit: "", min: 0, max: 3, step: 0.05 },
+  { property: "--glass-angle", label: "angle", initial: 30, unit: "deg", min: -180, max: 180, step: 1 },
   { property: "--glass-highlight", label: "highlight", initial: 0.5, unit: "", min: 0, max: 1, step: 0.01 },
-  { property: "--glass-highlight-width", label: "highlight-width", initial: 1, unit: "px", min: 0.5, max: 4, step: 0.5 },
-  { property: "--glass-highlight-angle", label: "highlight-angle", initial: -60, unit: "deg", min: -180, max: 180, step: 1 },
+  { property: "--glass-shadow", label: "shadow", initial: 0, unit: "", min: 0, max: 1, step: 0.01 },
+  { property: "--glass-stroke", label: "stroke", initial: 1, unit: "px", min: 0.5, max: 4, step: 0.5 },
 ];
 
 /** Every property glass writes: `--glass`, then its settings. */

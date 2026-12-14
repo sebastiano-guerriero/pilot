@@ -31,9 +31,10 @@
     { name: '--glass-dispersion', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'Color split at the rim' },
     { name: '--glass-blur', syntax: '<length>', initial: 0, unit: 'px', min: 0, max: 30, step: 0.5, label: 'Frost' },
     { name: '--glass-saturation', syntax: '<number>', initial: 1, min: 0, max: 3, step: 0.05, label: 'How vivid what is behind looks' },
+    { name: '--glass-angle', syntax: '<angle>', initial: 30, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from: 0deg from the top, 90deg from the right' },
     { name: '--glass-highlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the rim' },
-    { name: '--glass-highlight-width', syntax: '<length>', initial: 1, unit: 'px', min: 0.5, max: 4, step: 0.5, label: 'How wide the light on the rim is' },
-    { name: '--glass-highlight-angle', syntax: '<angle>', initial: -60, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from' },
+    { name: '--glass-shadow', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'A shade on the rim where the light doesn\'t fall, in the deep colors behind it' },
+    { name: '--glass-stroke', syntax: '<length>', initial: 1, unit: 'px', min: 0.5, max: 4, step: 0.5, label: 'How wide the line of light and shade along the edge is' },
   ];
   const cssValue = (setting, value) => `${value}${setting.unit ?? ''}`;
 
@@ -160,10 +161,24 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     return bends;
   }
 
+  /** A color matrix that saturates by `saturation` and darkens to `brightness`: the shade's colors. */
+  function deepen(saturation, brightness) {
+    const s = saturation;
+    const rows = [
+      [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+      [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+      [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+    ];
+    return `${rows.map((row) => `${row.map((v) => +(v * brightness).toFixed(4)).join(' ')} 0 0`).join('  ')}  0 0 0 1 0`;
+  }
+
+  /** The far edge's light, as a share of the lit edge's. */
+  const FAR_LIGHT = 0.5;
+
   /**
-   * The lens map, at the screen's pixel density: the rim's bend (red, green) and its light (blue). One
-   * corner is worked out, the other three mirror it. (Grey around it, drawn in, made Chrome slower: it
-   * draws the image again every frame, and that was the whole region instead of the glass.)
+   * The lens map, at the screen's pixel density: the rim's bend (red, green) and its light and shade (blue, above 128
+   * and below it). One corner is worked out, the other three mirror it. (Grey around it, drawn in, made Chrome
+   * slower: it draws the image again every frame, and that was the whole region instead of the glass.)
    */
   function makeMap(width, height, o) {
     const density = Math.min(2, window.devicePixelRatio || 1);
@@ -180,13 +195,18 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     const hh = height / 2;
     const r = Math.max(0, Math.min(o.radius, hw, hh));
     const depth = Math.max(0.5, Math.min(o.depth, hw, hh));
+    // the way to the light, on screen (y down): the angle as CSS counts one (rotate, linear-gradient), 0deg
+    // up and clockwise, so 90deg is light from the right (counted from the right and the other way round,
+    // Pilot's dial, CSS's, pointed elsewhere than the light)
     const angle = (o.angle * Math.PI) / 180;
-    const lx = Math.cos(angle);
-    const ly = Math.sin(angle);
+    const lx = Math.sin(angle);
+    const ly = -Math.cos(angle);
     const qw = Math.ceil(mw / 2);
     const qh = Math.ceil(mh / 2);
     const bends = bendsFor(o.lip);
     const line = Math.max(0.25, o.lineWidth);
+    // a map pixel's size, in the element's px: the line's inner edge is smoothed over one
+    const pixel = width / mw;
 
     const put = (x, y, red, green, blue) => {
       const i = (y * mw + x) * 4;
@@ -221,20 +241,26 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         // just outside the edge, the edge's bend: the browser blends neighbouring pixels of the map, and a
         // blend of the edge's bend with none lands anywhere in between (dots along the edge)
         if (inside <= 0) inside = 0.01;
-        if (inside >= depth && inside >= line) {
-          put(x, y, 128, 128, 0); put(x2, y, 128, 128, 0); put(x, y2, 128, 128, 0); put(x2, y2, 128, 128, 0);
+        if (inside >= depth && inside - pixel / 2 >= line) {
+          put(x, y, 128, 128, 128); put(x2, y, 128, 128, 128); put(x, y2, 128, 128, 128); put(x2, y2, 128, 128, 128);
           continue;
         }
         const bend = inside < depth ? bends[Math.min(SAMPLES - 1, Math.floor((inside / depth) * SAMPLES))] : 0;
         // toward the middle: the left and top take from the right and below, higher values
         const dx = Math.round(127 * nx * bend);
         const dy = Math.round(127 * ny * bend);
-        // the light: a line `line` wide from the edge, brightest halfway, as strong as the edge faces the light
-        const half = line / 2;
-        const across = inside < line ? Math.sqrt(Math.max(0, 1 - ((inside - half) / half) ** 2)) : 0;
+        // the light: a line `line` wide from the edge, as bright across all of it (a sharp line at any width:
+        // brightest halfway and fading to its sides, a 2px line looked blurred), its inner edge smoothed over a
+        // pixel; as strong as the edge faces the light, the far edge half as strong (light that crossed the glass
+        // and bounced off its inside: equal, the glass looked lit from both sides, its light's way unreadable).
+        // The shade (`--glass-shadow`) on the same line, as the edge turns from the light: the light less it,
+        // as blue above 128, the shade below (the filter splits them), 128 neither
+        const across = Math.min(1, Math.max(0, (line - (inside - pixel / 2)) / pixel));
         const lit = (fx, fy) => {
-          const s = Math.abs(fx * lx + fy * ly) * across;
-          return Math.round(255 * s * s);
+          const facing = fx * lx + fy * ly;
+          const light = facing * facing * (facing < 0 ? FAR_LIGHT : 1);
+          const net = (light - o.shadow * (1 - facing * facing)) * across;
+          return 128 + Math.round(net > 0 ? 127 * net : 128 * net);
         };
         // the normal per corner, on screen (y down): top-left is (-nx, -ny)
         put(x, y, 128 + dx, 128 + dy, lit(-nx, -ny));
@@ -322,17 +348,30 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       `<feComposite in="edge" in2="still" operator="over" result="bent"/>`,
     );
     // The light on the rim: what's behind, made far more vivid along the line (so the rim glints in the
-    // colors behind it), and white over it.
+    // colors behind it), and white over it. The map's blue holds it above a half (2 × blue − 1; its alpha
+    // stands for the 1, so nothing outside the lens), and the shade below (1 − 2 × blue): what's behind,
+    // deeper and darker, there.
     const glint = Math.min(1, 2 * o.highlight);
+    const base = o.saturation === 1 ? 'bent' : 'vivid';
     parts.push(
       // a saturation of 1 changes nothing: no step for it
       ...(o.saturation === 1 ? [] : [`<feColorMatrix in="bent" type="saturate" values="${o.saturation}" result="vivid"/>`]),
       `<feColorMatrix in="bent" type="saturate" values="6" result="glowing"/>`,
-      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${glint} 0 0" result="line"/>`,
+      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${2 * glint} ${-glint} 0" result="line"/>`,
       `<feComposite in="glowing" in2="line" operator="in" result="glint"/>`,
-      `<feComposite in="glint" in2="${o.saturation === 1 ? 'bent' : 'vivid'}" operator="over" result="glinting"/>`,
-      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 ${o.highlight} 0 0" result="shine"/>`,
-      `<feComposite in="shine" in2="glinting" operator="over"/>`,
+      `<feComposite in="glint" in2="${base}" operator="over" result="glinting"/>`,
+    );
+    if (o.shadow > 0) {
+      parts.push(
+        `<feColorMatrix in="bent" type="matrix" values="${deepen(2, 0.35)}" result="deep"/>`,
+        `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 -2 1 0" result="shaded"/>`,
+        `<feComposite in="deep" in2="shaded" operator="in" result="shade"/>`,
+        `<feComposite in="shade" in2="glinting" operator="over" result="shading"/>`,
+      );
+    }
+    parts.push(
+      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 ${2 * o.highlight} ${-o.highlight} 0" result="shine"/>`,
+      `<feComposite in="shine" in2="${o.shadow > 0 ? 'shading' : 'glinting'}" operator="over"/>`,
     );
     // Each step works out only what's needed (a subregion), not the whole region: what shows is the glass
     // alone (the layer's clip-path), as little as a third of the region, which reaches out for the frost and
@@ -1069,11 +1108,11 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // from the box's corner to past the lens, by as far as the filter reaches
       const region = { width: lens.x + width + reach, height: lens.y + height + reach };
 
-      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings['highlight-width'], settings['highlight-angle']].join('|');
+      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow].join('|');
       if (mapKey !== this.mapKey && now - this.mapAt > 50) {
         this.mapKey = mapKey;
         this.mapAt = now;
-        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings['highlight-width'], angle: settings['highlight-angle'] });
+        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow });
         this.filterKey = '';
       }
       // The filter is rebuilt when the glass changes shape or settings, never when it only moves (dragged,

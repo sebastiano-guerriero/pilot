@@ -458,9 +458,10 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "--glass-dispersion": { initial: "0", keywords: [], negative: false, kind: "number" },
   "--glass-blur": { initial: "0px", keywords: [], negative: false },
   "--glass-saturation": { initial: "1", keywords: [], negative: false, kind: "number" },
+  "--glass-angle": { initial: "30deg", keywords: [], negative: true },
   "--glass-highlight": { initial: "0.5", keywords: [], negative: false, kind: "number" },
-  "--glass-highlight-width": { initial: "1px", keywords: [], negative: false },
-  "--glass-highlight-angle": { initial: "-60deg", keywords: [], negative: true },
+  "--glass-shadow": { initial: "0", keywords: [], negative: false, kind: "number" },
+  "--glass-stroke": { initial: "1px", keywords: [], negative: false },
   "mask-composite": { initial: "add", keywords: [...MASK_COMPOSITE_VALUES], negative: false },
   "border-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
   // The shape of the corners border-radius rounds: a keyword, or superellipse(n) (round is 1, squircle 2).

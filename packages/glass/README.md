@@ -36,9 +36,10 @@ Then style any element:
 | `--glass-dispersion` | `0` | Color split at the rim (0–1) |
 | `--glass-blur` | `0px` | Frost |
 | `--glass-saturation` | `1` | How vivid what's behind looks |
+| `--glass-angle` | `30deg` | Where the light comes from: `0deg` from the top, `90deg` from the right (the shadow falls on the edges turned from it) |
 | `--glass-highlight` | `0.5` | The light on the rim (0–1) |
-| `--glass-highlight-width` | `1px` | How wide the light on the rim is |
-| `--glass-highlight-angle` | `-60deg` | Where the light comes from |
+| `--glass-shadow` | `0` | A shade on the rim where the light doesn't fall, in the deep colors behind it (0 to 1) |
+| `--glass-stroke` | `1px` | How wide the line of light and shade along the edge is |
 
 Set them in any rule, for any width or state; the glass follows. `--glass: none` (or no `--glass`) and the element is as it was.
 

@@ -15,6 +15,7 @@ import {
   splitTopLevel,
 } from "./declared.ts";
 import { SELECT_CURSOR_STYLE_ID } from "./preview.ts";
+import { GLASS_OWN } from "./glass.ts";
 
 describe("specificity", () => {
   it("counts ids, classes/attributes/pseudo-classes, and types/pseudo-elements", () => {
@@ -187,6 +188,20 @@ describe("declaredValue (with real stylesheets)", () => {
     if (own && !own.ownerNode) Object.defineProperty(own, "ownerNode", { value: cursor });
     expect(declaredValue(element, "cursor")?.value).toBe("pointer");
     cursor.remove();
+  });
+
+  it("leaves out the glass script's stylesheet: it places the script's own elements, not the page's CSS", () => {
+    sheet(".card { position: static; }");
+    element.setAttribute("data-glass", "1");
+    const glass = document.createElement("style");
+    glass.setAttribute(GLASS_OWN, "");
+    glass.textContent = "[data-glass] { position: relative; }";
+    document.head.append(glass);
+    const own = Array.from(document.styleSheets).find((s) => Array.from(s.cssRules).some((r) => r.cssText.includes("relative")));
+    if (own && !own.ownerNode) Object.defineProperty(own, "ownerNode", { value: glass });
+    expect(declaredValue(element, "position")?.value).toBe("static");
+    glass.remove();
+    element.removeAttribute("data-glass");
   });
 
   it("the more specific rule wins; at equal specificity, the later one", () => {

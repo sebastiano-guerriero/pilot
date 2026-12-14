@@ -25,7 +25,7 @@ describe("a setting's text", () => {
   };
   const refraction = setting("--glass-refraction");
   const lip = setting("--glass-lip");
-  const angle = setting("--glass-highlight-angle");
+  const angle = setting("--glass-angle");
   test("a bare number takes the unit, out of range is brought in", () => {
     expect(parseSetting(refraction, "30")).toBe(30);
     expect(parseSetting(refraction, "30px")).toBe(30);

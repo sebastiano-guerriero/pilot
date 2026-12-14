@@ -1,26 +1,33 @@
 import { useState } from "preact/hooks";
+import { Icon } from "../../ui/components/Icon/Icon.tsx";
 import { LayerList } from "../../ui/components/LayerList/LayerList.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
 import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
+import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { isGlass } from "../../dom/glass.ts";
 import { declaredOf, isMixed, MIXED } from "../declared.ts";
 import { useHeldDrag } from "../heldDrag.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
-import { clampSetting, GLASS, GLASS_PROPERTIES, GLASS_SETTINGS, type GlassSetting, LIQUID, parseSetting, settingValue } from "./glass.ts";
+import { clampSetting, GLASS, GLASS_PROPERTIES, GLASS_SETTINGS, GLASS_TYPES, type GlassSetting, LIQUID, NONE, parseSetting, settingValue } from "./glass.ts";
 
 /** The panel's footer: what glass does, and where its tint comes from. */
 const HINT = "Bends what's behind it at the edges. Its background color is the tint.";
+/** The footer for none: what it declares, as box-shadow's none says (boxShadow.ts, TYPE_HINTS). */
+const NONE_HINT = "No glass, though the page sets it (at a width, say). × declares nothing.";
 
 /**
  * Glass (the owner's design, 2026-12-14): box-shadow's row, for one glass. A + makes the element glass
  * (`--glass: liquid`, every setting at its default); its chip opens a panel of its settings, a field each, stepped by ↑/↓ and the wheel, and
- * dragged by its handle (the highlight's angle by a dial); emptied, the script's default applies. × takes glass off, its settings with it. The glass
- * script draws it (dom/glass.ts): Pilot's copy until the project has its own.
+ * dragged by its handle (the angle by a dial); emptied, the script's default applies. Its type, as box-shadow's: liquid, or none
+ * (`--glass: none`, to take off glass the page sets, at a width say). × declares nothing: glass off, its settings with it. The
+ * glass script draws it (dom/glass.ts): Pilot's copy until the project has its own.
  */
 function GlassEditor(props: PropertyEditorProps) {
   const value = declaredOf(props, GLASS);
   const mixed = isMixed(props, GLASS);
-  const on = !mixed && isGlass(value);
+  // set: liquid, or none (declared, to take off the page's glass); on: glass
+  const set = !mixed && value.trim() !== "";
+  const on = set && isGlass(value);
   const [open, setOpen] = useState<number | null>(null);
 
   // Glass with every setting at the script's default, in one undo step: the fields show what draws it, and the
@@ -30,6 +37,18 @@ function GlassEditor(props: PropertyEditorProps) {
     props.onChange(GLASS, LIQUID, { gesture });
     for (const setting of GLASS_SETTINGS) props.onChange(setting.property, settingValue(setting, setting.initial), { gesture });
     setOpen(0);
+  };
+  // none: `--glass: none` alone (the settings it leaves draw nothing, and they're the page's at other widths);
+  // back to liquid, the settings the element doesn't set at their defaults, as +.
+  const retype = (type: string) => {
+    if (type === value.trim()) return;
+    const gesture = {};
+    props.onChange(GLASS, type, { gesture });
+    if (type === LIQUID) {
+      for (const setting of GLASS_SETTINGS) {
+        if (!declaredOf(props, setting.property)) props.onChange(setting.property, settingValue(setting, setting.initial), { gesture });
+      }
+    }
   };
   // Glass and its settings, in one undo step.
   const remove = () => {
@@ -42,20 +61,35 @@ function GlassEditor(props: PropertyEditorProps) {
     <LayerList
       label="glass"
       class="glass-editor"
-      items={on ? [{ name: value.trim() }] : []}
+      items={set ? [{ name: value.trim(), swatch: on ? undefined : <Icon name="mask-none" /> }] : []}
       mixed={mixed}
       open={open}
       onOpen={setOpen}
       onAdd={add}
-      // One glass per element: nothing to add once it's there.
-      noAdd={on}
+      // One glass per element (or none): nothing to add once it's there.
+      noAdd={set}
       onRemove={remove}
       noun="glass"
       panelTitle="Glass"
       focusRequest={props.focusRequest}
-      footer={HINT}
+      footer={on ? HINT : NONE_HINT}
     >
-      {open === 0 && on && GLASS_SETTINGS.map((setting) => <SettingRow key={setting.property} {...props} setting={setting} />)}
+      {open === 0 && set && (
+        <>
+          <PropertyRow label="type">
+            <PropertySelect
+              value={GLASS_TYPES.includes(value.trim() as (typeof GLASS_TYPES)[number]) ? value.trim() : ""}
+              options={GLASS_TYPES}
+              label="glass type"
+              clearable={false}
+              hintFor={(t) => (t === NONE ? "no glass" : undefined)}
+              iconFor={(t) => (t === NONE ? <Icon name="mask-none" /> : null)}
+              onChange={retype}
+            />
+          </PropertyRow>
+          {on && GLASS_SETTINGS.map((setting) => <SettingRow key={setting.property} {...props} setting={setting} />)}
+        </>
+      )}
     </LayerList>
   );
 }
