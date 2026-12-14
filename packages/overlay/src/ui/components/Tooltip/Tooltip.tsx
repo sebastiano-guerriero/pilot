@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
 import { onSwitch, openDelay, switched, tooltipClosed, tooltipOpened } from "./delay.ts";
+import { isZoomed, pointToScreen, screenRect, windowBox, zoomOf } from "../../../dom/zoom.ts";
 
 interface TooltipProps {
   /** What the tooltip says. Empty: it doesn't open (a trigger that only sometimes has one keeps its place in the tree). */
@@ -162,8 +163,12 @@ export function Tooltip({
     // In the browser's top layer, over everything else on the page and in Pilot (a panel opened beside the
     // selection's actions covered their tooltips, both on Pilot's top layer, the later one drawn over): a manual
     // popover, shown the first time it opens and left so, faded out (Tooltip.css) when it closes, so it still fades.
+    // Not while the page is pinch-zoomed (dom/zoom.ts): the top layer is the page's, magnified with it; in Pilot's
+    // own layer, the tooltip keeps its size on the screen.
     const b = bubble.current;
-    if (b?.showPopover && !b.matches(":popover-open")) {
+    const zoomed = isZoomed(zoomOf());
+    if (zoomed && b?.matches(":popover-open")) b.hidePopover();
+    if (!zoomed && b?.showPopover && !b.matches(":popover-open")) {
       try {
         b.showPopover();
       } catch {
@@ -171,14 +176,18 @@ export function Tooltip({
       }
     }
     const place = () => {
-      const a = anchor.current?.getBoundingClientRect();
       const b = bubble.current;
-      if (!a || !b) return;
-      const origin = fixedOrigin(b);
-      const placed = placeTooltip(a, origin, { side, align, gap: gap ?? GAP });
+      if (!anchor.current || !b) return;
+      // On the screen, in its px (the same as the window's at 100%: dom/zoom.ts).
+      const zoom = zoomOf();
+      const a = screenRect(anchor.current, zoom);
+      const measured = fixedOrigin(b);
+      const origin = { ...measured, ...pointToScreen({ x: measured.left, y: measured.top }, zoom) };
+      const at = { left: origin.x, top: origin.y };
+      const placed = placeTooltip(a, origin, { side, align, gap: gap ?? GAP }, windowBox(zoom));
       // From where `fixed` starts for it: the window's corner, or a container's that is moved
       // (`translate`, a transform: the toolbar, centered so), which holds what's fixed inside it.
-      const next = { left: placed.left - origin.left, top: placed.top - origin.top };
+      const next = { left: placed.left - at.left, top: placed.top - at.top };
       setSpot((s) => (s && Math.abs(s.left - next.left) < 0.5 && Math.abs(s.top - next.top) < 0.5 ? s : next));
     };
     place();

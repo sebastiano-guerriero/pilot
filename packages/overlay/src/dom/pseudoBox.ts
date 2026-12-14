@@ -1,3 +1,5 @@
+import { elementZoom } from "./pageZoom.ts";
+
 /**
  * A ::before or ::after's box on the page (viewport px), for the DOM tree's
  * hover highlight. Browsers give no box for a pseudo-element, so it's worked
@@ -16,6 +18,8 @@
  * wrapping or spaced-around flex): the owner is highlighted instead.
  */
 export function pseudoRect(owner: Element, pseudo: "::before" | "::after"): DOMRect | null {
+  // Boxes are magnified by Pilot's zoom, lengths aren't: each length as large as it's drawn (len, dom/pageZoom.ts).
+  scale = elementZoom(owner);
   const style = getComputedStyle(owner, pseudo);
   if (style.display === "none" || style.content === "none" || style.content === "normal") return null;
   const contentWidth = len(style.width);
@@ -84,8 +88,11 @@ export function pseudoRect(owner: Element, pseudo: "::before" | "::after"): DOMR
 /** A px length, or null (`auto`, anything not in px). */
 function len(value: string): number | null {
   const match = /^(-?\d*\.?\d+(?:e-?\d+)?)px$/.exec(value.trim());
-  return match ? Number(match[1]) : null;
+  return match ? Number(match[1]) * scale : null;
 }
+
+/** Pilot's zoom on the element being measured (pseudoRect): what a length is multiplied by. */
+let scale = 1;
 
 /** Padding plus border on one side. */
 function edges(style: CSSStyleDeclaration, side: "Top" | "Right" | "Bottom" | "Left"): number {
@@ -96,7 +103,7 @@ function edges(style: CSSStyleDeclaration, side: "Top" | "Right" | "Bottom" | "L
 function translation(transform: string): { x: number; y: number } {
   const match = /^matrix\(([^)]+)\)$/.exec(transform);
   const parts = match?.[1]?.split(",").map(Number) ?? [];
-  return { x: parts[4] ?? 0, y: parts[5] ?? 0 };
+  return { x: (parts[4] ?? 0) * scale, y: (parts[5] ?? 0) * scale };
 }
 
 /** Where a positioned box's offsets start: its containing block's padding box (viewport px). */
@@ -106,7 +113,10 @@ function containingBlock(owner: Element, fixed: boolean): { x: number; y: number
     const transformed = style.transform !== "none" || style.filter !== "none" || style.perspective !== "none" || /paint|layout|strict|content/.test(style.contain);
     if (transformed || (!fixed && style.position !== "static")) {
       const rect = element.getBoundingClientRect();
-      return { x: rect.left + element.clientLeft - element.scrollLeft, y: rect.top + element.clientTop - element.scrollTop };
+      return {
+        x: rect.left + (element.clientLeft - element.scrollLeft) * scale,
+        y: rect.top + (element.clientTop - element.scrollTop) * scale,
+      };
     }
   }
   // None: the viewport for a fixed one, the document's start for an absolute one.

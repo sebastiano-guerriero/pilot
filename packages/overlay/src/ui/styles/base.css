@@ -35,6 +35,22 @@ img, picture, video, canvas, svg {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Pinch-zoomed (mount.tsx, dom/zoom.ts): the screen's size, at its corner,
+   scaled back (inline), so what's fixed inside is placed on the screen, in its
+   px. The page under it stays clickable: only Pilot's own things take the
+   pointer, as at 100%. */
+.root[data-zoomed] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+
+  & > * {
+    pointer-events: auto;
+  }
+}
+
 /* Hidden (the shortcut, or the toolbar's Hide: mount.tsx): out of sight, every
    panel and highlight kept as it is for when it's back. */
 .root[data-hidden] {

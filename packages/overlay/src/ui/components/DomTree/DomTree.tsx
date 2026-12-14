@@ -7,6 +7,7 @@ import { scrollWithin } from "../../../dom/reveal.ts";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
+import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
 
 type Pseudo = "::before" | "::after";
 
@@ -126,12 +127,13 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
   // screen; that sticks, so shrinking keeps the top where it is, like the
   // property dialog.
   const panelRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  // The screen's, in its px (the window's at 100%: dom/zoom.ts).
+  const [viewport, setViewport] = useState(() => windowBox());
   const [height, setHeight] = useState(0);
   const [spot, setSpot] = useState<Spot | null>(remembered.spot);
   const [maxHeight, setMaxHeight] = useState<number | null>(remembered.maxHeight);
   useEffect(() => {
-    const onResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    const onResize = () => setViewport(windowBox());
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -143,7 +145,7 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
     // Fix the spot once measured: level with the selection (or centered on
     // the height it opens with), or moved to stay on screen. Only when it
     // opens: picking rows then doesn't move it under the pointer.
-    const shown = panelPosition(spot, h, viewport, spot ? undefined : selected?.getBoundingClientRect().top);
+    const shown = panelPosition(spot, h, viewport, spot ? undefined : selected ? screenRect(selected).top : undefined);
     if (!spot || spot.left !== shown.left || spot.top !== shown.top) setSpot(shown);
   });
   const limit = Math.min(maxHeight ?? Number.POSITIVE_INFINITY, viewport.height - 2 * EDGE);
@@ -160,20 +162,22 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    drag.current = { x: e.clientX, y: e.clientY, from: position };
+    const at = pointerOnScreen(e);
+    drag.current = { x: at.x, y: at.y, from: position };
     setDragging("move");
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const moved = { left: d.from.left + e.clientX - d.x, top: d.from.top + e.clientY - d.y };
+    const at = pointerOnScreen(e);
+    const moved = { left: d.from.left + at.x - d.x, top: d.from.top + at.y - d.y };
     // Kept on screen: store where it's actually drawn, so the next drag starts there.
     setSpot((remembered.spot = panelPosition(moved, height, viewport)));
   };
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    resize.current = { y: e.clientY, from: height };
+    resize.current = { y: pointerOnScreen(e).y, from: height };
     setDragging("resize");
   };
   const onResizeMove = (e: PointerEvent) => {
@@ -181,7 +185,7 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
     if (!r) return;
     // Down to MIN_HEIGHT, and down to the window's bottom edge (less 8px).
     const room = viewport.height - EDGE - position.top;
-    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + e.clientY - r.y, room)))));
+    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e).y - r.y, room)))));
   };
   const onDragEnd = () => {
     drag.current = null;

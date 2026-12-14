@@ -15,9 +15,22 @@ describe("LIST_ORDER", () => {
     expect(entries.length).toBe(new Set(entries).size);
   });
 
+  it("justify-items and align-content aren't display's rows (the owner's call): set, they're listed right after it", () => {
+    const byId = (id: string) => editors.find((e) => e.id === id)!;
+    const display = byId("display");
+    expect(display.embeds?.map((e) => e.id)).not.toContain("justify-items");
+    expect(display.embeds?.map((e) => e.id)).not.toContain("align-content");
+    expect(inListOrder(["float", "align-content", "justify-items", "display"].map(byId)).map((e) => e.id)).toEqual([
+      "display",
+      "justify-items",
+      "align-content",
+      "float",
+    ]);
+  });
+
   it("display's rows: grid and flex, each in its own order, inline- variants alike", () => {
-    expect(rowsOf("display", "grid")).toEqual(["grid-columns", "grid-rows", "gap", "justify-content", "justify-items", "align-items", "align-content"]);
-    expect(rowsOf("display", "inline-flex")).toEqual(["flex-direction", "flex-wrap", "gap", "justify-content", "align-items", "align-content"]);
+    expect(rowsOf("display", "grid")).toEqual(["grid-columns", "grid-rows", "gap", "justify-content", "align-items"]);
+    expect(rowsOf("display", "inline-flex")).toEqual(["flex-direction", "flex-wrap", "gap", "justify-content", "align-items"]);
     expect(rowsOf("display", "block")).toEqual([]);
     // Every row named there is one display can show.
     for (const value of ["grid", "flex"]) {

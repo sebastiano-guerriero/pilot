@@ -4,6 +4,7 @@ import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
+import { windowSize } from "../../../dom/zoom.ts";
 
 interface SelectionActionsProps {
   /** The element's box (viewport px), drawn in the page when it has `at` (PageAnchor). */
@@ -86,7 +87,7 @@ const EDGE = 8;
 export function actionsBox(
   rect: DOMRect,
   count: number,
-  viewportWidth = document.documentElement.clientWidth,
+  viewportWidth = windowSize().width,
 ): { left: number; top: number; right: number; bottom: number; inside: boolean; flipped: boolean } {
   // The selection's line reaches 1px outside its box (kept for every element: see above).
   const outset = 1;

@@ -74,6 +74,13 @@ describe("Highlight", () => {
     expect(label().style.maxWidth).toBe("");
   });
 
+  it("pinch-zoomed, the label still says the size in the page's px: the box is drawn magnified, on the screen", () => {
+    // Measured at 2× (useElementRect): 240 × 60 on screen is 120 × 30 in the page.
+    const rect = Object.assign(new DOMRect(10, 100, 240, 60), { scale: 2 });
+    act(() => render(h(Highlight, { element: el, rect, variant: "hover" }), container));
+    expect(label().textContent).toBe("code120×30");
+  });
+
   it("with something further along its row, the label stops before it, or goes below the box when there's no room", () => {
     draw(120, 73);
     expect(label().style.maxWidth).toBe("73px");

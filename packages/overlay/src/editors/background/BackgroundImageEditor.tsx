@@ -430,5 +430,7 @@ export const backgroundImageEditor: PropertyEditor = {
   // Tailwind's background-image classes (bg-linear-to-r…, bg-radial, bg-conic, bg-gradient-to-r (v3), bg-none), and
   // its size, position and repeat ones.
   aliases: ["bg-image", "bg-linear", "bg-radial", "bg-conic", "bg-gradient", "bg-none", ...OPTION_ALIASES],
+  // Its layers' panels: the gradient types, and each layer's size, position and repeat.
+  inPanel: [...LONGHANDS, "bg-linear", "bg-radial", "bg-conic", "bg-gradient", ...OPTION_ALIASES],
   component: BackgroundImageEditor,
 };

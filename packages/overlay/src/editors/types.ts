@@ -27,6 +27,12 @@ export interface PropertyEditor {
    */
   aliases?: string[];
   /**
+   * Which of its `properties` and `aliases` are edited inside its popover, not on its row (transform's translate,
+   * rotate, scale; a filter's functions): the search finds it by them only from three characters (`ro` isn't
+   * transform's rotate, `rot` is; the owner's call, 2026-12-14).
+   */
+  inPanel?: string[];
+  /**
    * The id of the editor this one belongs with (min-width → "width"). A search
    * that lands on that editor shows the whole family; a search that lands on
    * this one shows just it.

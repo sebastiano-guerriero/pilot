@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { elementName } from "../../../dom/name.ts";
-import type { PlacedRect } from "../../../select/useElementRect.ts";
+import { type PlacedRect, cssSize } from "../../../select/useElementRect.ts";
 import { type Hole, holeAt, holesClip, useDotHoles } from "../../dotHoles.ts";
 import { px } from "../../px.ts";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
+import { windowSize } from "../../../dom/zoom.ts";
 
 interface HighlightProps {
   element: Element;
@@ -122,14 +123,15 @@ export function Highlight({
   labelShift = 0,
   working = false,
 }: HighlightProps) {
-  const size = `${Math.round(rect.width)}×${Math.round(rect.height)}`;
+  // In the page's px, at any zoom.
+  const css = cssSize(rect);
+  const size = `${Math.round(css.width)}×${Math.round(css.height)}`;
   // The dots' own layer isn't clipped; every other line under a dot is (dotHoles.ts).
   const holes = useDotHoles();
   const clip = variant === "dots" ? undefined : holesClip(holes, rect, rect.at);
   // Not rounded: the actions sit on fractional pixels, and the gap to them is 4px exactly, as between them.
   const room = labelRoom === undefined ? null : labelRoom;
-  const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  const { width: vw, height: vh } = windowSize();
   const below = room !== null && room < MIN_LABEL;
   // Put the label above the box, or inside it when the element touches the
   // top edge, or below it when the corner icons leave no room; inside at the

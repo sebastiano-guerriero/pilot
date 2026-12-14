@@ -20,8 +20,9 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "../PropertyDialog/PropertyDialog.tsx";
+import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
 import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
 import { PropsList } from "../PropsList/PropsList.tsx";
@@ -33,6 +34,7 @@ import { actionAt, actionCommand, actionName, matchActions, matchSkills, without
 import { renderMarkdown } from "./markdown.tsx";
 import { propsInText } from "./propLines.ts";
 import { insertMention, matchMentions, type MentionOption, mentionAt, mentionsIn, projectOptions, splitMentions } from "./mentions.ts";
+import { magnified, pointerOnScreen, screenRect, toScreen, unmagnified, windowSize, zoomOf } from "../../../dom/zoom.ts";
 
 /** How sending went: to the agent, or not at all. */
 /** What sending did: sent; not sent, quietly (nothing to send); or not sent, and why (shown as a red reply). */
@@ -260,7 +262,8 @@ export function CommentWidget({
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const resolveRef = useRef<HTMLButtonElement>(null);
-  const resolve = () => onResolve?.(resolveRef.current?.getBoundingClientRect());
+  // Where the confetti starts, on the screen (dom/zoom.ts).
+  const resolve = () => onResolve?.(resolveRef.current ? screenRect(resolveRef.current) : undefined);
   const [text, setText] = useState(initialText ?? "");
   useEffect(() => onTextChange?.(text), [text]);
   // A send that failed (an attachment didn't upload): its red reply, until the next try.
@@ -320,8 +323,9 @@ export function CommentWidget({
     const height = ref.current?.offsetHeight ?? 0;
     if (width !== size.width || height !== size.height) setSize({ width, height });
   });
-  const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  // Pinch-zoomed (dom/zoom.ts): the screen's size, the scroll in the magnified page; the spot is kept in page px.
+  const zoom = zoomOf();
+  const { width: vw, height: vh } = windowSize(zoom);
   const scroll = useWindowScroll(!anchor.at);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
   const beside = placeBy ?? element;
@@ -333,8 +337,8 @@ export function CommentWidget({
     }
     if (spot || !ref.current) return;
     // Dragged there with the other tool's panel (the property dialog): the same spot (panelSpot.ts).
-    const box = beside.isConnected ? shownRect(beside) : anchor;
-    setSpot(draggedSpot(beside) ?? dialogSpot(box, ref.current.offsetWidth, vw, scroll));
+    const box = beside.isConnected ? toScreen(shownRect(beside), zoom) : anchor;
+    setSpot(draggedSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
   });
   useEffect(() => {
     const repick = () => {
@@ -344,15 +348,19 @@ export function CommentWidget({
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const spotNow = spot ?? draggedSpot(beside) ?? dialogSpot(anchor, size.width, vw, scroll);
-  // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it (its thread scrolls).
+  const kept = spot ?? draggedSpot(beside);
+  // Still on screen while the page is zoomed by Pilot, as if dragged where it is (useStillThroughZoom).
+  const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
+  const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, size.width, vw, scroll);
+  // Clear of the toolbar (panelRoom), growing down to the room's bottom (its thread scrolls), as the dialog does.
   const toolbar = toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll, toolbar);
   const room = panelRoom(left, size.width, { width: vw, height: vh }, toolbar);
   useLayoutEffect(() => {
     if (!spot) return;
-    const raised = raisedSpot(spot, size, { width: vw, height: vh }, scroll, toolbar);
-    if (raised !== spot) setSpot(raised);
+    const shown = magnified(spot, zoom);
+    const raised = raisedSpot(shown, size, { width: vw, height: vh }, scroll, toolbar);
+    if (raised !== shown) setSpot(unmagnified(raised, zoom));
   }, [size.height]);
 
   const drag = useRef<{
@@ -364,9 +372,10 @@ export function CommentWidget({
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    const at = pointerOnScreen(e, zoom);
     drag.current = {
-      x: e.clientX,
-      y: e.clientY,
+      x: at.x,
+      y: at.y,
       from: { left: left + scroll.x, top: top + scroll.y },
     };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -375,17 +384,18 @@ export function CommentWidget({
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
+    const at = pointerOnScreen(e, zoom);
     const shown = dialogPosition(
       {
-        left: d.from.left + e.clientX - d.x,
-        top: d.from.top + e.clientY - d.y,
+        left: d.from.left + at.x - d.x,
+        top: d.from.top + at.y - d.y,
       },
       size,
       { width: vw, height: vh },
       scroll,
       toolbar,
     );
-    const next = { left: shown.left + scroll.x, top: shown.top + scroll.y };
+    const next = unmagnified({ left: shown.left + scroll.x, top: shown.top + scroll.y }, zoom);
     setSpot(next);
     // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
@@ -728,12 +738,12 @@ export function CommentWidget({
   );
 
   return (
-    <PageAnchor at={dialogAnchor(spotNow, { left, top }, scroll)}>
+    <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
         class="comment-widget"
-        // No taller than the window, less the toolbar's side (panelRoom): its thread scrolls.
-        style={{ left: px(left), top: px(top), maxHeight: px(roomHeight(room)) }}
+        // Down to the room's bottom (the window's, or the toolbar's top, panelRoom): its thread scrolls.
+        style={{ left: px(left), top: px(top), maxHeight: px(roomBelow(top, room)) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
@@ -891,23 +901,6 @@ export function CommentWidget({
         <div class="composer">
           {(action || skill || (editsCount > 0 && withEdits)) && (
             <div class="action-chip-row">
-              {/* The editor's changes on the selection go with the comment; with an action or a skill, first, as a job of their own. */}
-              {editsCount > 0 && withEdits && (
-                <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
-                  {changesLabel(edits)}
-                  <button
-                    type="button"
-                    class="action-remove"
-                    aria-label={`Don't send the ${changesLabel(edits)} with the comment`}
-                    onClick={() => {
-                      setWithEdits(false);
-                      fieldRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close-small" />
-                  </button>
-                </span>
-              )}
               {action && (
                 <span class="action-chip">
                   <span class="action-chip-label">{actionName(action)}</span>
@@ -934,6 +927,25 @@ export function CommentWidget({
                     aria-label={`Remove ${skill}`}
                     onClick={() => {
                       setSkill(null);
+                      fieldRef.current?.focus();
+                    }}
+                  >
+                    <Icon name="close-small" />
+                  </button>
+                </span>
+              )}
+              {/* The editor's changes on the selection go with the comment; with an action or a skill, sent first, as a job of
+                  their own. Their chip comes after the action's and the skill's (the owner's call, 2026-12-14): what's asked
+                  first, and pilot-variants' chip right above its levels, whose bracket joins them. */}
+              {editsCount > 0 && withEdits && (
+                <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
+                  {changesLabel(edits)}
+                  <button
+                    type="button"
+                    class="action-remove"
+                    aria-label={`Don't send the ${changesLabel(edits)} with the comment`}
+                    onClick={() => {
+                      setWithEdits(false);
                       fieldRef.current?.focus();
                     }}
                   >

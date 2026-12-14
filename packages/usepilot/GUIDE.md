@@ -1,6 +1,6 @@
 # Pilot guide
 
-How to use Pilot, task by task. This guide is for **usepilot 0.28.0**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
+How to use Pilot, task by task. This guide is for **usepilot 0.29.0**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
 
 **Agents:** when someone asks how to do something with Pilot, answer from this file. If it isn't here, Pilot doesn't do it yet: say so rather than guessing.
 
@@ -78,13 +78,15 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 - **Esc** clears the selection; with nothing selected, Esc turns the tool off.
 - Grid containers show their grid lines and numbers; hovering an element stripes its padding, margin and gaps.
 - The selection survives your agent's reloads (hot reload and full reloads).
+- **Zoom in on a detail**, as in Figma: **Cmd/Ctrl + scroll wheel** zooms toward the pointer (a trackpad pinch too), **Cmd/Ctrl + =** and **Cmd/Ctrl + −** zoom in and out, up to 800%. The page is magnified without changing its layout, so your edits go to the same screen width and breakpoint. Pilot's toolbar and panels keep their size, and the panel stays where it is on screen while you're zoomed, as you zoom and scroll around (drag it where you want it); outlines stay on their elements, and sizes and distances are still the page's. As you zoom, how much (*200%*) shows in the top-right corner for a moment; press **Cmd/Ctrl + 0** to go back to 100%. Hiding or closing Pilot goes back to 100% too; a reload keeps the zoom. While zoomed, the page's fixed parts (a sticky header) scroll with the page; your edits and Pilot's checks aren't affected.
+- Hidden or closed, Cmd/Ctrl + = and the wheel are your browser's zoom again, which narrows the layout instead: your breakpoints change with it.
 
 ## Editing properties
 
 Select an element and its **property dialog** opens beside it.
 
 - **With nothing typed**, it lists every property the element sets, grouped (Image, for an image; Content, for a `::before` or `::after`; Layout, Position, Appearance, Effects, Transform, Transition, Typography, Interactivity, SVG, Visibility).
-- **Search** by CSS name or Tailwind class: `p`, `pt`, `px`, `w`, `min-w`, `gap`, `display`, `items`, `aspect`, `bg`, `font`, `text`, `rounded`, `shadow`… Any part of a property's name, its CSS name or a Tailwind class finds it (`colu` lists grid-columns, after the best matches). Abbreviations work too (`mxw` is max-width). The search finds properties only: type values in the editor (`pt-4` in the search isn't a value).
+- **Search** by CSS name or Tailwind class: `p`, `pt`, `px`, `w`, `min-w`, `gap`, `display`, `items`, `aspect`, `bg`, `font`, `text`, `rounded`, `shadow`… Any word of a property's name, its CSS name or a Tailwind class finds it, values too (`colu` lists grid-columns, `around` justify-content, after the best matches); letters in the middle of a word don't, and a word deep in a Tailwind class, or what's set inside a property's panel, counts from three letters (`rot` finds filter by `hue-rotate` and transform by rotate, `ro` doesn't). Abbreviations work too (`mxw` is max-width). A group's name lists all of its properties, from its first three letters: `eff` or `effects`, `typo`, `layout`, `appearance`…. The search finds properties only: type values in the editor (`pt-4` in the search isn't a value).
 - **Tab** or **Enter** goes into the editor, **Enter** applies and goes back to the search for the next property: `pt` Tab `24` Enter.
 - **Everything works from the keyboard:** a search that names a part lands on it (`py` on padding's top and bottom, `border-t` on the top border, `border-dashed` on its style). **Tab** moves through the editor's fields and buttons. **Enter** on a button (a +, a chip, the border's color) opens its panel with the focus inside; Tab stays in the panel. **Esc** closes it and takes you to an empty search, ready for the next property; Esc again closes the dialog.
 - **Values:** type a number (`12` is 12px), any CSS unit, a keyword (`auto`), math (`100% - 20px`), or a [variable](#variables-and-tokens). **↑/↓** step by 1, **Shift** by 10; the scroll wheel does the same on a field being edited. Some fields have a **drag handle** to scrub the value. The handle moves `em` and `rem` by 0.1. Letter spacing steps finer, with the handle and the arrows alike: 0.1px, or 0.01em.
@@ -95,6 +97,7 @@ Select an element and its **property dialog** opens beside it.
 - **Clearing a field** (empty it and press Enter) means "this element doesn't set this property": Pilot takes the property off that element, not set to 0.
 - **Rich properties** (background image, box shadow, filter, backdrop filter, mask image) show their values as chips: click one to edit it in a panel beside the dialog, **+** to add one.
 - **Background image** (`bg-image`): **+** adds an image. In its panel, pick the type (an image, a linear or radial gradient, custom CSS, or none). An image takes its url: type it, or hover the field and click the button on its right for the images on the page and in the project's `public` folder (it shows the first 20: type to search them all). A gradient has its **interpolation**, the color space it blends in (sRGB, HSL, OKLab, OKLCH; empty, the browser's), and for HSL and OKLCH which way round the **hue** goes (shorter, longer, increasing, decreasing; longer sweeps through the rainbow); then a row per color stop: its position (empty, the browser spreads them; the field shows where; type a percentage, or step it with the arrows and leave the field, and the stop moves to its place in the list), then its color: click it to pick one (and its opacity), or hover it and click the variables button for one of the page's color variables; **×** takes the stop off (a gradient keeps at least two, so there's no × at two). **+** under the stops adds one. Each layer's panel ends with its own **size**, **position** and **repeat** (search `bg-cover`, `bg-center` or `bg-no-repeat` to find them).
+- **Corner shape** (`corner-shape`), right below the radius and shown with it when you search for the radius: the shape of the rounded corners. Pick **round** (the usual), **scoop**, **bevel**, **notch**, **square** or **squircle**; **superellipse** starts at 1.33 and shows just its number beside it, to type, step with **↑/↓** or drag by its handle (1 is round, 2 squircle, higher is squarer, below 0 scoops inwards); **custom** takes any other value, like a shape per corner (`round bevel`). It needs a radius to show, and browsers without it show plain rounded corners.
 - **Background clip** (`bg-clip`): how far the background reaches: the border, the padding, the content, or the text (`text` shows the background through the letters).
 - **Transform:** one row for everything that moves, turns, sizes or slants the element, its chip saying what's set (× takes it all off). Click it and pick its **type**: **default** has translate, rotate, scale and skew (each one value, or each axis on its own with the button at the right of its row; scale takes a factor, `1.5`, or a percentage), **custom** takes it all as CSS functions in one value (`translate(-50%, -50%) rotate(5deg)`), **none** turns them all off.
 - **3D:** turning an element around X or Y, or moving it along Z, only looks 3D with a perspective on its parent; without one, the footer says "Add perspective to the parent". Select the parent and set its perspective.
@@ -126,6 +129,7 @@ To choose the widths yourself, start the search with a **width modifier**:
 - After `from-` or `to-`, a list offers the window's width and the page's breakpoints; **Tab** takes the suggestion.
 - **The width ruler:** hover the very top of the window to see the window's width and the page's breakpoints: the widths your CSS's media queries use, and your breakpoint tokens (`--breakpoint-lg: 1024px`), even before anything uses them. Click the width or a breakpoint to set `from` it; Shift+click for `to`. With nothing selected, the click also turns on Select: the next element you pick opens with that width.
 - While a property is in use, the ruler shows bars for where its values apply: green where your edit goes.
+- The ruler isn't there while the page is zoomed in: back at 100% (**Cmd/Ctrl + 0**), it is.
 
 Modifiers stay set across selections until you remove them (the pill's ×, or Backspace at the start of the search). Click **default** in the pill row to go back to no modifiers without losing them. Edits for widths other than the window's don't show on the page until you resize into them.
 
@@ -256,6 +260,8 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 | hold **Alt** | Measure distances |
 | **Esc** | One step back: an open panel (closes, back to an empty search) → editor → search → clear search → close the dialog → turn the tool off |
 | **Cmd/Ctrl+Z**, **Cmd/Ctrl+Shift+Z** | Undo, redo |
+| **Cmd/Ctrl + scroll wheel**, **Cmd/Ctrl+=** / **Cmd/Ctrl+−** | Zoom the page in and out |
+| **Cmd/Ctrl+0** | Back to 100% |
 | **Tab** / **Enter** in the search | Into the editor |
 | **Enter** in an editor | Apply, back to the search |
 | **↑/↓**, **Shift+↑/↓** | Step a value by 1, by 10 (a token: along its scale) |

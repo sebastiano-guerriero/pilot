@@ -236,6 +236,8 @@ function filterEditorFor(config: FilterConfig): PropertyEditor {
     label: config.label,
     properties: [config.property],
     aliases: config.aliases,
+    // The functions, each edited in its panel: every class but the one taking them all off.
+    inPanel: config.aliases.filter((a) => !a.endsWith("filter-none")),
     component: (props: PropertyEditorProps) => <FilterEditor {...props} config={config} />,
   };
 }

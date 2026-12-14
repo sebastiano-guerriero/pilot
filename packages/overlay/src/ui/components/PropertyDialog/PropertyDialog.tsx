@@ -18,8 +18,11 @@ import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../e
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { focusablesIn } from "../../focusable.ts";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { px } from "../../px.ts";
-import { toolbarBox } from "../../toolbarSpot.ts";
+import { type Box, panelRoom, toolbarBox } from "../../toolbarSpot.ts";
+
+export { type Box, panelRoom };
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
@@ -30,6 +33,7 @@ import { copiedProperties, copyProperties, cssText, rowEntries } from "../../pro
 import { copyText } from "../../../edits/changeSet.ts";
 import { PropertySearch } from "../PropertySearch/PropertySearch.tsx";
 import { PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
+import { magnified, pointerOnScreen, toScreen, unmagnified, windowSize, zoomOf } from "../../../dom/zoom.ts";
 
 interface PropertyDialogProps {
   /** The selected element (the first one, when several are). */
@@ -384,7 +388,7 @@ export function PropertyDialog({
     const editor = id ? findEditor(editors, id) : undefined;
     if (!editor) return;
     e.preventDefault();
-    setRowMenu({ x: e.clientX, y: e.clientY, editor });
+    setRowMenu({ ...pointerOnScreen(e), editor });
   };
   const rowValues = (editor: PropertyEditor) => {
     // CSS only: an image's src and alt aren't (dom/attributes.ts).
@@ -513,8 +517,9 @@ export function PropertyDialog({
   // the element, then fixed to the page. Editing the element (growing,
   // shrinking, moving) never moves it; scrolling moves it with the page; it
   // only shifts to stay on screen. A window resize picks the spot again.
-  const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  // Pinch-zoomed (dom/zoom.ts): the screen's size, the scroll in the magnified page; the spot is kept in page px.
+  const zoom = zoomOf();
+  const { width: vw, height: vh } = windowSize(zoom);
   const scroll = useWindowScroll(!anchor.at);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
   // Picked at the first layout (before paint, so the first frame is already in
@@ -529,8 +534,8 @@ export function PropertyDialog({
     }
     if (spot || !ref.current) return;
     // Dragged there with the other tool's panel (the comment box): the same spot (panelSpot.ts).
-    const box = beside.isConnected ? shownRect(beside) : anchor;
-    setSpot(draggedSpot(beside) ?? dialogSpot(box, ref.current.offsetWidth, vw, scroll));
+    const box = beside.isConnected ? toScreen(shownRect(beside), zoom) : anchor;
+    setSpot(draggedSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
   });
   useEffect(() => {
     const repick = () => {
@@ -540,18 +545,22 @@ export function PropertyDialog({
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const spotNow = spot ?? draggedSpot(beside) ?? dialogSpot(anchor, width, vw, scroll);
+  const kept = spot ?? draggedSpot(beside);
+  // Still on screen while the page is zoomed by Pilot, as if dragged where it is (useStillThroughZoom).
+  const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
+  const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, width, vw, scroll);
   // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it.
   const toolbar = toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, { width, height }, { width: vw, height: vh }, scroll, toolbar);
   const room = panelRoom(left, width, { width: vw, height: vh }, toolbar);
-  // When growing pushed it up (the list got taller than the room below),
-  // the spot moves up with it: shrinking afterwards (the / menu, a shorter
-  // list) keeps its top where it is instead of dropping back down.
+  // When growing pushed it up (less than MIN_HEIGHT left below it), the spot
+  // moves up with it: shrinking afterwards (the / menu, a shorter list) keeps
+  // its top where it is instead of dropping back down.
   useLayoutEffect(() => {
     if (!spot) return;
-    const raised = raisedSpot(spot, { width, height }, { width: vw, height: vh }, scroll, toolbar);
-    if (raised !== spot) setSpot(raised);
+    const shown = magnified(spot, zoom);
+    const raised = raisedSpot(shown, { width, height }, { width: vw, height: vh }, scroll, toolbar);
+    if (raised !== shown) setSpot(unmagnified(raised, zoom));
   }, [height]);
 
   // Dragging the strip along the top edge moves the dialog where the designer
@@ -568,16 +577,18 @@ export function PropertyDialog({
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    drag.current = { x: e.clientX, y: e.clientY, from: { left: left + scroll.x, top: top + scroll.y } };
+    const at = pointerOnScreen(e, zoom);
+    drag.current = { x: at.x, y: at.y, from: { left: left + scroll.x, top: top + scroll.y } };
     setDragging("move");
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const moved = { left: d.from.left + e.clientX - d.x, top: d.from.top + e.clientY - d.y };
+    const at = pointerOnScreen(e, zoom);
+    const moved = { left: d.from.left + at.x - d.x, top: d.from.top + at.y - d.y };
     // Kept on screen: store where it's actually drawn, so the next drag starts there.
     const shown = dialogPosition(moved, { width, height }, { width: vw, height: vh }, scroll, toolbar);
-    const next = { left: shown.left + scroll.x, top: shown.top + scroll.y };
+    const next = unmagnified({ left: shown.left + scroll.x, top: shown.top + scroll.y }, zoom);
     setSpot(next);
     // Kept for the comment box too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
@@ -590,14 +601,14 @@ export function PropertyDialog({
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    resize.current = { y: e.clientY, from: height };
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height };
     setDragging("resize");
   };
   const onResizeMove = (e: PointerEvent) => {
     const r = resize.current;
     if (!r) return;
     const below = room.bottom - GAP - top;
-    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + e.clientY - r.y, below)))));
+    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)))));
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -607,12 +618,13 @@ export function PropertyDialog({
 
   return (
     <PanelExit.Provider value={exitPanel}>
-    <PageAnchor at={dialogAnchor(spotNow, { left, top }, scroll)}>
+    <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
         class="property-dialog surface"
-        // Never taller than the window, less the toolbar's side (panelRoom), nor than it was resized to.
-        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, roomHeight(room))) }}
+        // Never past the room's bottom (the window's, or the toolbar's top, panelRoom): it grows down, its rows
+        // scrolling (roomBelow), nor taller than it was resized to.
+        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
         role="dialog"
         aria-label="Edit properties"
         data-dragging={dragging || undefined}
@@ -842,27 +854,12 @@ export function dialogSpot(
   return { left: viewportWidth - GAP - width + scroll.x, top: top + scroll.y };
 }
 
-/** A box in viewport px: the toolbar's, which panels stay clear of (`toolbarBox()`). */
-export interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 /**
- * The room a panel `width` wide at `left` has, top to bottom (viewport px):
- * the window's, less the toolbar's side when they're in line (across, the
- * toolbar's box in the panel's). With the toolbar in the window's lower half
- * (where it starts), what's above it; in the upper half, what's below it. So
- * a panel never sits under the toolbar: it moves up (or down) clear of it,
- * and shorter when it doesn't fit (it scrolls). Before, it could open under
- * the toolbar, and the toolbar covered it.
+ * How tall a panel drawn at `top` may be: down to its room's bottom, 8px from it. It grows down, its rows scrolling
+ * past that, rather than moving up (dialogPosition).
  */
-export function panelRoom(left: number, width: number, viewport: { width: number; height: number }, toolbar?: Box | null): { top: number; bottom: number } {
-  const all = { top: 0, bottom: viewport.height };
-  if (!toolbar || width <= 0 || left + width <= toolbar.left || left >= toolbar.right) return all;
-  return (toolbar.top + toolbar.bottom) / 2 > viewport.height / 2 ? { top: 0, bottom: toolbar.top } : { top: toolbar.bottom, bottom: viewport.height };
+export function roomBelow(top: number, room: { top: number; bottom: number }): number {
+  return Math.max(0, room.bottom - GAP - top);
 }
 
 /** How tall a panel may be in `room`, 8px from its edges. */
@@ -872,9 +869,12 @@ export function roomHeight(room: { top: number; bottom: number }): number {
 
 /**
  * Where the dialog is drawn (viewport px) from its spot: moved with the
- * page's scroll, and kept on screen, 8px from the edges (when scrolling would
- * take it off, or when it grows taller than the room below), clear of the
- * toolbar (`panelRoom`). Whole pixels: a fractional position antialiases the
+ * page's scroll, and kept on screen, 8px from the edges, clear of the toolbar
+ * (`panelRoom`). Growing, it doesn't move: it gets taller down to the room's
+ * bottom (`roomBelow`), its rows scrolling past it; only with less than
+ * MIN_HEIGHT left below does it move up, enough for that (the owner's call,
+ * 2026-12-14: a search with many results made it jump up, the search field
+ * leaving the designer's eyes). Whole pixels: a fractional position antialiases the
  * dialog's 1px edges and clipped shapes differently, so they visibly drift
  * apart at the corners.
  */
@@ -888,7 +888,7 @@ export function dialogPosition(
   const clamp = (v: number, min: number, max: number) => Math.round(Math.min(Math.max(min, v), Math.max(min, max)));
   const left = clamp(spot.left - scroll.x, GAP, viewport.width - GAP - size.width);
   const room = panelRoom(left, size.width, viewport, toolbar);
-  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - size.height) };
+  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - Math.min(size.height, MIN_HEIGHT)) };
 }
 
 /**
@@ -907,7 +907,8 @@ export function dialogAnchor(
 
 /**
  * The spot moved up to where the dialog is drawn, when its height (not the
- * scroll) pushed it above the spot to stay on screen; the same spot otherwise.
+ * scroll) pushed it above the spot: with less than MIN_HEIGHT below it
+ * (dialogPosition); the same spot otherwise.
  * Scrolling still only shifts the drawn dialog: a spot pushed up by a
  * scroll would stay up after scrolling back.
  */
@@ -920,7 +921,7 @@ export function raisedSpot(
 ): { left: number; top: number } {
   const { left } = dialogPosition(spot, size, viewport, scroll, toolbar);
   const room = panelRoom(left, size.width, viewport, toolbar);
-  const top = room.bottom - GAP - size.height + scroll.y;
+  const top = room.bottom - GAP - Math.min(size.height, MIN_HEIGHT) + scroll.y;
   return top < spot.top ? { left: spot.left, top: Math.max(top, room.top + GAP + scroll.y) } : spot;
 }
 

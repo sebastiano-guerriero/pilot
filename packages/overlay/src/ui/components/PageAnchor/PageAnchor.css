@@ -20,4 +20,12 @@
     overflow-x: clip;
     --_place: absolute;
   }
+
+  /* Pinch-zoomed (dom/zoom.ts): Pilot draws on the screen, not in the page.
+     Its children keep their window coordinates either way: in the window, as
+     with no anchor. */
+  :where(.root[data-zoomed]) :scope[data-page] {
+    display: contents;
+    --_place: fixed;
+  }
 }

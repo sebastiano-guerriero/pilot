@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { playSound } from "../../../sounds/output.ts";
 import { commitTyped } from "../PropertyInputText/commitTyped.ts";
+import { pointerOnScreen } from "../../../dom/zoom.ts";
 
 interface ScrubHandleProps {
   /**
@@ -245,7 +246,8 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
     turn.current += band.current;
     band.current = 0;
     const pointer = e.pointerId;
-    const startY = e.clientY;
+    // On the screen (dom/zoom.ts): a drag steps as far for the same move, pinch-zoomed or not.
+    const startY = pointerOnScreen(e).y;
     const gesture = {};
     let steps = 0;
     const from = turn.current;
@@ -262,7 +264,7 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
 
     const move = (m: PointerEvent) => {
       if (m.pointerId !== pointer) return;
-      const dy = startY - m.clientY; // up is positive
+      const dy = startY - pointerOnScreen(m).y; // up is positive
       const scale = m.shiftKey ? 10 : 1;
       let next = Math.trunc(dy / PX_PER_STEP) * scale;
       // A dial with Shift: the angle it reaches, at the nearest multiple of 45deg.

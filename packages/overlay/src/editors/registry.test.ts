@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abbreviationPenalty, matchEditors, searchEditors } from "./registry.ts";
+import { abbreviationPenalty, editors, matchEditors, searchEditors } from "./registry.ts";
 import type { PropertyEditor } from "./types.ts";
 
 const stub = (id: string, properties: string[]): PropertyEditor => ({
@@ -163,14 +163,14 @@ describe("matchEditors (what the dialog shows)", () => {
     expect(await ids("zz")).toEqual([]);
   });
 
-  it("shows every editor tied for a prefix-or-better match first; one letter, only the top substring match", () => {
-    const list = [stub("min-width", ["min-width"]), stub("min-height", ["min-height"]), stub("gap", ["gap"])];
+  it("shows every editor tied for a prefix-or-better match first; one letter, only the top later-word match", () => {
+    const list = [stub("min-width", ["min-width"]), stub("min-height", ["min-height"]), stub("max-height", ["max-height"])];
     expect(matchEditors("min", list).map((e) => e.id)).toEqual(["min-width", "min-height"]);
-    expect(matchEditors("i", list).map((e) => e.id)).toHaveLength(1);
+    expect(matchEditors("h", list).map((e) => e.id)).toHaveLength(1);
   });
 });
 
-describe("matchEditors: an editor is always found by any part of its names (from two letters)", () => {
+describe("matchEditors: an editor is always found by any word of its names (from two letters), never inside one", () => {
   const ids = (q: string) => matchEditors(q).map((e) => e.id);
 
   it("colu: grid-columns too, after gap (column-gap starts with it)", () => {
@@ -180,14 +180,44 @@ describe("matchEditors: an editor is always found by any part of its names (from
     expect(ids("columns")).toContain("grid-columns");
   });
 
-  it("by its label, a CSS property it writes, or a Tailwind class: any part of each", () => {
+  it("by a word of its label, a CSS property it writes, or a Tailwind class, values too", () => {
     expect(ids("template")).toEqual(expect.arrayContaining(["grid-columns", "grid-rows"])); // grid-template-columns
     expect(ids("template-col")).toContain("grid-columns");
     expect(ids("spacing")).toContain("letter-spacing");
     expect(ids("tracking")).toContain("letter-spacing"); // Tailwind's
-    expect(ids("racking")).toContain("letter-spacing"); // part of Tailwind's
     expect(ids("grid-cols")).toContain("grid-columns");
-    expect(ids("rid-c")).toContain("grid-columns");
+    expect(ids("around")).toContain("justify-content"); // a value: justify-around
+    expect(ids("row")).toContain("flex-direction"); // flex-row
+  });
+
+  it("never inside a word (the owner's rule, 2026-12-14: ro listed overflow, background, grow, justify-around)", () => {
+    expect(ids("racking")).not.toContain("letter-spacing");
+    expect(ids("rid-c")).not.toContain("grid-columns");
+    for (const id of ["overflow", "flex-grow", "justify-content", "align-content", "stroke", "font-variant-numeric", "background-color"]) {
+      expect(ids("ro"), id).not.toContain(id);
+    }
+    expect(ids("ro")).toEqual(expect.arrayContaining(["grid-row", "grid-rows", "border-radius"]));
+  });
+
+  it("what's inside a popover only from three characters: ro isn't transform's rotate, rot is", () => {
+    expect(ids("ro")).not.toContain("transform");
+    expect(ids("rot")).toContain("transform");
+    expect(ids("rotate")[0]).toBe("transform");
+    expect(ids("sc")).not.toContain("transform");
+    expect(ids("scale")[0]).toBe("transform");
+    expect(ids("bl")).not.toContain("filter"); // blur, in its panel
+    expect(ids("blur")[0]).toBe("filter");
+    expect(ids("tr")).toContain("transform"); // its own name
+    expect(ids("bg").slice(0, 1)).toEqual(["background-color"]);
+    expect(ids("bg")).toContain("background-image"); // bg-image, its row
+  });
+
+  it("a Tailwind class's later words only from three letters: ro isn't flex-row nor hue-rotate, rou and rot are", () => {
+    for (const id of ["flex-direction", "background-image", "filter", "backdrop-filter"]) expect(ids("ro"), id).not.toContain(id);
+    expect(ids("row")).toContain("flex-direction");
+    expect(ids("rou")).toContain("background-image"); // bg-repeat-round
+    expect(ids("rot")).toEqual(expect.arrayContaining(["filter", "backdrop-filter"])); // hue-rotate-90
+    expect(ids("ro")).toContain("border-radius"); // rounded: a class's first word counts from the first letter
   });
 
   it("the best matches stay first", () => {
@@ -207,6 +237,39 @@ describe("matchEditors: an editor is always found by any part of its names (from
   it("one letter keeps to the best matches: it's part of most names", () => {
     expect(ids("w")).toEqual(["width", "min-width", "max-width"]);
     expect(ids("p")).toEqual(["padding"]);
+  });
+});
+
+describe("matchEditors: a group's name, from three letters, lists the group (the owner's ask)", () => {
+  const ids = (q: string) => matchEditors(q).map((e) => e.id);
+
+  it("every editor of the group, in the list's order, any case", () => {
+    const effects = ["box-shadow", "outline-width", "outline-style", "outline-color", "outline-offset", "mix-blend-mode", "background-blend-mode", "filter", "backdrop-filter"];
+    expect(ids("effects")).toEqual(effects);
+    expect(ids("Effects ")).toEqual(effects);
+    expect(ids("typography").slice(0, 3)).toEqual(["color", "font-family", "font-size"]);
+  });
+
+  it("then what the name finds otherwise; a property of that very name first", () => {
+    expect(ids("image")).toEqual(["image-src", "image-alt", "background-image", "mask-image"]);
+    expect(ids("appearance")).toEqual(["appearance", "background-color", "background-image", "background-clip", "border", "border-radius", "corner-shape", "opacity"]);
+    expect(ids("position").slice(0, 3)).toEqual(["position", "z-index", "isolation"]);
+  });
+
+  it("from three letters of its start, as the search's other later words; two search the names as before", () => {
+    expect(ids("eff")).toEqual(ids("effects"));
+    expect(ids("effect")).toEqual(ids("effects"));
+    expect(ids("typo")).toEqual(ids("typography"));
+    expect(ids("ef")).toEqual([]);
+    // Every group that starts so, in the list's order: Transform, then Transition.
+    expect(ids("tra").slice(0, 7)).toEqual(["transform", "transform-origin", "transform-style", "backface-visibility", "perspective", "perspective-origin", "transition"]);
+    // Not from inside a name.
+    expect(ids("fects")).toEqual([]);
+  });
+
+  it("only the editors the element gets (an image's src and alt only for an image)", () => {
+    const notImage = editors.filter((e) => e.id !== "image-src" && e.id !== "image-alt");
+    expect(matchEditors("image", notImage).map((e) => e.id)).toEqual(["background-image", "mask-image"]);
   });
 });
 

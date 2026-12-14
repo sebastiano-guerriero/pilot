@@ -32,10 +32,14 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
       {
         id: "display",
         rows: {
-          grid: ["grid-columns", "grid-rows", "gap", "justify-content", "justify-items", "align-items", "align-content"],
-          flex: ["flex-direction", "flex-wrap", "gap", "justify-content", "align-items", "align-content"],
+          // Only the common ones (the owner's call, 2026-12-14): justify-items and align-content are editors of their
+          // own, listed right after when set, and found by the search.
+          grid: ["grid-columns", "grid-rows", "gap", "justify-content", "align-items"],
+          flex: ["flex-direction", "flex-wrap", "gap", "justify-content", "align-items"],
         },
       },
+      "justify-items",
+      "align-content",
       "float",
       "width",
       "min-width",
@@ -81,7 +85,7 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
   {
     group: "Appearance",
     // bg-clip after bg-image (placed for the owner to review, 2026-12-02): it clips the color too.
-    entries: ["background-color", "background-image", "background-clip", "border", "border-radius", "opacity"],
+    entries: ["background-color", "background-image", "background-clip", "border", "border-radius", "corner-shape", "opacity"],
   },
   {
     // What's applied on top of how it looks.
@@ -178,6 +182,22 @@ export function listedIds(): string[] {
 }
 
 const position = new Map(listedIds().map((id, i) => [id, i]));
+
+/** From how many letters a group's name is matched by its start (`eff` → Effects), as the search's other later matches. */
+export const GROUP_FROM = 3;
+
+/**
+ * The editors listed in the groups whose name starts with `query` (`eff`, `effects`, any case; from GROUP_FROM
+ * letters), in their order: a revealing editor's rows aren't (they show inside it). Undefined when no group's does.
+ * The search lists them all (the owner's ask, 2026-12-14).
+ */
+export function groupEntries(query: string): string[] | undefined {
+  const q = query.trim().toLowerCase();
+  if (q.length < GROUP_FROM) return undefined;
+  const groups = LIST_ORDER.filter((g) => g.group.toLowerCase().startsWith(q));
+  if (groups.length === 0) return undefined;
+  return groups.flatMap((g) => g.entries.map((e) => (typeof e === "string" ? e : e.id)));
+}
 
 /**
  * Groups whose properties are about how the element looks: while one of

@@ -2,6 +2,7 @@ import type { JobRecord } from "../../../bridge/session.ts";
 import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
 import { px } from "../../px.ts";
 import { TOOLBAR_HEIGHT, type ToolbarSpot } from "../../toolbarSpot.ts";
+import { windowBox } from "../../../dom/zoom.ts";
 
 interface JobListProps {
   jobs: JobRecord[];
@@ -100,7 +101,7 @@ export function statusText(job: JobRecord): string {
  * the real design.
  */
 export function JobList({ jobs, onCancel, toolbar = null }: JobListProps) {
-  const style = toolbar ? listPlacement(toolbar, { width: window.innerWidth, height: window.innerHeight }) : undefined;
+  const style = toolbar ? listPlacement(toolbar, windowBox()) : undefined;
   return (
     <div class="job-list" role="status" aria-live="polite" style={style}>
       {jobs.map((job) => {

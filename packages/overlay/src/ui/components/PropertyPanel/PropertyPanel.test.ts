@@ -117,3 +117,25 @@ describe("PropertyPanel", () => {
     expect(exit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PropertyPanel and the toolbar", () => {
+  it("stays clear of it, as the dialog does: above it, and no taller than the room there", () => {
+    render(null, container);
+    // The toolbar near the window's bottom, in line with where the panel opens (the window's right side).
+    const toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    vi.spyOn(toolbar, "getBoundingClientRect").mockReturnValue(new DOMRect(500, window.innerHeight - 60, 500, 48));
+    container.append(toolbar);
+    // A tall panel, opened by a row low in the window.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    const row = new DOMRect(700, window.innerHeight - 100, 100, 24);
+    act(() => render(h(PropertyPanel, { title: "Filter", beside: () => null, anchor: () => row, onClose: () => {}, children: null }), container));
+    act(() => void window.dispatchEvent(new Event("resize")));
+    const panel = container.querySelector(".property-panel") as HTMLElement;
+    const toolbarTop = window.innerHeight - 60;
+    expect(Number.parseFloat(panel.style.top) + 300).toBeLessThanOrEqual(toolbarTop - 8);
+    expect(panel.style.maxHeight).toBe(`${toolbarTop - 16}px`);
+    vi.restoreAllMocks();
+    toolbar.remove();
+  });
+});

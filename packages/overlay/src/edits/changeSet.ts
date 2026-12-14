@@ -11,6 +11,7 @@ import { describeElement } from "../dom/target.ts";
 import { attributeOf, attributeValue, pageAttribute } from "../dom/attributes.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
 import { sourceOf } from "./clear.ts";
+import { withoutZoom } from "../dom/pageZoom.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
 
 /**
@@ -34,6 +35,14 @@ import type { EditHistory, RecordedChange } from "./history.ts";
 export function buildChangeSet(
   history: EditHistory,
   options: { unsent?: boolean; id?: string; only?: (change: RecordedChange) => boolean } = {},
+): ChangeSet {
+  // What's sent about each element (its current values, its tokens) is read at 100%: dom/pageZoom.ts.
+  return withoutZoom(() => changeSetOf(history, options));
+}
+
+function changeSetOf(
+  history: EditHistory,
+  options: { unsent?: boolean; id?: string; only?: (change: RecordedChange) => boolean },
 ): ChangeSet {
   const edits = new Map<Element, ElementEdit>();
   for (const change of history.changes({ unsent: options.unsent })) {
@@ -110,7 +119,12 @@ export function fileTokensOf(edits: readonly ElementEdit[]): { fileTokens?: File
  * (see AgentRequest), with the page's breakpoints: Make responsive, or a
  * comment with its `thread` (the designer's latest message last).
  */
-export function buildRequest(
+export function buildRequest(...args: Parameters<typeof requestOf>): ChangeSet {
+  // The elements' styles now, inside them and the tokens, read at 100%: dom/pageZoom.ts.
+  return withoutZoom(() => requestOf(...args));
+}
+
+function requestOf(
   element: Element,
   kind: AgentRequest["kind"],
   options: {

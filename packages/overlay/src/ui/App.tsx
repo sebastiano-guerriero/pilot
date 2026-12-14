@@ -19,7 +19,7 @@ import { caretAt, editText } from "../select/inlineText.ts";
 import { useElementPicker } from "../select/useElementPicker.ts";
 import { useAltHeld } from "../select/useAltHeld.ts";
 import { clearsView } from "../editors/listOrder.ts";
-import { useElementRect, useElementRects } from "../select/useElementRect.ts";
+import { type PlacedRect, useElementRect, useElementRects } from "../select/useElementRect.ts";
 import { DotHoles } from "./dotHoles.ts";
 import { Measurements } from "./components/Measurements/Measurements.tsx";
 import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
@@ -42,8 +42,11 @@ import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
 import { forgetDragged } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
+import { ZoomLevel } from "./components/ZoomLevel/ZoomLevel.tsx";
+import { usePageZoomed } from "./usePageZoomed.ts";
 import { playSound } from "../sounds/output.ts";
 import { watchCues } from "../sounds/cues.ts";
+import { windowSize, zoomOf } from "../dom/zoom.ts";
 
 interface AppProps {
   /** Pilot's Shadow DOM host, so the picker can ignore events from Pilot's own UI. */
@@ -391,6 +394,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const running = stuck ? pendingJobs.filter((j) => !stuck.jobs.includes(j.id)).length : pending;
   // Where the designer dragged the toolbar (null: centered at the bottom), kept through reloads.
   const [toolbarSpot, setToolbarSpot] = useState<ToolbarSpot | null>(loadSpot);
+  const zoomed = usePageZoomed();
   const moveToolbar = (spot: ToolbarSpot) => {
     setToolbarSpot(spot);
     saveSpot(spot);
@@ -483,7 +487,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // While the selected element is being found again (it left the page, see
   // below), its last box: the panel stays mounted, with what's in it.
   const measuredRect = useElementRect(selected?.element ?? null);
-  const lastRect = useRef<{ key: number; rect: DOMRect } | null>(null);
+  const lastRect = useRef<{ key: number; rect: PlacedRect } | null>(null);
   if (selected && measuredRect) lastRect.current = { key: selected.key, rect: measuredRect };
   const selectedRect =
     measuredRect ?? (selected && !selected.element.isConnected && lastRect.current?.key === selected.key ? lastRect.current.rect : null);
@@ -773,8 +777,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // The selection's corner dots (the selected element's and every other selected one's): where they are, so the
   // lines under them are clipped around them (dotHoles.ts). The same conditions as their drawing, below.
   const othersRects = useElementRects(others);
-  const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  const { width: vw, height: vh } = windowSize();
   const holes = useMemo(
     () => [
       ...(selected && selectedRect && !measuring && (commenting || !hideSelection) ? dotCenters(selectedRect, vw, vh) : []),
@@ -959,7 +962,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           The dialog and the toolbar are on a higher layer either way. */}
       {/* The redlines (Alt held), in place of the green selection and the hover. */}
       {measuring && selected && selectedRect && measureTo && measureRect && (
-        <Measurements {...measuredBoxes(selected.element, selectedRect, measureTo, measureRect)} />
+        <Measurements {...measuredBoxes(selected.element, selectedRect, measureTo, measureRect, zoomOf().scale)} scale={selectedRect.scale} />
       )}
       {!bare && domHover && domPseudo && domPseudoRect ? (
         // A pseudo-element's own box (its owner's corner icons aren't on it, so no room kept for them).
@@ -1005,18 +1008,23 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           veiled={measuring}
         />
       )}
-      <ViewportWidth
-        width={viewportWidth}
-        widths={defaultState ? null : widths}
-        reach={selected ? reach : null}
-        onPick={(width, shift) => {
-          if (selected) return setWidthPick({ width, shift });
-          // Nothing selected: the chip is set, kept for the next selection, and Select comes on to make it (the
-          // owner's call, 2026-12-10: before, the click seemed to do nothing).
-          setWidths((current) => clickWidth(current, width, shift));
-          setTool("select");
-        }}
-      />
+      {/* Not while zoomed: the ruler measures the window, and the zoomed page's widths aren't its own (docs/page.md,
+          Zooming in). */}
+      {!zoomed && (
+        <ViewportWidth
+          width={viewportWidth}
+          widths={defaultState ? null : widths}
+          reach={selected ? reach : null}
+          onPick={(width, shift) => {
+            if (selected) return setWidthPick({ width, shift });
+            // Nothing selected: the chip is set, kept for the next selection, and Select comes on to make it (the
+            // owner's call, 2026-12-10: before, the click seemed to do nothing).
+            setWidths((current) => clickWidth(current, width, shift));
+            setTool("select");
+          }}
+        />
+      )}
+      <ZoomLevel />
       <Toolbar
         tool={tool}
         onTool={onTool}

@@ -1,3 +1,5 @@
+import { elementZoom } from "./pageZoom.ts";
+
 /**
  * The lines of a CSS grid container, for drawing them over the page (like the
  * browser's grid inspector). Measured from the computed style: for a grid
@@ -34,7 +36,9 @@ export function measureGrid(element: Element): GridModel | null {
   if (!element.isConnected) return null;
   const cs = getComputedStyle(element);
   if (!GRID_DISPLAYS.includes(cs.display)) return null;
-  const px = (p: string) => Number.parseFloat(cs.getPropertyValue(p)) || 0;
+  // Its box is magnified by Pilot's zoom, its lengths (tracks, gaps, paddings) aren't: as large as they're drawn.
+  const k = elementZoom(element);
+  const px = (p: string) => (Number.parseFloat(cs.getPropertyValue(p)) || 0) * k;
   const r = element.getBoundingClientRect();
   const content = {
     left: r.left + px("border-left-width") + px("padding-left"),
@@ -48,8 +52,8 @@ export function measureGrid(element: Element): GridModel | null {
       r.height - px("border-top-width") - px("border-bottom-width") - px("padding-top") - px("padding-bottom"),
     ),
   };
-  const columns = parseTracks(cs.gridTemplateColumns);
-  const rows = parseTracks(cs.gridTemplateRows);
+  const columns = parseTracks(cs.gridTemplateColumns)?.map((t) => t * k);
+  const rows = parseTracks(cs.gridTemplateRows)?.map((t) => t * k);
   if (!columns || !rows) return null;
   return {
     box: { left: r.left, top: r.top, width: r.width, height: r.height },

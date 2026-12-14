@@ -1,3 +1,5 @@
+import { elementZoom } from "./pageZoom.ts";
+
 /**
  * Where Pilot draws what follows an element (its outline, its actions, the
  * dialog beside it): in the page, so the browser scrolls it along with the
@@ -66,6 +68,8 @@ function pinned(element: Element, window_: Window): boolean {
   let found = false;
   for (let el: Element | null = element; el; el = el.parentElement ?? ((el.getRootNode() as ShadowRoot).host || null)) {
     const position = window_.getComputedStyle(el).position;
+    // Fixed in a body Pilot's zoom scales: placed against body, it scrolls with the page (dom/pageZoom.ts).
+    if (position === "fixed" && elementZoom(el) !== 1) continue;
     if (position === "fixed" || position === "sticky") {
       found = true;
       break;

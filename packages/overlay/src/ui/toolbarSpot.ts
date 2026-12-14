@@ -1,3 +1,5 @@
+import { screenRect } from "../dom/zoom.ts";
+
 /**
  * Where the designer dragged the toolbar: its center across and its top, in
  * viewport px. Null: where it starts, centered 24px above the bottom edge
@@ -43,12 +45,35 @@ export function saveSpot(spot: ToolbarSpot | null): void {
 
 /**
  * The toolbar's box (viewport px), for the panels to stay clear of
- * (`panelRoom()` in PropertyDialog.tsx): found from any element in Pilot's
+ * (`panelRoom()`, below): found from any element in Pilot's
  * shadow root, null when it isn't shown.
  */
 export function toolbarBox(from: Element | null | undefined): { left: number; top: number; right: number; bottom: number } | null {
   const root = from?.getRootNode();
   const toolbar = root && "querySelector" in root ? (root as ParentNode).querySelector(".toolbar") : null;
-  const r = toolbar?.getBoundingClientRect();
+  const r = toolbar ? screenRect(toolbar) : null;
   return r && r.width && r.height ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+}
+
+/** A box in viewport px: the toolbar's, which panels stay clear of (`toolbarBox()`). */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The room a panel `width` wide at `left` has, top to bottom (viewport px):
+ * the window's, less the toolbar's side when they're in line (across, the
+ * toolbar's box in the panel's). With the toolbar in the window's lower half
+ * (where it starts), what's above it; in the upper half, what's below it. So
+ * a panel never sits under the toolbar: it moves up (or down) clear of it,
+ * and shorter when it doesn't fit (it scrolls). Before, it could open under
+ * the toolbar, and the toolbar covered it.
+ */
+export function panelRoom(left: number, width: number, viewport: { width: number; height: number }, toolbar?: Box | null): { top: number; bottom: number } {
+  const all = { top: 0, bottom: viewport.height };
+  if (!toolbar || width <= 0 || left + width <= toolbar.left || left >= toolbar.right) return all;
+  return (toolbar.top + toolbar.bottom) / 2 > viewport.height / 2 ? { top: 0, bottom: toolbar.top } : { top: toolbar.bottom, bottom: viewport.height };
 }

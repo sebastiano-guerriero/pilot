@@ -1,3 +1,5 @@
+import { elementZoom } from "./pageZoom.ts";
+
 /**
  * The distances between the selection and another box, as Figma shows them
  * with Option held: for each axis, either the gap between them (when one is
@@ -65,10 +67,12 @@ export function insideBorder(rect: Box, border: { top: number; right: number; bo
  * `b`: their borders' outer edges, but a container's inside its border when
  * the other element is inside it.
  */
-export function measuredBoxes(a: Element, aRect: Box, b: Element, bRect: Box): { from: Box; to: Box } {
+export function measuredBoxes(a: Element, aRect: Box, b: Element, bRect: Box, scale = 1): { from: Box; to: Box } {
   const inner = (el: Element, rect: Box) => {
     const s = getComputedStyle(el);
-    const w = (v: string) => Number.parseFloat(v) || 0;
+    // The boxes are where Pilot draws them: magnified, when the page is pinch-zoomed (`scale`, dom/zoom.ts) or
+    // zoomed by Pilot (elementZoom, dom/pageZoom.ts).
+    const w = (v: string) => (Number.parseFloat(v) || 0) * scale * elementZoom(el);
     return insideBorder(rect, {
       top: w(s.borderTopWidth),
       right: w(s.borderRightWidth),

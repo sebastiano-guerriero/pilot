@@ -1,9 +1,20 @@
 import { useLayoutEffect, useState } from "preact/hooks";
 import { type At, anchorAt, sameAt } from "../dom/anchor.ts";
 import { pseudoRect } from "../dom/pseudoBox.ts";
+import { isZoomed, lengthScale, toScreen, zoomOf } from "../dom/zoom.ts";
 
-/** An element's box (viewport px), and where what follows it is drawn (dom/anchor.ts; PageAnchor). */
-export type PlacedRect = DOMRect & { at?: At | null };
+/**
+ * An element's box where Pilot draws it (viewport px; screen px when the page is pinch-zoomed, dom/zoom.ts), and
+ * where what follows it is drawn (dom/anchor.ts; PageAnchor). `scale`: the zoom it was measured at, when zoomed: its
+ * size in the page's px is its size divided by it (cssSize).
+ */
+export type PlacedRect = DOMRect & { at?: At | null; scale?: number };
+
+/** A measured box's size in the page's own px (what its label says), at any zoom. */
+export function cssSize(rect: PlacedRect): { width: number; height: number } {
+  const s = rect.scale ?? 1;
+  return { width: rect.width / s, height: rect.height / s };
+}
 
 /**
  * Live viewport rect of `element`, re-measured every frame so highlights and
@@ -75,7 +86,12 @@ function measure(element: Element | null, pseudo?: "::before" | "::after"): Plac
   if (!element?.isConnected) return null;
   const rect = pseudo ? pseudoRect(element, pseudo) : shownRect(element);
   if (!rect) return null;
-  return Object.assign(rect, { at: anchorAt(element, rect) });
+  // Pinch-zoomed: on the screen, in its px, drawn in the window (PageAnchor draws nothing in the page then).
+  const zoom = zoomOf();
+  const scale = lengthScale(element, zoom);
+  if (isZoomed(zoom)) return Object.assign(toScreen(rect, zoom), { at: null, scale });
+  // Zoomed by Pilot (dom/pageZoom.ts): already on the screen, magnified, and drawn in the page as at 100%.
+  return Object.assign(rect, { at: anchorAt(element, rect), ...(scale !== 1 ? { scale } : {}) });
 }
 
 /**
@@ -95,5 +111,5 @@ export function shownRect(element: Element): DOMRect {
 function sameRect(a: PlacedRect | null, b: PlacedRect | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && sameAt(a.at ?? null, b.at ?? null);
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.scale === b.scale && sameAt(a.at ?? null, b.at ?? null);
 }

@@ -61,6 +61,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 
 - [x] Element selection: hover highlight and label, click to select (page clicks blocked), Esc to clear
 - [x] Distances (Alt held, as in Figma): red lines and values from the selection to the hovered element, or to its parent
+- [x] Zooming in, as in Figma: Cmd/Ctrl + the wheel, a pinch, Cmd/Ctrl + = / − / 0, 100% to 800%; the page magnified without being laid out again, Pilot's toolbar, panels and outlines at their size, never measured by Pilot's checks ([page.md](page.md), *Zooming in*)
 - [x] Hover label: name (id, naming data attributes, form field name, tag; never classes or text) and size; none on the selection
 - [x] Component names in the label (React, Vue), before the id: a component's top-level element by its name
 - [x] Several elements: Shift+click on the page, Cmd/Ctrl+click and Shift+click ranges in the DOM tree; the dialog edits them all (one undo step, one job), Mixed for differing values
@@ -128,7 +129,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] Layout: display (with its grid and flex rows), float, width, height and their min/max, size, aspect-ratio, box-sizing, padding, margin, overflow, overscroll-behavior, order, flex-grow, flex-shrink, flex-basis, align-self, justify-self, col-span, col-start, col-end, row-span, row-start, row-end, object-fit, object-position
 - [x] Grid and flex rows: grid-columns, grid-rows, gap, justify-content, justify-items, align-items, align-content, flex-direction, flex-wrap
 - [x] Position: position (with inset), inset, z-index, isolation
-- [x] Appearance: background color, border radius (one value or each corner), opacity
+- [x] Appearance: background color, border radius (one value or each corner), corner-shape (shown with the radius; superellipse by its number), opacity
 - [ ] Transform: translate, rotate and scale (one value or X, Y, Z; prototypes to try), one Transform row and panel (default, custom, none: translate, rotate, scale and skew in one place), transform-origin, transform-style, backface-visibility, perspective, perspective-origin
 - [ ] Transition: the properties as chips with their own timing in a panel, and shared duration, easing and delay rows ; easing with a cubic-bezier curve to drag, springs (the duration as felt) and variables (to review; the graph's look is the owner's)
 - [x] Effects: box-shadow (outer and inset shadows, a panel per shadow; manual or smooth, a layered stack from distance, direction, elevation, layers and color), mix-blend-mode, background-blend-mode, filter (chips and a panel per function, like mask-image), backdrop-filter (the same editor)

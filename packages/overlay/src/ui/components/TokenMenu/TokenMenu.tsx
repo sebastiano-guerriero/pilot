@@ -6,6 +6,7 @@ import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { shownValue } from "./tokens.ts";
+import { toScreen, windowBox, zoomOf } from "../../../dom/zoom.ts";
 
 interface TokenMenuProps {
   /** The tokens to offer, in order (see matchTokens). */
@@ -57,15 +58,19 @@ export function TokenMenu({ tokens, any, active, current, images = false, more =
   useEffect(() => {
     scrollWithin(listRef.current, listRef.current?.querySelector(`[data-index="${active}"]`));
   }, [active]);
-  const below = anchor.bottom + GAP + height <= window.innerHeight - EDGE;
-  const top = below ? anchor.bottom + GAP : Math.max(EDGE, anchor.top - GAP - height);
-  const left = Math.min(anchor.left - PADDING - (checks ? CHECK : 0), window.innerWidth - EDGE - (ref.current?.offsetWidth ?? 0));
+  // On the screen, in its px (the window's at 100%: dom/zoom.ts); `anchor` as getBoundingClientRect measures it.
+  const zoom = zoomOf();
+  const at = toScreen(anchor, zoom);
+  const screen = windowBox(zoom);
+  const below = at.bottom + GAP + height <= screen.height - EDGE;
+  const top = below ? at.bottom + GAP : Math.max(EDGE, at.top - GAP - height);
+  const left = Math.min(at.left - PADDING - (checks ? CHECK : 0), screen.width - EDGE - (ref.current?.offsetWidth ?? 0));
   return (
     // The list's box (placed, not scrolling), the rows that scroll inside it, and Pilot's scroll thumb over its edge.
     <div
       ref={ref}
       class="token-menu"
-      style={{ top: px(top), left: px(Math.max(EDGE, left)), minWidth: px(anchor.width + 2 * PADDING + (checks ? CHECK : 0)) }}
+      style={{ top: px(top), left: px(Math.max(EDGE, left)), minWidth: px(at.width + 2 * PADDING + (checks ? CHECK : 0)) }}
       onMouseDown={(e) => e.preventDefault()}
     >
       <div ref={listRef} class="token-list" role="listbox" aria-label={images ? "Images" : "Variables"}>

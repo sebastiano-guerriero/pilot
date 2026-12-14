@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useCloseOnScroll } from "../../useCloseOnScroll.ts";
 import { px } from "../../px.ts";
+import { windowBox } from "../../../dom/zoom.ts";
 
 export interface ContextMenuItem {
   label: string;
@@ -81,8 +82,9 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     }
   };
 
-  const left = Math.max(EDGE, Math.min(x, window.innerWidth - EDGE - size.width));
-  const top = y + size.height > window.innerHeight - EDGE ? Math.max(EDGE, y - size.height) : y;
+  const screen = windowBox();
+  const left = Math.max(EDGE, Math.min(x, screen.width - EDGE - size.width));
+  const top = y + size.height > screen.height - EDGE ? Math.max(EDGE, y - size.height) : y;
   return (
     <div
       ref={ref}

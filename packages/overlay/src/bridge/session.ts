@@ -15,6 +15,7 @@ import { buildChangeSet, buildRequest } from "../edits/changeSet.ts";
 import { EditHistory, type RecordedChange } from "../edits/history.ts";
 import { offSystem } from "../dom/designSystem.ts";
 import { elementPicture } from "../dom/picture.ts";
+import { isZoomNode, withoutZoom } from "../dom/pageZoom.ts";
 import { drawLook } from "../dom/look.ts";
 import { type FontProblem, fontKey, versionFonts, WebFonts } from "../dom/webFonts.ts";
 import { type CheckProblem, compareProblems, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
@@ -2068,7 +2069,8 @@ export class PilotSession {
       .filter((e): e is EditableElement => !!e?.isConnected);
     if (!roots.length) return null;
     const seen = new Set<string>();
-    return roots.flatMap((root) => craftProblems(root)).filter((p) => !seen.has(p.key) && !!seen.add(p.key));
+    // At 100%: Pilot's zoom scales the page's lengths on screen, and moves what's fixed (dom/pageZoom.ts).
+    return withoutZoom(() => roots.flatMap((root) => craftProblems(root))).filter((p) => !seen.has(p.key) && !!seen.add(p.key));
   }
 
   /**
@@ -2537,7 +2539,13 @@ function pageSettled(quiet = 500): Promise<void> {
     let timer = setTimeout(done, quiet);
     const cap = setTimeout(done, PAGE_SETTLE_MAX);
     const observer = new MutationObserver((records) => {
-      if (records.every((r) => (r.target as Element).closest?.("pilot-root") || r.target.nodeName === "PILOT-ROOT")) return;
+      // Pilot's own: its layer, and its zoom's sheet (added and removed as the designer zooms).
+      const ours = (r: MutationRecord) =>
+        (r.target as Element).closest?.("pilot-root") ||
+        r.target.nodeName === "PILOT-ROOT" ||
+        isZoomNode(r.target) ||
+        (r.type === "childList" && [...r.addedNodes, ...r.removedNodes].every(isZoomNode));
+      if (records.every(ours)) return;
       clearTimeout(timer);
       timer = setTimeout(done, quiet);
     });
