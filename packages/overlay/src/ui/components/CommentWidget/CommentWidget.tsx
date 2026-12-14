@@ -229,6 +229,17 @@ const FIELD_MAX = 120;
  * - Option+Enter (Alt+Enter) resolves the thread, like Mark as solved:
  *   Option, like Pilot's other shortcuts.
  */
+/**
+ * Whether the thread keeps following its end after a scroll: at the bottom, yes; scrolled up by the designer (the
+ * list's top went up), no; otherwise as it was. Not "whether it's at the bottom": what's at the end can grow (a font,
+ * a picture, a reply's buttons) between Pilot's scroll to the end and that scroll's event, which then found it short
+ * of the end and stopped following: the thread opened above its last lines (the owner's report, 2026-12-14).
+ */
+export function sticks(was: boolean, lastTop: number, top: number, below: boolean): boolean {
+  if (!below) return true;
+  return top < lastTop - 1 ? false : was;
+}
+
 export function CommentWidget({
   element,
   anchor,
@@ -428,12 +439,14 @@ export function CommentWidget({
   // unless the designer scrolled up. The fades show only where there's more.
   const count = thread?.messages.length ?? 0;
   const stick = useRef(true);
+  const lastTop = useRef(0);
   const [more, setMore] = useState({ above: false, below: false });
   const measure = () => {
     const list = listRef.current;
     if (!list) return;
     const below = list.scrollHeight - list.scrollTop - list.clientHeight > 1;
-    stick.current = !below;
+    stick.current = sticks(stick.current, lastTop.current, list.scrollTop, below);
+    lastTop.current = list.scrollTop;
     const above = list.scrollTop > 0;
     setMore((m) => (m.above === above && m.below === below ? m : { above, below }));
   };
