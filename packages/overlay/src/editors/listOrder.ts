@@ -81,7 +81,7 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
   {
     group: "Appearance",
     // bg-clip after bg-image (placed for the owner to review, 2026-12-02): it clips the color too.
-    entries: ["background-color", "background-image", "background-clip", "border", "border-radius", "opacity"],
+    entries: ["background-color", "background-image", "background-clip", "border", "border-radius", "corner-shape", "opacity"],
   },
   {
     // What's applied on top of how it looks.

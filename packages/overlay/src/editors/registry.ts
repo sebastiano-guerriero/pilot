@@ -41,6 +41,7 @@ import { boxShadowEditor } from "./box-shadow/BoxShadowEditor.tsx";
 import { aspectRatioEditor } from "./aspect-ratio/AspectRatioEditor.tsx";
 import { borderEditor } from "./border/BorderEditor.tsx";
 import { borderRadiusEditor } from "./border-radius/BorderRadiusEditor.tsx";
+import { cornerShapeEditor } from "./corner-shape/CornerShapeEditor.tsx";
 import { displayEditor } from "./display/DisplayEditor.tsx";
 import { floatEditor } from "./float/FloatEditor.tsx";
 import { flexDirectionEditor, flexWrapEditor } from "./flex/FlexEditors.tsx";
@@ -154,6 +155,7 @@ export const editors: PropertyEditor[] = [
   backgroundClipEditor,
   borderEditor,
   borderRadiusEditor,
+  cornerShapeEditor,
   opacityEditor,
   mixBlendModeEditor,
   backgroundBlendModeEditor,

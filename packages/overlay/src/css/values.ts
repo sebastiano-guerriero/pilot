@@ -322,6 +322,12 @@ function parseOther(kind: NonLengthKind, negative: boolean, t: string): string |
       );
       return out.every((p) => p !== null) ? out.join(" ") : null;
     }
+    case "shapes": {
+      // One to four parts (one per corner), each a keyword or a function (`superellipse(2)`), by spaces or `_`.
+      const parts = spaceParts(t);
+      if (parts.length > 4) return null;
+      return parts.every((p) => /^[a-z][a-z-]*$/.test(p) || /^[a-z-]+\(.+\)$/.test(p)) ? parts.join(" ") : null;
+    }
     case "percent": {
       // `50` and `50%` are 50%; a fraction of 1 written with a point (`0.5`,
       // `.25`, `1.0`) is that share, as CSS would read it. Within 0–100.
@@ -347,7 +353,8 @@ type NonLengthKind =
   | "content"
   | "scale"
   | "position"
-  | "pair";
+  | "pair"
+  | "shapes";
 
 const POSITION_KEYWORDS = ["top", "right", "bottom", "left", "center"];
 
@@ -474,6 +481,7 @@ function stepOther(
     case "content":
     case "position":
     case "pair":
+    case "shapes":
       return null;
     case "scale": {
       // By hundredths of a factor (Shift: tenths), a percentage by whole percents; from empty, from 1.

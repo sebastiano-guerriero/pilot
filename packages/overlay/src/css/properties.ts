@@ -105,6 +105,10 @@ export interface CssPropertyInfo {
    * - "pair": one or two parts, each `auto`, a length (a bare number is px)
    *   or a percentage (background-size's `50% auto`), by spaces or `_`.
    *   Checked by the browser. Not stepped.
+   * - "shapes": one to four parts, each a keyword or a function
+   *   (corner-shape's `round bevel`, `superellipse(2)`), by spaces or `_`,
+   *   one per corner as border-radius's values are. Checked by the browser.
+   *   Not stepped.
    */
   kind?:
     | "length"
@@ -121,7 +125,8 @@ export interface CssPropertyInfo {
     | "content"
     | "scale"
     | "position"
-    | "pair";
+    | "pair"
+    | "shapes";
 }
 
 const SIZE_KEYWORDS = ["auto", "fit-content", "min-content", "max-content", "stretch"];
@@ -447,6 +452,13 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "backdrop-filter": { initial: "none", keywords: ["none"], negative: false },
   "mask-composite": { initial: "add", keywords: [...MASK_COMPOSITE_VALUES], negative: false },
   "border-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
+  // The shape of the corners border-radius rounds: a keyword, or superellipse(n) (round is 1, squircle 2).
+  "corner-shape": {
+    initial: "round",
+    keywords: ["round", "scoop", "bevel", "notch", "square", "squircle"],
+    negative: false,
+    kind: "shapes",
+  },
   "border-top-left-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
   "border-top-right-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
   "border-bottom-right-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
