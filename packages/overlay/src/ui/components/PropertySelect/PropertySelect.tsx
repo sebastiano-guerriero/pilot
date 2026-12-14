@@ -57,6 +57,8 @@ interface PropertySelectProps {
 const MENU_PADDING = 4;
 /** Closest the menu gets to the viewport's edges. */
 const EDGE = 8;
+/** Between the trigger and the menu, when the menu opens below or above it instead of over it (menuPosition). */
+const MENU_GAP = 4;
 /** How long typed letters keep adding to the type-ahead search. */
 const TYPEAHEAD_MS = 500;
 
@@ -334,8 +336,14 @@ interface MenuPosition {
  * by its padding plus `labelShift` (how much further in an option's label
  * starts than the trigger's), so the option's label lands where the trigger's
  * is. With the menu at least that much wider, the options' right edges line up
- * with the trigger's. Kept inside the viewport (then the option no longer
- * covers the trigger exactly).
+ * with the trigger's. Kept inside the viewport sideways.
+ *
+ * Where the option can't sit over the trigger with the whole menu on screen
+ * (near the window's top or bottom), the menu opens below the trigger, or above
+ * it when there's no room below, clear of it, as Base UI's select falls back
+ * (its alignItemWithTrigger): shifted up or down instead, the current option
+ * landed away from where the designer clicked (the owner's report, 2026-12-14).
+ * With no room on either side, it goes where there's more, kept on screen.
  */
 export function menuPosition({
   trigger,
@@ -344,15 +352,22 @@ export function menuPosition({
   labelShift = 0,
   viewport,
 }: {
-  trigger: { left: number; top: number };
+  trigger: { left: number; top: number; height?: number };
   menu: { width: number; height: number };
   optionTop: number;
   labelShift?: number;
   viewport: { width: number; height: number };
 }): { left: number; top: number } {
   const clamp = (value: number, max: number) => Math.max(EDGE, Math.min(value, max));
-  return {
-    left: clamp(trigger.left - MENU_PADDING - labelShift, viewport.width - EDGE - menu.width),
-    top: clamp(trigger.top - optionTop, viewport.height - EDGE - menu.height),
-  };
+  const left = clamp(trigger.left - MENU_PADDING - labelShift, viewport.width - EDGE - menu.width);
+  const lowest = viewport.height - EDGE - menu.height;
+  const aligned = trigger.top - optionTop;
+  if (aligned >= EDGE && aligned <= lowest) return { left, top: aligned };
+  const bottom = trigger.top + (trigger.height ?? 0);
+  const below = bottom + MENU_GAP;
+  const above = trigger.top - MENU_GAP - menu.height;
+  if (below <= lowest) return { left, top: below };
+  if (above >= EDGE) return { left, top: above };
+  const roomBelow = viewport.height - bottom;
+  return { left, top: clamp(roomBelow >= trigger.top ? below : above, lowest) };
 }

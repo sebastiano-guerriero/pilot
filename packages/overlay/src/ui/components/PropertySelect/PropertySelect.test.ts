@@ -261,14 +261,20 @@ describe("menuPosition", () => {
     expect(menuPosition({ trigger: { left: 300, top: 400 }, menu, optionTop: 4, labelShift: 18, viewport }).left).toBe(278);
   });
 
-  it("stays inside the viewport", () => {
-    // Near the top: the menu can't go above 8px.
-    expect(menuPosition({ trigger: { left: 300, top: 40 }, menu, optionTop: 4 + 8 * 24, viewport }).top).toBe(8);
-    // Near the bottom and the right edge.
-    expect(menuPosition({ trigger: { left: 950, top: 790 }, menu, optionTop: 4, viewport })).toEqual({
-      left: 1000 - 8 - 136,
-      top: 800 - 8 - 224,
-    });
+  it("where the option can't sit over the trigger, it opens below it, clear of it, the option no longer moved off it", () => {
+    // Near the top: lined up, the menu would start above the window.
+    expect(menuPosition({ trigger: { left: 300, top: 40, height: 24 }, menu, optionTop: 4 + 8 * 24, viewport }).top).toBe(40 + 24 + 4);
+  });
+
+  it("near the bottom, above it instead", () => {
+    // Lined up, the menu would end below the window; below the trigger there's no room either.
+    expect(menuPosition({ trigger: { left: 300, top: 700, height: 24 }, menu, optionTop: 4, viewport }).top).toBe(700 - 4 - 224);
+  });
+
+  it("with no room on either side, where there's more, kept on screen; sideways, inside the viewport", () => {
+    const short = { width: 1000, height: 300 };
+    expect(menuPosition({ trigger: { left: 300, top: 60, height: 24 }, menu, optionTop: 4 + 8 * 24, viewport: short }).top).toBe(300 - 8 - 224);
+    expect(menuPosition({ trigger: { left: 950, top: 400, height: 24 }, menu, optionTop: 4, viewport }).left).toBe(1000 - 8 - 136);
   });
 });
 
