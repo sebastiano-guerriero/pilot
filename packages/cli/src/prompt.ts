@@ -1,5 +1,5 @@
 import type { Job, LookContent, LookRequest, LookResult, TaskRequest, Variant } from "@pilot/protocol";
-import { canLook, formatPrompt, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
+import { canLook, formatPrompt, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, NOTES_STYLE, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
 
 /** One of Pilot's tasks (Make responsive, Make accessible, Break and fix). */
 type TaskKind = TaskRequest["kind"];
@@ -46,7 +46,7 @@ function runFooter(job: Job): string {
   return [
     skillOf(job)
       ? `When you're done, reply with your notes for the designer: ${notesFor(job)}. Pilot shows them to the designer in the element's thread.`
-      : `When you're done, reply with your notes for the designer: ${notesFor(job)}. Concise, no headings ("Done." when there's nothing to add): Pilot shows them to the designer in a small box, and checks the page itself, so don't open a browser, start a dev server, or run builds or tests, and don't check your edit afterwards (no git diff, script or second read of the file): Pilot does.`,
+      : `When you're done, reply with your notes for the designer: ${notesFor(job)}. No headings ("Done." when there's nothing to add). Pilot shows them in a small box beside the element, and checks the page itself, so don't open a browser, start a dev server, or run builds or tests, and don't check your edit afterwards (no git diff, script or second read of the file): Pilot does.`,
     "",
     props
       ? "Put the props in a block at the very end of your reply, after your notes, as JSON:"
@@ -344,11 +344,11 @@ export function notesFor(job: Job): string {
     case "comment":
       return skillOf(job)
         ? "your reply in the designer's comment thread, as the skill you used says to report (as long as it needs to be; Markdown shows)"
-        : "your reply in the designer's comment thread, a small chat box: concise, like a chat message, a few short sentences at most, with what you changed or your answer";
+        : `your reply in the designer's comment thread, ${NOTES_STYLE}`;
     case "responsive":
-      return "what changed at which widths, anything left for the designer";
+      return `what changed at which widths, then anything left for the designer: ${NOTES_STYLE}`;
     case "break-and-fix":
-      return "what broke and how you fixed it, anything for the designer to decide";
+      return `what broke and how you fixed it, then anything for the designer to decide: ${NOTES_STYLE}`;
     case "accessible":
       return "your reply in the designer's comment thread: what you changed, a short line per fix, grouped, each color change old → new; then anything for the designer to decide";
     case "props":
@@ -356,7 +356,7 @@ export function notesFor(job: Job): string {
     case "variants":
       return "your reply in the designer's comment thread: one short line per version, by its name, saying how it differs; the versions go in `variants`";
     default:
-      return "values you approximated, anything you did differently";
+      return `values you approximated, anything you did differently: ${NOTES_STYLE}`;
   }
 }
 

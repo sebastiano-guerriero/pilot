@@ -20,7 +20,7 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
+import { dialogAnchor, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
 import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
@@ -229,6 +229,17 @@ const FIELD_MAX = 120;
  * - Option+Enter (Alt+Enter) resolves the thread, like Mark as solved:
  *   Option, like Pilot's other shortcuts.
  */
+/**
+ * Whether the thread keeps following its end after a scroll: at the bottom, yes; scrolled up by the designer (the
+ * list's top went up), no; otherwise as it was. Not "whether it's at the bottom": what's at the end can grow (a font,
+ * a picture, a reply's buttons) between Pilot's scroll to the end and that scroll's event, which then found it short
+ * of the end and stopped following: the thread opened above its last lines (the owner's report, 2026-12-14).
+ */
+export function sticks(was: boolean, lastTop: number, top: number, below: boolean): boolean {
+  if (!below) return true;
+  return top < lastTop - 1 ? false : was;
+}
+
 export function CommentWidget({
   element,
   anchor,
@@ -353,7 +364,8 @@ export function CommentWidget({
   const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
   const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, size.width, vw, scroll);
   // Clear of the toolbar (panelRoom), growing down to the room's bottom (its thread scrolls), as the dialog does.
-  const toolbar = toolbarBox(ref.current);
+  // Dragged (as the dialog too, draggedSpot), it goes where the designer puts it, over the toolbar too (the dialog's rule).
+  const toolbar = draggedSpot(beside) ? undefined : toolbarBox(ref.current);
   const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll, toolbar);
   const room = panelRoom(left, size.width, { width: vw, height: vh }, toolbar);
   useLayoutEffect(() => {
@@ -367,8 +379,11 @@ export function CommentWidget({
     x: number;
     y: number;
     from: { left: number; top: number };
+    height: number;
   } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Moved, it keeps its height, as the dialog does (movedWhole), until its thread changes.
+  const [held, setHeld] = useState<number | null>(null);
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -377,7 +392,9 @@ export function CommentWidget({
       x: at.x,
       y: at.y,
       from: { left: left + scroll.x, top: top + scroll.y },
+      height: size.height,
     };
+    setHeld(size.height);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDragging(true);
   };
@@ -385,7 +402,7 @@ export function CommentWidget({
     const d = drag.current;
     if (!d) return;
     const at = pointerOnScreen(e, zoom);
-    const shown = dialogPosition(
+    const placed = dialogPosition(
       {
         left: d.from.left + at.x - d.x,
         top: d.from.top + at.y - d.y,
@@ -393,8 +410,8 @@ export function CommentWidget({
       size,
       { width: vw, height: vh },
       scroll,
-      toolbar,
     );
+    const shown = movedWhole(placed, d.height, panelRoom(placed.left, size.width, { width: vw, height: vh }));
     const next = unmagnified({ left: shown.left + scroll.x, top: shown.top + scroll.y }, zoom);
     setSpot(next);
     // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
@@ -422,12 +439,14 @@ export function CommentWidget({
   // unless the designer scrolled up. The fades show only where there's more.
   const count = thread?.messages.length ?? 0;
   const stick = useRef(true);
+  const lastTop = useRef(0);
   const [more, setMore] = useState({ above: false, below: false });
   const measure = () => {
     const list = listRef.current;
     if (!list) return;
     const below = list.scrollHeight - list.scrollTop - list.clientHeight > 1;
-    stick.current = !below;
+    stick.current = sticks(stick.current, lastTop.current, list.scrollTop, below);
+    lastTop.current = list.scrollTop;
     const above = list.scrollTop > 0;
     setMore((m) => (m.above === above && m.below === below ? m : { above, below }));
   };
@@ -446,6 +465,7 @@ export function CommentWidget({
     for (const child of list.children) resize.observe(child);
     return () => resize.disconnect();
   }, [count, status, !!shownError]);
+  useLayoutEffect(() => setHeld(null), [count, status, !!shownError]);
 
   // The field grows with its text, up to FIELD_MAX.
   const fit = () => {
@@ -743,7 +763,7 @@ export function CommentWidget({
         ref={ref}
         class="comment-widget"
         // Down to the room's bottom (the window's, or the toolbar's top, panelRoom): its thread scrolls.
-        style={{ left: px(left), top: px(top), maxHeight: px(roomBelow(top, room)) }}
+        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}

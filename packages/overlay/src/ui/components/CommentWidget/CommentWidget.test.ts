@@ -2,7 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CommentWidget } from "./CommentWidget.tsx";
+import { CommentWidget, sticks } from "./CommentWidget.tsx";
 import type { MentionOption } from "./mentions.ts";
 
 let container: HTMLElement;
@@ -577,3 +577,15 @@ describe("CommentWidget's Edit manually", () => {
   });
 });
 
+
+describe("CommentWidget: the thread follows its end", () => {
+  it("content growing after the scroll to the end doesn't stop it; only a scroll up does", () => {
+    // Scrolled to the end at 300, then a reply's buttons appear: the scroll's event finds it 40px short, same top.
+    expect(sticks(true, 300, 300, true)).toBe(true);
+    // The designer scrolls up.
+    expect(sticks(true, 300, 200, true)).toBe(false);
+    // Down again, not to the end: still not following; to the end: following again.
+    expect(sticks(false, 200, 250, true)).toBe(false);
+    expect(sticks(false, 250, 340, false)).toBe(true);
+  });
+});

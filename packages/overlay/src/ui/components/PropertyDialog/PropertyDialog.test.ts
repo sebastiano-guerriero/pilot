@@ -4,11 +4,11 @@ import type { WidthChip } from "../../../edits/widths.ts";
 import { h, render } from "preact";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EDIT_ATTRIBUTE, PREVIEW_ATTRIBUTE } from "../../../dom/preview.ts";
 import { EditHistory } from "../../../edits/history.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../../../editors/types.ts";
-import { MIN_HEIGHT, PropertyDialog, type WidthPick, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomBelow, roomHeight } from "./PropertyDialog.tsx";
+import { MIN_HEIGHT, PropertyDialog, type WidthPick, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow, roomHeight } from "./PropertyDialog.tsx";
 
 // Stub editors: render their id and the values they receive, expose onChange,
 // record the focus requests they get, and can hand focus back to the search.
@@ -594,6 +594,28 @@ describe("width chip", () => {
     history.clear();
   });
 
+  it("before/after alone: no default (nothing to drop); with other modifiers, default keeps the pseudo-element", () => {
+    const history = new EditHistory();
+    mountWithWidths(history);
+    const defaultPill = () => container.querySelector('.pill[data-pill="default"]') as HTMLButtonElement | null;
+    type("after:opacity");
+    expect(label()).toBe("after");
+    expect(defaultPill()).toBeNull();
+    // With dark too: default is the ::after without dark.
+    act(() => (container.querySelector('.pill[data-pill="modifiers"] .pill-remove') as HTMLButtonElement).click());
+    type("dark:after:opacity");
+    expect(label()).toBe("dark:after");
+    act(() => defaultPill()?.click());
+    act(() => (container.querySelector('[data-editor="opacity"] .stub') as HTMLButtonElement).click());
+    // For the ::after, not the element (with the `content` that makes it show, as any edit of it), and not for dark.
+    expect(history.changes().map((c) => [c.property, c.value, c.states ?? null])).toEqual([
+      ["content", '""', ["after"]],
+      ["opacity", "0.5", ["after"]],
+    ]);
+    expect(label()).toBe("dark:after");
+    history.clear();
+  });
+
   it("a change made with state pills is for those states", () => {
     const history = new EditHistory();
     mountWithWidths(history);
@@ -892,6 +914,76 @@ describe("placement", () => {
     pointer("pointerup", -5000, -5000);
     expect(dialog().hasAttribute("data-dragging")).toBe(false);
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
+
+  it("moving it keeps its height: kept whole on screen toward the bottom, no taller away from it", () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 1024, configurable: true });
+    // happy-dom lays nothing out: the dialog is 300px tall.
+    const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("property-dialog") ? 300 : 0;
+    });
+    const anchor = { left: 100, right: 200, top: 50, bottom: 80, width: 100, height: 30 } as DOMRect;
+    act(() => {
+      render(h(PropertyDialog, { element, anchor, editors }), container);
+    });
+    const dialog = () => container.querySelector(".property-dialog") as HTMLElement;
+    const handle = container.querySelector(".drag-handle") as HTMLElement;
+    const pointer = (type: string, x: number, y: number) =>
+      act(() => {
+        handle.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
+      });
+    pointer("pointerdown", 10, 4);
+    // Far toward the bottom: stopped with its whole 300px on screen, 8px from the bottom; not shortened.
+    pointer("pointermove", 10, 5000);
+    expect(dialog().style.top).toBe(`${window.innerHeight - 8 - 300}px`);
+    expect(dialog().style.maxHeight).toBe("300px");
+    // Back up: no taller than it was, though there's room below now.
+    pointer("pointermove", 10, 4);
+    expect(dialog().style.maxHeight).toBe("300px");
+    pointer("pointerup", 10, 4);
+    expect(dialog().style.maxHeight).toBe("300px");
+    tall.mockRestore();
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
+
+  it("dragged or resized by hand, it goes over the toolbar, within the window", () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 1024, configurable: true });
+    const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("property-dialog") ? 300 : 0;
+    });
+    // The toolbar across the window's bottom.
+    const toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    vi.spyOn(toolbar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, window.innerHeight - 72, 1024, 48));
+    container.append(toolbar);
+    const anchor = { left: 100, right: 200, top: 50, bottom: 80, width: 100, height: 30 } as DOMRect;
+    act(() => {
+      render(h(PropertyDialog, { element, anchor, editors }), container);
+    });
+    const dialog = () => container.querySelector(".property-dialog") as HTMLElement;
+    const handle = container.querySelector(".drag-handle") as HTMLElement;
+    const pointer = (type: string, x: number, y: number) =>
+      act(() => {
+        handle.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
+      });
+    pointer("pointerdown", 10, 4);
+    pointer("pointermove", 10, 5000);
+    pointer("pointerup", 10, 5000);
+    // Its bottom 8px from the window's, over the toolbar (whose top is 72px up), and it stays there.
+    expect(dialog().style.top).toBe(`${window.innerHeight - 8 - 300}px`);
+    act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
+    expect(dialog().style.top).toBe(`${window.innerHeight - 8 - 300}px`);
+    tall.mockRestore();
+    toolbar.remove();
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
+
+  it("movedWhole: its whole height in the room, 8px from the edges", () => {
+    const room = { top: 0, bottom: 800 };
+    expect(movedWhole({ left: 10, top: 700 }, 300, room)).toEqual({ left: 10, top: 492 });
+    expect(movedWhole({ left: 10, top: 100 }, 300, room)).toEqual({ left: 10, top: 100 });
+    // Taller than the room: at its top.
+    expect(movedWhole({ left: 10, top: 100 }, 900, room)).toEqual({ left: 10, top: 8 });
   });
 
   it("with nothing typed, the list is grouped: a label per group; searching shows no labels", async () => {

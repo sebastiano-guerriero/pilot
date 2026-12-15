@@ -194,6 +194,13 @@ function unescape(text: string): string {
   return text.replace(/\\(.)/g, "$1");
 }
 
+/** A url typed with its `url(…)` and quotes: the url alone (bg-image's and the mask's url fields). */
+export function urlOf(text: string): string {
+  const t = text.trim();
+  const inner = /^url\(\s*(.*?)\s*\)$/is.exec(t)?.[1] ?? t;
+  return /^(["']).*\1$/s.test(inner) ? inner.slice(1, -1) : inner;
+}
+
 /** A url as CSS, quoted (an empty one too: the layer stays, drawing nothing, while its url is typed). */
 export function urlText(url: string): string {
   return `url("${url.replace(/["\\]/g, "\\$&")}")`;

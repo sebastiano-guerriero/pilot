@@ -55,8 +55,8 @@ export function presetPosition(value: string): string {
   return [vertical, horizontal].filter(Boolean).join(" ") || "center";
 }
 
-/** Each layer's own value of `option`, from its longhand's list (CSS repeats a shorter one). */
-function optionsOf(option: LayerOption, list: string, count: number): string[] {
+/** Each layer's own value of `option`, from its longhand's list (CSS repeats a shorter one). Also the mask's images'. */
+export function optionsOf(option: LayerOption, list: string, count: number): string[] {
   const parts = list.trim() ? splitTopLevel(list, ",").map((p) => p.trim()) : [];
   return Array.from({ length: count }, (_, i) => {
     const v = parts.length ? (parts[i % parts.length] as string) : "";
@@ -85,12 +85,15 @@ export function readLayers(declared: (property: string) => string): BgEntry[] | 
 export function writeLayers(entries: BgEntry[] | "none"): Record<string, string> {
   if (entries === "none") return { [IMAGE]: "none", ...Object.fromEntries(LONGHANDS.map((p) => [p, ""])) };
   const out: Record<string, string> = { [IMAGE]: formatBackground(entries.map((e) => e.image)) };
-  for (const option of OPTION_NAMES) {
-    const values = entries.map((e) => e[option]);
-    const { property, initial } = OPTIONS[option];
-    // A layer that sets none takes CSS's own value in a list: `cover, auto`; all the same, one value.
-    const filled = values.map((v) => v || initial);
-    out[property] = values.every((v) => !v) ? "" : filled.every((v) => v === filled[0]) ? (filled[0] as string) : filled.join(", ");
-  }
+  for (const option of OPTION_NAMES) out[OPTIONS[option].property] = optionList(entries.map((e) => e[option]), OPTIONS[option].initial);
   return out;
+}
+
+/**
+ * An option's longhand for layers' own values: "" when none sets one, one value when all are the same, else a list
+ * with CSS's own value (`initial`) where a layer sets none (`cover, auto`). Also the mask's images'.
+ */
+export function optionList(values: string[], initial: string): string {
+  const filled = values.map((v) => v || initial);
+  return values.every((v) => !v) ? "" : filled.every((v) => v === filled[0]) ? (filled[0] as string) : filled.join(", ");
 }

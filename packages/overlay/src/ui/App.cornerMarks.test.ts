@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import type { Job, PageEvent } from "@pilot/protocol";
+import { h, render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PilotSession } from "../bridge/session.ts";
+import { EditHistory } from "../edits/history.ts";
+import { inlinePreview } from "../test/inlinePreview.ts";
+import { App } from "./App.tsx";
+
+// The test DOM can't draw: no picture of the element.
+vi.mock("../dom/picture.ts", () => ({ elementPicture: async () => null }));
+
+/** A stand-in for the browser's EventSource: the test plays the hub. */
+class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  readonly OPEN = 1;
+  readyState = 1;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(readonly url: string) {
+    FakeEventSource.last = this;
+  }
+  emit(event: PageEvent) {
+    this.onmessage?.({ data: JSON.stringify(event) });
+  }
+  close() {
+    this.readyState = 2;
+  }
+}
+const hub = () => FakeEventSource.last as FakeEventSource;
+const agent = { id: "a", label: "Claude Code · app" };
+
+let host: HTMLElement;
+let el: HTMLElement;
+let sheet: HTMLStyleElement;
+let posts: Array<Record<string, unknown>>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sessionStorage.clear();
+  sheet = document.createElement("style");
+  sheet.textContent = ".card { padding-top: 10px; }";
+  document.head.append(sheet);
+  el = document.createElement("div");
+  el.className = "card";
+  host = document.createElement("div");
+  document.body.append(el, host);
+  posts = [];
+  vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+    posts.push(JSON.parse(init.body));
+    return { ok: true } as Response;
+  });
+});
+afterEach(() => {
+  render(null, host);
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  host.remove();
+  el.remove();
+  sheet.remove();
+});
+
+describe("App: a comment's icon and its job's loader on the element's corner", () => {
+  it("the agent replied while Pilot still checks its changes: only the loader; the icon shows, wiggling, once the check is done", async () => {
+    const history = new EditHistory(inlinePreview());
+    const session = new PilotSession(history, { bridge: "http://hub", onLaunch: () => {} });
+    (session.bridge as unknown as { EventSourceImpl: unknown }).EventSourceImpl = FakeEventSource;
+    session.start();
+    act(() => render(h(App, { host, history, session, onQuit: () => {} }), host));
+    act(() => hub().emit({ type: "agents", agents: [agent], waiting: 1 }));
+
+    // A comment with the element's edit goes to the agent.
+    history.apply(el, "padding-top", "20px");
+    let sent: { id: string } | undefined;
+    act(() => {
+      sent = session.comment(el, "Like this", [], undefined, [], [], true).job as { id: string };
+    });
+    const icon = () => host.querySelector('[aria-label="Toggle comment"]');
+    const loader = () => host.querySelector(".action.busy");
+    expect(loader()).not.toBeNull();
+    expect(icon()).toBeNull();
+
+    // Done, its reply in the thread; its edit isn't in the page's CSS yet, so Pilot is still checking.
+    const done: Job = {
+      id: sent!.id,
+      origin: "http://localhost:3000",
+      changeSet: { id: sent!.id, createdAt: "", page: { url: "", title: "", viewport: { width: 0, height: 0 } }, edits: [] },
+      status: "done",
+      agent,
+      notes: "Done.",
+      createdAt: "",
+      updatedAt: "",
+    };
+    await act(async () => {
+      hub().emit({ type: "job", job: done });
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(session.threadFor(el)?.messages.at(-1)?.text).toBe("Done.");
+    expect(loader()).not.toBeNull();
+    expect(icon()).toBeNull();
+
+    // The edit lands in the CSS: checked, the loader goes, and the icon shows, wiggling.
+    sheet.textContent = ".card { padding-top: 20px; }";
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(session.jobs.find((j) => j.id === sent!.id)?.checked).toBe(true);
+    expect(loader()).toBeNull();
+    expect(icon()).not.toBeNull();
+    expect(icon()?.classList.contains("nudge")).toBe(true);
+  });
+});

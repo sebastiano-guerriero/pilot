@@ -268,3 +268,28 @@ describe("looks", () => {
     expect(lookPrompt(looks, null, 1, { variants })).toContain("your `variants` in full");
   });
 });
+
+describe("the prompt's length", () => {
+  // Every instruction added costs attention: a prompt too long risks some being ignored (the owner, 2026-12-15).
+  // A plain one-line comment on one element, with nothing to explain (no look-alikes, no edits, no skill), is the
+  // floor every comment pays. Raising the budget is a decision: trim first, say only what the job needs.
+  it("a plain comment stays within its budget", () => {
+    const target = { selector: "button.circle", path: "body > ul > li > button.circle", tag: "button", classes: ["circle"], text: "" };
+    const job = {
+      id: "j1",
+      origin: "http://localhost:3000",
+      status: "queued",
+      createdAt: "",
+      updatedAt: "",
+      changeSet: {
+        id: "j1",
+        createdAt: "",
+        page: { url: "http://localhost:3000/", title: "", viewport: { width: 1440, height: 900 } },
+        edits: [],
+        request: { kind: "comment", target, thread: [{ from: "designer", text: "Make it gray", at: "" }], breakpoints: [] },
+      },
+    } as unknown as Job;
+    const words = jobPrompt(job).split(/\s+/).filter(Boolean).length;
+    expect(words).toBeLessThanOrEqual(1200);
+  });
+});

@@ -53,3 +53,17 @@ export function stateSelector(states: readonly ElementState[] | undefined): stri
   const element = list.filter(isPseudoElement).map((s) => `::${s}`);
   return [...classes, ...element].join("");
 }
+
+/**
+ * What `default` keeps of the state pills: the pseudo-element (`before`, `after`, `placeholder`). It says which box
+ * is edited, not a condition it's edited under, so `default` beside `dark:before` is the `::before` without dark
+ * (the owner's call, 2026-12-14: before, `default` dropped it too, and switched to the element itself, another box).
+ */
+export function defaultStates(states: readonly ElementState[]): ElementState[] {
+  return states.filter(isPseudoElement);
+}
+
+/** Whether `default` has something to drop: a width, a condition, or a state that isn't a pseudo-element. With only `after`, there's no `default`. */
+export function hasDefault(widths: unknown, states: readonly ElementState[], condition: unknown): boolean {
+  return !!widths || !!condition || states.some((s) => !isPseudoElement(s));
+}

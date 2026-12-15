@@ -130,7 +130,9 @@ describe("a run with a skill the designer picked", () => {
     expect(prompt).toContain("as the skill you used says to report");
     expect(prompt).not.toContain("don't open a browser");
     const plain = await promptFor(job([{ from: "designer", text: "Bigger" }]), root, AGENTS.claude);
-    expect(plain).toContain("concise, like a chat message");
+    // A list to scan, like a commit's description, said once (the owner, 2026-12-15).
+    expect(plain).toContain("like a commit's description");
+    expect(plain.split("like a commit's description").length).toBe(2);
     expect(plain).toContain("don't open a browser");
   });
 

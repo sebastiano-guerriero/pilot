@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
 import { DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
-import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
+import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
 import { markSetUp, projectName, saveAgent, savedAgent } from "./config.ts";
@@ -513,7 +513,8 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     reply ??= replyOf(result.reply);
     const session: AgentSession | undefined = result.session ? { agent: cli.kind, id: result.session } : undefined;
     // What it was refused: said after its reply; what can be allowed safely, a request the thread copies with a button.
-    const refused = refusedNote(cli, [...(result.refused ?? []), ...(reply.refused ?? [])]);
+    const refusedAll = [...(result.refused ?? []), ...(reply.refused ?? [])];
+    const refused = refusedNote(cli, refusedAll);
     const notes = refused ? [reply.notes, refused.note].filter(Boolean).join("\n\n") : reply.notes;
     await bridge.done(job.id, notes, reply.question, reply.props, {
       session,
@@ -522,7 +523,8 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       ...(reply.variants ? { variants: reply.variants, ...themeFor(job, ctx.project) } : {}),
     });
     out(`✓ ${seconds}s · ${firstLine(reply.notes) || "Done."}`);
-    if (refused) out(`! ${[refused.note, refused.allow].filter(Boolean).join(" ").replaceAll("**", "").replaceAll("`", "")}`);
+    const log = refusedLog(refusedAll);
+    if (log) out(`! ${[log, refused?.allow].filter(Boolean).join(" ")}`);
   } catch (error) {
     if (!stop.signal.aborted) {
       const jobError = { title: `Pilot couldn't run ${cli.label}`, detail: (error as Error).message };

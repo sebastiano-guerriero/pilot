@@ -1,4 +1,6 @@
 import { splitTopLevel } from "../../dom/declared.ts";
+import { parseLayer as parseBgLayer, urlText } from "../background/background.ts";
+import { optionList, optionsOf } from "../background/layers.ts";
 
 /**
  * mask-image as masks the panel edits, and back (MaskImageEditor). The
@@ -28,13 +30,96 @@ export const POSITIONS = ["center", "top left", "top", "top right", "right", "bo
 export type Position = (typeof POSITIONS)[number];
 
 /** The panel's first select: what kind of mask. `none` declares no mask at all (mask-image: none). */
-export const MASK_TYPES = ["linear", "radial", "custom", "none"] as const;
+export const MASK_TYPES = ["linear", "radial", "image", "padding-only", "border-only", "custom", "none"] as const;
 export type MaskType = (typeof MASK_TYPES)[number];
+
+/** padding-only and border-only: the element's own boxes as the mask (BOX_MASKS). */
+export type BoxMaskType = "padding-only" | "border-only";
+
+/** An image mask's own size, position and repeat ("" where it sets none), as a background layer's. */
+export interface ImageOptions {
+  size: string;
+  position: string;
+  repeat: string;
+}
 
 export type Mask =
   | { type: "linear"; direction: Direction; angle: string; from: string; to: string }
   | { type: "radial"; at: Position; from: string; to: string }
+  | ({ type: "image"; url: string } & ImageOptions)
+  | { type: BoxMaskType }
   | { type: "custom"; text: string };
+
+/** The panel's footer, per type: what it does, in a line (box-shadow's TYPE_HINTS' way). */
+export const TYPE_HINTS: Record<MaskType, string> = {
+  linear: "Fades the element out in a direction, from where it starts to where it ends.",
+  radial: "Fades the element out around a point, from where it starts to where it ends.",
+  image: "Shows the element only where the image is. An SVG icon takes the background color.",
+  "padding-only": "Hides the content area, keeping the padding and border.",
+  "border-only": "Shows only the border. Over a gradient background, a gradient border.",
+  custom: "Any mask, as CSS.",
+  none: "Takes off a mask the page sets. × on the chip sets nothing instead.",
+};
+
+/**
+ * padding-only and border-only: the element shows only its padding and border, or only its border: two solid
+ * masks, the first clipped to the content box or the padding box, excluding each other (the owner's utility,
+ * 2026-12-15: `mask: linear-gradient(black, black) content-box, linear-gradient(black, black); mask-composite:
+ * exclude`; border-only the gradient-border trick, which follows border-radius, as border-image doesn't). The
+ * whole mask, as `none` is: what they write besides mask-image would turn any fade added to them into something
+ * else. Written as longhands, never the `mask` shorthand, which resets the mask properties it doesn't name.
+ */
+export const BOX_MASKS: Record<BoxMaskType, string> = { "padding-only": "content-box", "border-only": "padding-box" };
+const BOX_IMAGE = "linear-gradient(black, black), linear-gradient(black, black)";
+
+export const isBoxMask = (mask: Mask | "none"): mask is { type: BoxMaskType } =>
+  mask !== "none" && (mask.type === "padding-only" || mask.type === "border-only");
+
+/** A solid layer: a gradient of one opaque color (`linear-gradient(black, black)`, `linear-gradient(#000 0 0)`). */
+function isSolid(layer: string): boolean {
+  const m = /^linear-gradient\((.*)\)$/is.exec(layer.trim());
+  if (!m) return false;
+  const args = splitTopLevel(m[1] as string, ",").map((a) => splitTopLevel(a.trim(), " "));
+  return args.length > 0 && args.length <= 2 && args.every((words) => OPAQUE.test(words[0] ?? "") && words.slice(1).every((w) => /^0(%|px)?$/.test(w)));
+}
+
+/** Which box mask mask-image, mask-clip and mask-composite as declared are (written so or the page's own), if one. */
+export function boxMaskOf(image: string, clip: string, composite: string): BoxMaskType | null {
+  const layers = splitTopLevel(image.trim(), ",");
+  if (layers.length !== 2 || !layers.every(isSolid)) return null;
+  const clips = splitTopLevel(clip.trim(), ",").map((c) => c.trim());
+  if ((clips[1] ?? "border-box") !== "border-box" || composite.trim().split(/\s*,\s*/)[0] !== "exclude") return null;
+  return (Object.keys(BOX_MASKS) as BoxMaskType[]).find((t) => BOX_MASKS[t] === clips[0]) ?? null;
+}
+
+/** An image's options, the longhands they're written in, and the value each takes with nothing set. */
+export const IMAGE_OPTIONS = {
+  size: { property: "mask-size", initial: "auto" },
+  position: { property: "mask-position", initial: "0% 0%" },
+  repeat: { property: "mask-repeat", initial: "repeat" },
+} as const;
+const OPTION_NAMES = Object.keys(IMAGE_OPTIONS) as Array<keyof ImageOptions>;
+
+/**
+ * The element's masks, from what it declares: mask-image, with mask-clip and mask-composite for a box mask, and
+ * an image's own size, position and repeat from their lists (an entry per layer, as background-image's).
+ */
+export function readMasks(declared: (property: string) => string): Mask[] | "none" | null {
+  const image = declared("mask-image");
+  const box = boxMaskOf(image, declared("mask-clip"), declared("mask-composite"));
+  if (box) return [{ type: box }];
+  const masks = parseMask(image);
+  if (!Array.isArray(masks)) return masks;
+  const count = masks.reduce((n, m) => n + maskLayers(m).length, 0);
+  const lists = Object.fromEntries(OPTION_NAMES.map((o) => [o, optionsOf(o, declared(IMAGE_OPTIONS[o].property), count)]));
+  let layer = 0;
+  return masks.map((mask) => {
+    const at = layer;
+    layer += maskLayers(mask).length;
+    if (mask.type !== "image") return mask;
+    return { ...mask, ...Object.fromEntries(OPTION_NAMES.map((o) => [o, lists[o]?.[at] ?? ""])) };
+  });
+}
 
 /** What + adds: Tailwind's mask-b-from-50%. */
 export const NEW_MASK: Mask = { type: "linear", direction: "to bottom", angle: "", from: "50%", to: "" };
@@ -77,6 +162,8 @@ const CLEAR = /^transparent$/i;
 
 /** One gradient layer, when it's a fade Pilot writes; null otherwise. */
 function parseLayer(layer: string): Mask | null {
+  const bg = parseBgLayer(layer);
+  if (bg && bg.type === "image") return { type: "image", url: bg.url, size: "", position: "", repeat: "" };
   const m = /^(linear|radial)-gradient\((.*)\)$/is.exec(layer);
   if (!m) return null;
   const args = splitTopLevel(m[2] as string, ",").map((a) => a.trim().replace(/\s+/g, " "));
@@ -130,6 +217,8 @@ function stops(from: string, to: string): string {
 
 /** A mask's CSS: one layer, or two for both edges of an axis (as Tailwind's mask-x). */
 export function maskLayers(mask: Mask): string[] {
+  if (isBoxMask(mask)) return splitTopLevel(BOX_IMAGE, ",").map((l) => l.trim());
+  if (mask.type === "image") return [urlText(mask.url)];
   if (mask.type === "custom") return mask.text.trim() ? [mask.text.trim()] : [];
   if (mask.type === "radial") {
     return [`radial-gradient(${mask.at === "center" ? "" : `at ${mask.at}, `}${stops(mask.from, mask.to)})`];
@@ -148,22 +237,43 @@ export function formatMask(masks: Mask[] | "none"): string {
 }
 
 /**
- * The changes for a mask-image `value`, with what the element declares now:
- * the value, then `mask-composite: intersect` when it has a linear or radial
- * mask (stacked fades keep only what every one keeps, as Tailwind's mask
- * utilities write), unless it's set already. Cleared (or `none`), an
- * `intersect` is cleared with it; custom masks leave it as it is.
+ * The changes for these masks (null: none left), with what the element declares now, as one step:
+ * - mask-image, always;
+ * - a box mask's clip and `exclude`, taken off again when it goes;
+ * - `mask-composite: intersect` with a linear or radial mask (stacked fades keep only what every one keeps, as
+ *   Tailwind's mask utilities write); cleared (or `none`), an `intersect` goes with it; custom masks and images
+ *   leave it as it is;
+ * - an image's size, position and repeat, as lists with an entry per layer (background-image's way), touched only
+ *   while an image is or was there.
+ * An image with no url yet isn't written: an empty url hides the whole element.
  */
-export function maskChanges(value: string, declared: (property: string) => string): Array<[string, string]> {
-  const changes: Array<[string, string]> = [["mask-image", value]];
-  const masks = parseMask(value);
-  const composite = declared("mask-composite");
-  if (Array.isArray(masks) && masks.some((m) => m.type !== "custom")) {
-    if (composite !== "intersect") changes.push(["mask-composite", "intersect"]);
-  } else if (!Array.isArray(masks) && composite === "intersect") {
-    changes.push(["mask-composite", ""]);
+export function maskChanges(next: Mask[] | "none" | null, declared: (property: string) => string): Array<[string, string]> {
+  const masks = Array.isArray(next) ? next.filter((m) => m.type !== "image" || m.url) : next;
+  const box = Array.isArray(masks) ? masks.find(isBoxMask) : undefined;
+  const was = readMasks(declared);
+  const wasBox = Array.isArray(was) && was.some(isBoxMask);
+  const want: Record<string, string> = {};
+  if (box) {
+    want["mask-image"] = BOX_IMAGE;
+    want["mask-clip"] = `${BOX_MASKS[box.type]}, border-box`;
+    want["mask-composite"] = "exclude";
+  } else {
+    want["mask-image"] = masks === "none" ? "none" : masks?.length ? formatMask(masks) : "";
+    if (wasBox) want["mask-clip"] = "";
+    const composite = declared("mask-composite");
+    if (Array.isArray(masks) && masks.some((m) => m.type === "linear" || m.type === "radial")) want["mask-composite"] = "intersect";
+    else if ((!Array.isArray(masks) || !masks.length) && composite === "intersect") want["mask-composite"] = "";
+    else if (wasBox) want["mask-composite"] = "";
   }
-  return changes;
+  const images = (list: typeof masks) => (Array.isArray(list) ? list.filter((m) => m.type === "image") : []);
+  if (images(masks).length || images(was).length) {
+    const layers = Array.isArray(masks) && !box ? masks.flatMap((m) => maskLayers(m).map(() => m)) : [];
+    for (const o of OPTION_NAMES) {
+      const values = layers.map((m) => (m.type === "image" ? m[o] : ""));
+      want[IMAGE_OPTIONS[o].property] = optionList(values, IMAGE_OPTIONS[o].initial);
+    }
+  }
+  return Object.entries(want).filter(([p, v]) => p === "mask-image" || v !== declared(p));
 }
 
 /** A from/to field's text as a stop: a bare number is a percentage (`50` → `50%`). */

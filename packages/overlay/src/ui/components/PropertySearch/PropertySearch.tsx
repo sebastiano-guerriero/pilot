@@ -1,7 +1,7 @@
 import type { ElementState } from "@pilot/protocol";
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { takeStates } from "../../../edits/states.ts";
+import { hasDefault, takeStates } from "../../../edits/states.ts";
 import { type Condition, conditionFrom, conditionKey, conditionLabel, hasCss } from "../../../edits/condition.ts";
 import type { EditHistory } from "../../../edits/history.ts";
 import { pageBreakpoints } from "../../../dom/breakpoints.ts";
@@ -246,6 +246,10 @@ export function PropertySearch({
   };
 
   const outside = !!widths && viewportWidth !== undefined && !inWidths(widths, viewportWidth);
+  // `default` drops every modifier but a pseudo-element (which box is edited, defaultStates): with only `after`,
+  // there's nothing for it to drop, so no `default` (the owner's call, 2026-12-14).
+  const canDefault = hasDefault(widths, states, condition);
+  const offModifiers = defaultState && canDefault;
 
   return (
     <div class="property-search" data-pills={widths || states.length || condition ? "" : undefined}>
@@ -257,24 +261,26 @@ export function PropertySearch({
         // (`from-988:hover:focus`), one of the two on, a click switching. To compare a property with and
         // without them, or see what each sets, without retyping them (the owner's design, 2026-11-26).
         <div class="pills">
-          <button
-            type="button"
-            class="pill pill-toggle"
-            data-pill="default"
-            data-off={!defaultState || undefined}
-            aria-pressed={defaultState}
-            // Tooltips as short as they can be (the owner's call, 2026-11-28).
-            title="Edits without the modifier"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onDefaultStateChange?.(true)}
-          >
-            default
-          </button>
-          <span class="pill" data-pill="modifiers" data-off={defaultState || undefined} data-outside={(outside && !defaultState) || undefined}>
+          {canDefault && (
+            <button
+              type="button"
+              class="pill pill-toggle"
+              data-pill="default"
+              data-off={!defaultState || undefined}
+              aria-pressed={defaultState}
+              // Tooltips as short as they can be (the owner's call, 2026-11-28).
+              title="Edits without the modifier"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onDefaultStateChange?.(true)}
+            >
+              default
+            </button>
+          )}
+          <span class="pill" data-pill="modifiers" data-off={offModifiers || undefined} data-outside={(outside && !offModifiers) || undefined}>
             <button
               type="button"
               class="pill-label pill-switch"
-              aria-pressed={!defaultState}
+              aria-pressed={!offModifiers}
               title={
                 outside
                   ? `The window (${viewportWidth}px) is outside this modifier`
