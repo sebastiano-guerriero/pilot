@@ -168,9 +168,9 @@ describe("mask: the panel's footer", () => {
     mount();
     add();
     const footer = () => panel()?.querySelector(".panel-footer, footer")?.textContent ?? panel()?.textContent ?? "";
-    expect(footer()).toContain("Fades the element out along a direction");
+    expect(footer()).toContain("Fades the element out in a direction");
     pickType("padding-only");
-    expect(footer()).toContain("Shows only the padding and border");
+    expect(footer()).toContain("Hides the content area");
   });
 });
 
@@ -199,6 +199,20 @@ describe("mask: image", () => {
     typeUrl("/icons/star.svg");
     expect(declared["mask-image"]).toBe('url("/icons/star.svg")');
     expect(chips()).toEqual(["image"]);
+  });
+
+  it("with no url yet, it stays when its panel closes (its chip clicked again), until × takes it off", () => {
+    mount();
+    add();
+    pickType("image");
+    const chip = () => container.querySelector(".layer-chip-name") as HTMLElement;
+    act(() => chip().click());
+    expect(panel()).toBeNull();
+    expect(chips()).toEqual(["image"]);
+    act(() => chip().click());
+    expect(panel()).not.toBeNull();
+    typeUrl("/i.svg");
+    expect(declared["mask-image"]).toBe('url("/i.svg")');
   });
 
   it("its size, position and repeat rows write mask-size, mask-position and mask-repeat", () => {

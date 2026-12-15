@@ -130,7 +130,8 @@ function MaskImageEditor(props: PropertyEditorProps) {
   // box-shadow's customs.
   const customs = useRef(new Set<number>());
   // An image picked, its url not given yet: not written (an empty url hides the element), shown at its place
-  // while its panel's open.
+  // until it's given one, taken off (×), or another type picked; its panel closed, it stays (the owner's report,
+  // 2026-12-15: closing it dropped the chip, the mask seeming to go).
   const [draft, setDraft] = useState<{ index: number; mask: Mask } | null>(null);
   const read: Array<Mask | "none"> = masks === "none" ? ["none"] : (masks ?? []);
   const shown = read.map((mask, i): Mask | "none" =>
@@ -138,10 +139,6 @@ function MaskImageEditor(props: PropertyEditorProps) {
   );
   const list = draft ? [...shown.slice(0, draft.index), draft.mask, ...shown.slice(draft.index)] : shown;
   const [open, setOpen] = useState<number | null>(null);
-  const openAt = (index: number | null) => {
-    if (draft && index !== draft.index) setDraft(null);
-    setOpen(index);
-  };
   const isDraft = (m: Mask | "none") => m !== "none" && m.type === "image" && !m.url;
 
   // Every write is the whole value, with what goes with it (maskChanges), as one undo step.
@@ -150,18 +147,18 @@ function MaskImageEditor(props: PropertyEditorProps) {
     for (const [p, val] of maskChanges(masks, (p) => declaredOf(props, p))) props.onChange(p, val, { gesture });
   };
   const add = () => {
-    const next = [...list.filter((m) => m !== "none" && !isDraft(m)), NEW_MASK];
-    setDraft(null);
-    write(next);
-    setOpen(next.length - 1);
+    // The new mask goes last, after a draft too.
+    write([...list.filter((m) => m !== "none" && !isDraft(m)), NEW_MASK]);
+    setOpen(list.filter((m) => m !== "none").length);
   };
   const remove = (index: number) => {
     customs.current.clear();
     const removed = list[index];
-    setDraft(null);
     setOpen(null);
     // A draft was never written: nothing to take off.
-    if (removed && isDraft(removed)) return;
+    if (removed && isDraft(removed)) return setDraft(null);
+    // A draft after the removed mask moves up with the rest.
+    if (draft && draft.index > index) setDraft({ ...draft, index: draft.index - 1 });
     const next = list.filter((m, i) => i !== index && !isDraft(m));
     write(next.length ? next : null);
   };
@@ -174,7 +171,8 @@ function MaskImageEditor(props: PropertyEditorProps) {
       if (mask !== "none") setOpen(0);
       return write([mask], gesture);
     }
-    setDraft(isDraft(mask) ? { index, mask } : null);
+    if (isDraft(mask)) setDraft({ index, mask });
+    else if (draft?.index === index) setDraft(null);
     const next = list.map((m, i) => (i === index ? mask : m)).filter((m): m is Mask => m !== "none" && !isDraft(m));
     write(next.length ? next : null, gesture);
   };
@@ -192,7 +190,7 @@ function MaskImageEditor(props: PropertyEditorProps) {
       }))}
       mixed={mixed}
       open={open}
-      onOpen={openAt}
+      onOpen={setOpen}
       onAdd={add}
       // `none` and the box masks are the whole value: nothing can be added to them (× takes them off).
       noAdd={masks === "none" || (Array.isArray(masks) && masks.some(isBoxMask))}

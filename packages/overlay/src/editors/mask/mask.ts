@@ -52,14 +52,13 @@ export type Mask =
 
 /** The panel's footer, per type: what it does, in a line (box-shadow's TYPE_HINTS' way). */
 export const TYPE_HINTS: Record<MaskType, string> = {
-  linear: "Fades the element out along a direction: fully shown up to from, gone at to.",
-  radial: "Fades the element out from a point: fully shown up to from, gone at to.",
-  image: "The element shows where the image is opaque. An SVG icon as the mask draws it in the background color.",
-  "padding-only": "Shows only the padding and border, cutting out the content area: a frame. The whole mask: nothing can be added.",
-  "border-only":
-    "Shows only the border, rounded corners too. A transparent border over a gradient background makes a gradient border. The whole mask: nothing can be added.",
-  custom: "Any mask as CSS: an image, a gradient, or a variable.",
-  none: "Declares mask-image: none, taking off a mask the page sets (at a width, say). × on the chip declares nothing instead.",
+  linear: "Fades the element out in a direction, from where it starts to where it ends.",
+  radial: "Fades the element out around a point, from where it starts to where it ends.",
+  image: "Shows the element only where the image is. An SVG icon takes the background color.",
+  "padding-only": "Hides the content area, keeping the padding and border.",
+  "border-only": "Shows only the border. Over a gradient background, a gradient border.",
+  custom: "Any mask, as CSS.",
+  none: "Takes off a mask the page sets. × on the chip sets nothing instead.",
 };
 
 /**
