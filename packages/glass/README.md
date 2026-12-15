@@ -37,8 +37,8 @@ Then style any element:
 | `--glass-blur` | `0px` | Frost |
 | `--glass-saturation` | `1` | How vivid what's behind looks |
 | `--glass-angle` | `0deg` | Where the light comes from: `0deg` from the top, `90deg` from the right (the shadow falls on the edges turned from it) |
-| `--glass-highlight` | `0.5` | The light on the rim, on the edge facing the light (0–1) |
-| `--glass-backlight` | `0.5` | The light on the far edge, as a share of the highlight (0–1): light that crossed the glass and bounced back |
+| `--glass-highlight` | `0.3` | The light on the rim, on the edge facing the light (0–1) |
+| `--glass-backlight` | `0.15` | The light on the far edge (0–1), as strong as the highlight at the same number: light that crossed the glass and bounced back |
 | `--glass-shadow` | `0` | A shade on the rim where the light doesn't fall, in the deep colors behind it (0 to 1) |
 | `--glass-stroke` | `1px` | How wide the line of light and shade along the edge is |
 

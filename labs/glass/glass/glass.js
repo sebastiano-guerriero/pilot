@@ -34,8 +34,8 @@
     { name: '--glass-blur', syntax: '<length>', initial: 0, unit: 'px', min: 0, max: 30, step: 0.5, label: 'Frost' },
     { name: '--glass-saturation', syntax: '<number>', initial: 1, min: 0, max: 3, step: 0.05, label: 'How vivid what is behind looks' },
     { name: '--glass-angle', syntax: '<angle>', initial: 0, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from: 0deg from the top, 90deg from the right' },
-    { name: '--glass-highlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the rim' },
-    { name: '--glass-backlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the far edge, as a share of the highlight: light that crossed the glass and bounced back' },
+    { name: '--glass-highlight', syntax: '<number>', initial: 0.3, min: 0, max: 1, step: 0.01, label: 'The light on the rim, on the edge facing the light' },
+    { name: '--glass-backlight', syntax: '<number>', initial: 0.15, min: 0, max: 1, step: 0.01, label: 'The light on the far edge, light that crossed the glass and bounced back: as strong as the highlight at the same number' },
     { name: '--glass-shadow', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'A shade on the rim where the light doesn\'t fall, in the deep colors behind it' },
     { name: '--glass-stroke', syntax: '<length>', initial: 1, unit: 'px', min: 0.5, max: 4, step: 0.5, label: 'How wide the line of light and shade along the edge is' },
   ];
@@ -270,15 +270,16 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const dy = Math.round(127 * ny * bend);
         // the light: a line `line` wide from the edge, as bright across all of it (a sharp line at any width:
         // brightest halfway and fading to its sides, a 2px line looked blurred), its inner edge smoothed over a
-        // pixel; as strong as the edge faces the light, the far edge `backlight` as strong (light that crossed the
-        // glass and bounced off its inside; half by default: equal, the glass looked lit from both sides, its
-        // light's way unreadable).
+        // pixel; as strong as the edge faces the light, at the `highlight`'s strength, the far edge at the
+        // `backlight`'s (light that crossed the glass and bounced off its inside; half the highlight by default:
+        // equal, the glass looked lit from both sides, its light's way unreadable). Each its own: the backlight
+        // was a share of the highlight, and a backlight of 1 wasn't as bright as a highlight of 1.
         // The shade (`--glass-shadow`) on the same line, as the edge turns from the light: the light less it,
         // as blue above 128, the shade below (the filter splits them), 128 neither
         const across = Math.min(1, Math.max(0, (line - (inside - pixel / 2)) / pixel));
         const lit = (fx, fy) => {
           const facing = fx * lx + fy * ly;
-          const light = facing * facing * (facing < 0 ? o.backlight : 1);
+          const light = facing * facing * (facing < 0 ? o.backlight : o.highlight);
           const net = (light - o.shadow * (1 - facing * facing)) * across;
           return 128 + Math.round(net > 0 ? 127 * net : 128 * net);
         };
@@ -376,16 +377,16 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       `<feComposite in="edge" in2="still" operator="over" result="bent"/>`,
     );
     // The light on the rim: what's behind, made far more vivid along the line (so the rim glints in the
-    // colors behind it), and white over it. The map's blue holds it above a half (2 × blue − 1; its alpha
-    // stands for the 1, so nothing outside the lens), and the shade below (1 − 2 × blue): what's behind,
-    // deeper and darker, there.
-    const glint = Math.min(1, 2 * o.highlight);
+    // colors behind it, twice as strongly as the light, at most whole), and white over it. The map's blue
+    // holds it above a half (2 × blue − 1, at its strength already: the highlight's or the backlight's; its
+    // alpha stands for the 1, so nothing outside the lens), and the shade below (1 − 2 × blue): what's
+    // behind, deeper and darker, there.
     const base = o.saturation === 1 ? 'bent' : 'vivid';
     parts.push(
       // a saturation of 1 changes nothing: no step for it
       ...(o.saturation === 1 ? [] : [`<feColorMatrix in="bent" type="saturate" values="${o.saturation}" result="vivid"/>`]),
       `<feColorMatrix in="bent" type="saturate" values="6" result="glowing"/>`,
-      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${2 * glint} ${-glint} 0" result="line"/>`,
+      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 4 -2 0" result="line"/>`,
       `<feComposite in="glowing" in2="line" operator="in" result="glint"/>`,
       `<feComposite in="glint" in2="${base}" operator="over" result="glinting"/>`,
     );
@@ -398,7 +399,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       );
     }
     parts.push(
-      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 ${2 * o.highlight} ${-o.highlight} 0" result="shine"/>`,
+      `<feColorMatrix in="lens" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 -1 0" result="shine"/>`,
       `<feComposite in="shine" in2="${o.shadow > 0 ? 'shading' : 'glinting'}" operator="over"/>`,
     );
     // Each step works out only what's needed (a subregion), not the whole region: what shows is the glass
@@ -1334,7 +1335,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // the map's density in steps (a zoom's steps, a screen's): redrawn when it changes by a quarter, not on every
       // frame of a zoom gesture
       const density = Math.round(Math.min(MAX_DENSITY, screenDensity() * scale) * 4) / 4;
-      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, settings.backlight, density].join('|');
+      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, settings.highlight, settings.backlight, density].join('|');
       // The map again (a setting it holds changed: a field dragged, a transition): every frame while it's cheap
       // (a button, a card: an angle or a stroke transitioned glides), else at most every MAP_EVERY ms (a large
       // panel's took a frame's worth; drawn every frame, the page stuttered). Its cost is timed each time.
@@ -1343,7 +1344,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const start = performance.now();
         this.mapKey = mapKey;
         this.mapAt = now;
-        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, backlight: settings.backlight, scale: density / screenDensity() });
+        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, highlight: settings.highlight, backlight: settings.backlight, scale: density / screenDensity() });
         this.filterKey = '';
         this.mapCost = performance.now() - start;
         mapSpent += this.mapCost;
