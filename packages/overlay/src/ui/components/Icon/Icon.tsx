@@ -851,6 +851,33 @@ export const ICONS = {
       </>
     ),
   },
+  // The mask's types (the owner's, 2026-12-15): padding-only and border-only, the frame (the element's boxes); image,
+  // a picture in the filled frame.
+  "mask-box": {
+    size: 12,
+    body: (
+      <>
+        <path d={ROUNDED_FRAME} stroke="var(--plt-color-accent)" />
+        <g opacity="0.2">
+          <path d="M2.5 9.5L9.5 2.5" stroke-linecap="round" stroke="var(--plt-color-contrast-high)" />
+          <path d="M9.5 9.5L2.5 2.5" stroke-linecap="round" stroke="var(--plt-color-contrast-high)" />
+        </g>
+      </>
+    ),
+  },
+  "mask-image": {
+    size: 12,
+    body: (
+      <>
+        <path opacity="0.2" d={ROUNDED_SQUARE} fill="var(--plt-color-contrast-high)" />
+        <path
+          d="M8.14645 3.85355C8.46143 3.53857 9 3.76165 9 4.20711V8.5C9 8.77614 8.77614 9 8.5 9H4.20711C3.76165 9 3.53857 8.46143 3.85355 8.14645L8.14645 3.85355Z"
+          fill="var(--plt-color-accent)"
+        />
+        <path d="M4 5C4.55228 5 5 4.55228 5 4C5 3.44772 4.55228 3 4 3C3.44772 3 3 3.44772 3 4C3 4.55228 3.44772 5 4 5Z" fill="var(--plt-color-accent)" />
+      </>
+    ),
+  },
   // background-image's types (the owner's, 2026-12-02): an image, a picture in the frame; custom, the same in the
   // light text color.
   "bg-image": {

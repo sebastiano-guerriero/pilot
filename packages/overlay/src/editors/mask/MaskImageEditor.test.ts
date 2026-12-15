@@ -66,7 +66,7 @@ describe("mask-image", () => {
       ["mask-composite", "intersect"],
     ]);
     expect(chips()).toEqual(["linear"]);
-    expect(panel()?.getAttribute("aria-label")).toBe("Mask Image");
+    expect(panel()?.getAttribute("aria-label")).toBe("Mask");
     act(() => {
       history.undo();
     });
@@ -91,7 +91,7 @@ describe("mask-image", () => {
   });
 
   it("a mask the page sets some other way is a custom chip; none is its own", () => {
-    declared["mask-image"] = "url(mask.svg)";
+    declared["mask-image"] = "conic-gradient(black, transparent)";
     mount();
     expect(chips()).toEqual(["custom"]);
     declared["mask-image"] = "none";
@@ -123,5 +123,110 @@ describe("mask-image", () => {
     for (const q of ["mask-image", "mask", "mask-linear", "mask-b"]) {
       expect(matchEditors(q).map((e) => e.id), q).toContain("mask-image");
     }
+  });
+});
+
+describe("mask: padding-only", () => {
+  it("picked, it writes the owner's utility as longhands, one step: two solid masks, the first clipped to the content box, excluded", () => {
+    mount();
+    add();
+    changes = [];
+    pickType("padding-only");
+    expect(changes).toEqual([
+      ["mask-image", "linear-gradient(black, black), linear-gradient(black, black)"],
+      ["mask-clip", "content-box, border-box"],
+      ["mask-composite", "exclude"],
+    ]);
+    expect(chips()).toEqual(["padding-only"]);
+    // The whole mask, as none: nothing to add to it.
+    expect(container.querySelector(".layer-add")).toBeNull();
+    act(() => void history.undo());
+    expect(history.changes().map((c) => c.property)).toEqual(["mask-image", "mask-composite"]);
+  });
+
+  it("the page's own (the `mask` shorthand as the browser expands it) reads as padding-only; back to a fade, its clip and exclude go", () => {
+    declared = { "mask-image": "linear-gradient(#000 0 0), linear-gradient(#000 0 0)", "mask-clip": "content-box, border-box", "mask-composite": "exclude" };
+    mount();
+    expect(chips()).toEqual(["padding-only"]);
+    act(() => (container.querySelector(".layer-chip-name") as HTMLElement).click());
+    changes = [];
+    pickType("linear");
+    expect(changes).toEqual([
+      ["mask-image", "linear-gradient(to bottom, black 50%, transparent)"],
+      ["mask-clip", ""],
+      ["mask-composite", "intersect"],
+    ]);
+  });
+
+  it("found as `mask`, its label", () => {
+    expect(matchEditors("mask").map((e) => e.id)).toContain("mask-image");
+  });
+});
+
+describe("mask: the panel's footer", () => {
+  it("says what the mask's type does, and follows the type", () => {
+    mount();
+    add();
+    const footer = () => panel()?.querySelector(".panel-footer, footer")?.textContent ?? panel()?.textContent ?? "";
+    expect(footer()).toContain("Fades the element out along a direction");
+    pickType("padding-only");
+    expect(footer()).toContain("Shows only the padding and border");
+  });
+});
+
+describe("mask: image", () => {
+  const typeUrl = (url: string) => {
+    const input = container.querySelector('input[aria-label="mask image url"]') as HTMLInputElement;
+    // Separate acts, as typing does: focus, the text, then Enter.
+    act(() => input.focus());
+    act(() => {
+      input.value = url;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+  };
+
+  it("picked, nothing is written until it has a url (an empty one hides the element); then the url, as an image chip", () => {
+    mount();
+    add();
+    pickType("image");
+    // The + wrote a fade; picking image took it off again, and wrote no url("").
+    expect(declared["mask-image"]).toBe("");
+    expect(chips()).toEqual(["image"]);
+    expect(panel()).not.toBeNull();
+    typeUrl("/icons/star.svg");
+    expect(declared["mask-image"]).toBe('url("/icons/star.svg")');
+    expect(chips()).toEqual(["image"]);
+  });
+
+  it("its size, position and repeat rows write mask-size, mask-position and mask-repeat", () => {
+    declared = { "mask-image": 'url("/i.svg")' };
+    mount();
+    act(() => (container.querySelector(".layer-chip-name") as HTMLElement).click());
+    expect(panel()?.textContent).toContain("size");
+    expect(panel()?.textContent).toContain("position");
+    expect(panel()?.textContent).toContain("repeat");
+    act(() => (container.querySelector('[role="combobox"][aria-label="Mask repeat"], [role="combobox"][aria-label*="repeat"]') as HTMLButtonElement).click());
+    const option = [...container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.includes("no-repeat"));
+    act(() => (option as HTMLElement).click());
+    expect(declared["mask-repeat"]).toBe("no-repeat");
+  });
+});
+
+describe("mask: border-only", () => {
+  it("picked, its clip is the padding box: only the border shows", () => {
+    mount();
+    add();
+    changes = [];
+    pickType("border-only");
+    expect(changes).toEqual([
+      ["mask-image", "linear-gradient(black, black), linear-gradient(black, black)"],
+      ["mask-clip", "padding-box, border-box"],
+      ["mask-composite", "exclude"],
+    ]);
+    expect(chips()).toEqual(["border-only"]);
+    expect(container.querySelector(".layer-add")).toBeNull();
   });
 });

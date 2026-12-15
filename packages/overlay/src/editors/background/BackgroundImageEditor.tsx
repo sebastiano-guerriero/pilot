@@ -20,8 +20,8 @@ import {
   BG_TYPES,
   type BgDirection,
   type BgHue,
-  type BgSpace,
   type BgLayer,
+  type BgSpace,
   type BgType,
   fileName,
   impliedPositions,
@@ -30,6 +30,7 @@ import {
   placeStop,
   POLAR,
   type Stop,
+  urlOf,
   urlText,
   withStop,
 } from "./background.ts";
@@ -63,13 +64,6 @@ export function BgSwatch({ layer }: { layer: BgLayer | "none" }) {
 }
 
 const typeOf = (layer: BgLayer | "none"): BgType => (layer === "none" ? "none" : layer.type);
-
-/** A url typed with its `url(…)` and quotes: the url alone. */
-function urlOf(text: string): string {
-  const t = text.trim();
-  const inner = /^url\(\s*(.*?)\s*\)$/is.exec(t)?.[1] ?? t;
-  return /^(["']).*\1$/s.test(inner) ? inner.slice(1, -1) : inner;
-}
 
 /**
  * background-image, labeled `bg-image` (bg-color's way): mask-image's list (LayerList: a chip per layer, its

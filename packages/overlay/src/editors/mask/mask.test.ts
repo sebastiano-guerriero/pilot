@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleText, formatMask, maskChanges, NEW_MASK, parseMask, stopText } from "./mask.ts";
+import { angleText, boxMaskOf, formatMask, maskChanges, NEW_MASK, parseMask, readMasks, stopText } from "./mask.ts";
 
 describe("mask-image as masks", () => {
   it("what + adds is Tailwind's mask-b-from-50%", () => {
@@ -33,7 +33,8 @@ describe("mask-image as masks", () => {
   });
 
   it("anything else is a custom mask, its text as it is; none and nothing set are their own", () => {
-    expect(parseMask("url(mask.svg)")).toEqual([{ type: "custom", text: "url(mask.svg)" }]);
+    expect(parseMask("var(--mask)")).toEqual([{ type: "custom", text: "var(--mask)" }]);
+    expect(parseMask("url(mask.svg)")).toEqual([{ type: "image", url: "mask.svg", size: "", position: "", repeat: "" }]);
     expect(parseMask("linear-gradient(red, blue, green)")).toEqual([{ type: "custom", text: "linear-gradient(red, blue, green)" }]);
     expect(parseMask("radial-gradient(circle at top, black, transparent)")?.[0]).toMatchObject({ type: "custom" });
     expect(parseMask("none")).toBe("none");
@@ -45,16 +46,16 @@ describe("mask-composite with it", () => {
   const declared = (composite: string) => (p: string) => (p === "mask-composite" ? composite : "");
   it("a fade writes intersect, unless it's set; custom masks leave it", () => {
     const fade = formatMask([NEW_MASK]);
-    expect(maskChanges(fade, declared(""))).toEqual([
+    expect(maskChanges([NEW_MASK], declared(""))).toEqual([
       ["mask-image", fade],
       ["mask-composite", "intersect"],
     ]);
-    expect(maskChanges(fade, declared("intersect"))).toEqual([["mask-image", fade]]);
-    expect(maskChanges("url(a.svg)", declared(""))).toEqual([["mask-image", "url(a.svg)"]]);
+    expect(maskChanges([NEW_MASK], declared("intersect"))).toEqual([["mask-image", fade]]);
+    expect(maskChanges([{ type: "custom", text: "var(--m)" }], declared(""))).toEqual([["mask-image", "var(--m)"]]);
   });
 
   it("cleared or none, an intersect goes with it; another composite stays", () => {
-    expect(maskChanges("", declared("intersect"))).toEqual([
+    expect(maskChanges(null, declared("intersect"))).toEqual([
       ["mask-image", ""],
       ["mask-composite", ""],
     ]);
@@ -62,7 +63,7 @@ describe("mask-composite with it", () => {
       ["mask-image", "none"],
       ["mask-composite", ""],
     ]);
-    expect(maskChanges("", declared("exclude"))).toEqual([["mask-image", ""]]);
+    expect(maskChanges(null, declared("exclude"))).toEqual([["mask-image", ""]]);
   });
 });
 
@@ -73,5 +74,86 @@ describe("the fields", () => {
     expect(angleText("45")).toBe("45deg");
     expect(angleText("0.25turn")).toBe("0.25turn");
     expect(angleText("wide")).toBeNull();
+  });
+});
+
+describe("padding-only and border-only", () => {
+  it("two solid masks, the first clipped to the content box (padding-only) or the padding box (border-only), excluded; anything else isn't", () => {
+    const image = "linear-gradient(black, black), linear-gradient(black, black)";
+    expect(boxMaskOf(image, "content-box, border-box", "exclude")).toBe("padding-only");
+    expect(boxMaskOf(image, "padding-box, border-box", "exclude")).toBe("border-only");
+    expect(boxMaskOf("linear-gradient(#000 0 0), linear-gradient(white 0 0)", "content-box", "exclude, add")).toBe("padding-only");
+    expect(boxMaskOf(image, "content-box, border-box", "add")).toBeNull();
+    expect(boxMaskOf(image, "border-box", "exclude")).toBeNull();
+    expect(boxMaskOf("linear-gradient(black, transparent), linear-gradient(black, black)", "content-box", "exclude")).toBeNull();
+  });
+
+  it("from one to the other, only the clip changes; to a fade, the clip goes and exclude becomes intersect", () => {
+    const page: Record<string, string> = {
+      "mask-image": "linear-gradient(black, black), linear-gradient(black, black)",
+      "mask-clip": "content-box, border-box",
+      "mask-composite": "exclude",
+    };
+    const declared = (p: string) => page[p] ?? "";
+    expect(maskChanges([{ type: "border-only" }], declared)).toEqual([
+      ["mask-image", page["mask-image"]],
+      ["mask-clip", "padding-box, border-box"],
+    ]);
+    expect(maskChanges([NEW_MASK], declared)).toEqual([
+      ["mask-image", formatMask([NEW_MASK])],
+      ["mask-clip", ""],
+      ["mask-composite", "intersect"],
+    ]);
+  });
+});
+
+describe("image", () => {
+  const svg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>";
+  it("a url reads as an image, its size, position and repeat its layer's entries in their lists", () => {
+    const page: Record<string, string> = {
+      "mask-image": `linear-gradient(to bottom, black 50%, transparent), url("${svg}")`,
+      "mask-size": "auto, contain",
+      "mask-position": "0% 0%, center center",
+      "mask-repeat": "no-repeat",
+    };
+    expect(readMasks((p) => page[p] ?? "")).toEqual([
+      { type: "linear", direction: "to bottom", angle: "", from: "50%", to: "" },
+      { type: "image", url: svg, size: "contain", position: "center", repeat: "no-repeat" },
+    ]);
+  });
+
+  it("written with its options as lists, an entry per layer; no composite for an image alone; options go with the last image", () => {
+    const image = { type: "image" as const, url: "/i.svg", size: "contain", position: "center", repeat: "no-repeat" };
+    expect(maskChanges([image], () => "")).toEqual([
+      ["mask-image", 'url("/i.svg")'],
+      ["mask-size", "contain"],
+      ["mask-position", "center"],
+      ["mask-repeat", "no-repeat"],
+    ]);
+    // A fade of two layers (both edges), then the image: the fade's entries are CSS's own.
+    const x = { ...NEW_MASK, direction: "left and right" as const };
+    const both = new Map(maskChanges([x, image], () => ""));
+    expect(both.get("mask-size")).toBe("auto, auto, contain");
+    expect(both.get("mask-repeat")).toBe("repeat, repeat, no-repeat");
+    expect(both.get("mask-composite")).toBe("intersect");
+    const page: Record<string, string> = { "mask-image": 'url("/i.svg")', "mask-size": "contain", "mask-position": "center", "mask-repeat": "no-repeat" };
+    expect(maskChanges([NEW_MASK], (p) => page[p] ?? "")).toEqual([
+      ["mask-image", formatMask([NEW_MASK])],
+      ["mask-composite", "intersect"],
+      ["mask-size", ""],
+      ["mask-position", ""],
+      ["mask-repeat", ""],
+    ]);
+  });
+
+  it("with no url yet it isn't written: an empty url would hide the element", () => {
+    expect(maskChanges([{ type: "image", url: "", size: "", position: "", repeat: "" }], () => "")).toEqual([["mask-image", ""]]);
+  });
+
+  it("page options with no image stay untouched", () => {
+    expect(maskChanges([NEW_MASK], (p) => (p === "mask-size" ? "50%" : ""))).toEqual([
+      ["mask-image", formatMask([NEW_MASK])],
+      ["mask-composite", "intersect"],
+    ]);
   });
 });

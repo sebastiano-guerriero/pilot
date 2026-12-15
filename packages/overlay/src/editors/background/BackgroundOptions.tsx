@@ -3,7 +3,7 @@ import { tabInPanel } from "../../ui/focusable.ts";
 import { keywordEditor, KeywordEditor } from "../keyword/KeywordEditor.tsx";
 import { type PresetConfig, PresetEditor } from "../preset/PresetEditor.tsx";
 import type { PropertyEditorProps } from "../types.ts";
-import { type BgEntry, type LayerOption, OPTION_NAMES, OPTIONS } from "./layers.ts";
+import { type BgEntry, type LayerOption, OPTION_NAMES } from "./layers.ts";
 
 /**
  * A background layer's own size, position and repeat, the last rows of its panel (the owner's call, 2026-12-02:
@@ -11,12 +11,16 @@ import { type BgEntry, type LayerOption, OPTION_NAMES, OPTIONS } from "./layers.
  * own in the dialog: it clips the color too.
  */
 
-const SIZE: PresetConfig = {
-  property: OPTIONS.size.property,
-  label: "Background size",
+/** Whose layers: a background's, or a mask's images (the same rows, their own longhands: mask-size…). */
+type Prefix = "background" | "mask";
+const TITLES: Record<Prefix, string> = { background: "Background", mask: "Mask" };
+
+const sizeConfig = (prefix: Prefix): PresetConfig => ({
+  property: `${prefix}-size`,
+  label: `${TITLES[prefix]} size`,
   presets: BACKGROUND_SIZE_VALUES,
   placeholder: "50% auto",
-  customLabel: "custom background-size",
+  customLabel: `custom ${prefix}-size`,
   name: "size",
   // object-fit's: cover and contain are theirs; auto, the image as it is, object-fit's none; custom, auto's in
   // contrast-high (the owner's call, 2026-12-02).
@@ -27,14 +31,14 @@ const SIZE: PresetConfig = {
     contain: "object-fit-contain",
     custom: "bg-size-custom",
   },
-};
+});
 
-const POSITION: PresetConfig = {
-  property: OPTIONS.position.property,
-  label: "Background position",
+const positionConfig = (prefix: Prefix): PresetConfig => ({
+  property: `${prefix}-position`,
+  label: `${TITLES[prefix]} position`,
   presets: OBJECT_POSITION_VALUES,
   placeholder: "25% 75%",
-  customLabel: "custom background-position",
+  customLabel: `custom ${prefix}-position`,
   name: "position",
   // object-position's nine.
   icons: {
@@ -50,6 +54,11 @@ const POSITION: PresetConfig = {
     "bottom right": "object-bottom-right",
     custom: "object-custom",
   },
+});
+
+const CONFIGS = {
+  background: { size: sizeConfig("background"), position: positionConfig("background") },
+  mask: { size: sizeConfig("mask"), position: positionConfig("mask") },
 };
 
 /**
@@ -86,19 +95,21 @@ export function LayerOptionRows({
   mixed,
   entry,
   onOption,
+  prefix = "background",
 }: Pick<PropertyEditorProps, "element" | "values" | "mixed"> & {
-  entry: BgEntry;
+  entry: Pick<BgEntry, LayerOption>;
   onOption(option: LayerOption, value: string): void;
+  prefix?: Prefix;
 }) {
   return (
     <>
       {OPTION_NAMES.map((option) => {
-        const { property } = OPTIONS[option];
+        const property = `${prefix}-${option}`;
         // Several selected whose values differ: the field says Mixed (the dialog's `mixed`). Tab past the last
         // goes on in the panel they sit in.
         const props = { element, values, mixed, declared: { [property]: entry[option] }, onChange: (_: string, value: string) => onOption(option, value), onTabOut: tabInPanel };
         if (option === "repeat") return <KeywordEditor key={option} {...props} property={property} config={{ options: BACKGROUND_REPEAT_VALUES, name: option }} />;
-        return <PresetEditor key={option} {...props} config={option === "size" ? SIZE : POSITION} />;
+        return <PresetEditor key={option} {...props} config={CONFIGS[prefix][option]} />;
       })}
     </>
   );

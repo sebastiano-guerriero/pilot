@@ -451,6 +451,11 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "transition-delay": { initial: "0s", keywords: [], negative: true },
   "backdrop-filter": { initial: "none", keywords: ["none"], negative: false },
   "mask-composite": { initial: "add", keywords: [...MASK_COMPOSITE_VALUES], negative: false },
+  // A mask image's own size, position and repeat: background-image's layers' (editors/mask).
+  "mask-size": { initial: "auto", keywords: [...BACKGROUND_SIZE_VALUES], negative: false, kind: "pair" },
+  "mask-position": { initial: "0% 0%", keywords: ["top", "right", "bottom", "left", "center"], negative: true, kind: "position" },
+  "mask-repeat": { initial: "repeat", keywords: [...BACKGROUND_REPEAT_VALUES], negative: false },
+  "mask-clip": { initial: "border-box", keywords: ["border-box", "padding-box", "content-box", "fill-box", "stroke-box", "view-box", "no-clip"], negative: false },
   "border-radius": { initial: "0", keywords: [], negative: false, named: { full: "calc(infinity * 1px)" } },
   // The shape of the corners border-radius rounds: a keyword, or superellipse(n) (round is 1, squircle 2).
   "corner-shape": {
