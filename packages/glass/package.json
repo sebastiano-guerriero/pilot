@@ -1,6 +1,6 @@
 {
   "name": "usepilot-glass",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "FSL-1.1-MIT",
   "description": "Liquid glass, driven by CSS: any element whose CSS sets --glass: liquid bends what's behind it, in every browser and framework. One file, no dependencies.",
   "keywords": [

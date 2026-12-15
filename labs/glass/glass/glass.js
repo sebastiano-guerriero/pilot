@@ -17,7 +17,7 @@
 (() => {
   if (typeof window === 'undefined' || window.liquidGlass) return;
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   /** On every node this script adds to the page, so its own changes don't count as the page changing. */
   const OWN = 'data-glass-own';
   /** On each glass element: its number, for its filter and rules. */
