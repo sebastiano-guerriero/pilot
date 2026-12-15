@@ -757,10 +757,30 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
    */
   const SCROLL_TIMELINE = BLINK && SCROLL_IN_STEP && typeof ScrollTimeline === 'function';
   const followers = new WeakMap();
-  const looseText = new WeakMap();
+  const followable = new WeakMap();
+
+  /**
+   * Whether a scrolled box's copy can follow it by moving its children (`followScroll`), asked once per copy.
+   * Not a box with text right in it (it can't be moved apart from the box), nor a box no one can scroll by
+   * hand (`overflow: hidden`, a box that only clips what sticks out): a script's scroll is in the page's
+   * frame anyway. Nor a box a child of which has its `translate` transitioned: Chrome doesn't transition a
+   * value an animation already moves, so the child's copy jumped to where the transition goes (a hover's
+   * lift showed whole for a frame or two, then went back to the start and glided).
+   */
+  function canFollow(original, twin) {
+    if ([...twin.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim())) return false;
+    const { overflowX, overflowY } = getComputedStyle(original);
+    if (!/auto|scroll/.test(overflowX + overflowY)) return false;
+    return ![...original.children].some((child) => {
+      const style = getComputedStyle(child);
+      const properties = style.transitionProperty.split(',');
+      const durations = style.transitionDuration.split(',');
+      return properties.some((property, i) => /^\s*(all|translate)\s*$/.test(property) && parseFloat(durations[i % durations.length]) > 0);
+    });
+  }
   function followScroll(original, twin) {
-    if (!looseText.has(twin)) looseText.set(twin, [...twin.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
-    if (looseText.get(twin)) return false;
+    if (!followable.has(twin)) followable.set(twin, canFollow(original, twin));
+    if (!followable.get(twin)) return false;
     if (twin.scrollTop) twin.scrollTop = 0;
     if (twin.scrollLeft) twin.scrollLeft = 0;
     const y = original.scrollHeight - original.clientHeight;
@@ -1139,7 +1159,12 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const rate = animation.playbackRate;
         if (copy.playbackRate !== rate) writes.push(() => (copy.playbackRate = rate));
         const start = animation.startTime;
-        if (animation.playState === 'paused' || start === null) {
+        if (animation.playState === 'running' && start === null) {
+          // just started (a transition the page began this frame): no start time yet, read again next frame.
+          // Held at its first frame until the next look, 100ms on, the copy stood still while the page moved.
+          animationsReadAt = -Infinity;
+          this.animationsDue = true;
+        } else if (animation.playState === 'paused' || start === null) {
           const time = animation.currentTime;
           if (copy.playState !== 'paused') writes.push(() => copy.pause());
           // no time (not started yet): nothing to hold the copy at. Setting none on a copy that has one throws.
