@@ -11,7 +11,7 @@ import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
 import { clampSetting, limitsOf, GLASS, GLASS_PROPERTIES, GLASS_SETTINGS, GLASS_TYPES, type GlassSetting, LIQUID, NONE, parseSetting, settingValue } from "./glass.ts";
 
 /**
- * The glass's preview, for its chip and liquid in the type select: its light at the element's angle and highlight,
+ * The glass's preview, for its chip and liquid in the type select: its light at the element's angle, highlight and backlight,
  * drawn by CSS alone (GlassEditor.css); the defaults where the element doesn't set them, or sets them in a way not
  * read here (a variable).
  */
@@ -20,7 +20,7 @@ function GlassSwatch(props: PropertyEditorProps) {
     const setting = GLASS_SETTINGS.find((s) => s.property === property)!;
     return parseSetting(setting, declaredOf(props, property)) ?? setting.initial;
   };
-  const style = { "--angle": `${read("--glass-angle")}deg`, "--light": String(read("--glass-highlight")) };
+  const style = { "--angle": `${read("--glass-angle")}deg`, "--light": String(read("--glass-highlight")), "--back": String(read("--glass-backlight")) };
   return <span class="glass-swatch" style={style} aria-hidden="true" />;
 }
 

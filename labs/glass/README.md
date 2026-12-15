@@ -36,8 +36,9 @@ Drag any glass element over its scene to see it bend what passes under it; doubl
 | `--glass-dispersion` | 0 | Color split at the rim (0 to 1) |
 | `--glass-blur` | 0px | Frost |
 | `--glass-saturation` | 1 | How vivid what's behind looks |
-| `--glass-angle` | 0deg | Where the light comes from, as CSS counts an angle: 0deg from the top, 90deg from the right. It lights that edge, and the opposite one half as much; the shadow falls on the edges between |
+| `--glass-angle` | 0deg | Where the light comes from, as CSS counts an angle: 0deg from the top, 90deg from the right. It lights that edge, and the opposite one as much as `--glass-backlight` says; the shadow falls on the edges between |
 | `--glass-highlight` | 0.5 | The light on the rim: a thin line, in the vivid colors behind it with white over them (0 to 1) |
+| `--glass-backlight` | 0.5 | The light on the far edge, as a share of the highlight (0 to 1): light that crossed the glass and bounced off its inside. Equal to the highlight, the glass looks lit from both sides and the light's way is unreadable |
 | `--glass-shadow` | 0 | A shade on the rim where the light doesn't fall (the edges turned from it), in the deep colors behind it: what's behind, more saturated and darker (0 to 1; off at 0) |
 | `--glass-stroke` | 1px | How wide the line of light and shade along the edge is, from the edge in: as bright across, sharp at any width (a stroke, as design tools call a line along a shape's edge) |
 

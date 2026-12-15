@@ -89,7 +89,8 @@ export const GLASS_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string;
   { name: "--glass-blur", initial: "0px", does: "frost" },
   { name: "--glass-saturation", initial: "1", does: "how vivid what's behind looks" },
   { name: "--glass-angle", initial: "0deg", does: "where the light comes from: 0deg from the top, 90deg from the right" },
-  { name: "--glass-highlight", initial: "0.5", does: "0 to 1: the light on the rim" },
+  { name: "--glass-highlight", initial: "0.5", does: "0 to 1: the light on the rim, on the edge facing the light" },
+  { name: "--glass-backlight", initial: "0.5", does: "0 to 1: the light on the far edge, as a share of the highlight (half by default)" },
   { name: "--glass-shadow", initial: "0", does: "0 to 1: a shade on the rim where the light doesn't fall, in the deep colors behind" },
   { name: "--glass-stroke", initial: "1px", does: "how wide the line of light and shade along the edge is" },
 ];

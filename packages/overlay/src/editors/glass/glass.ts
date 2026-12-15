@@ -34,6 +34,7 @@ export const GLASS_SETTINGS: readonly GlassSetting[] = [
   { property: "--glass-saturation", label: "saturation", initial: 1, unit: "", min: 0, max: 3, step: 0.05 },
   { property: "--glass-angle", label: "angle", initial: 0, unit: "deg", min: -180, max: 180, step: 1 },
   { property: "--glass-highlight", label: "highlight", initial: 0.5, unit: "", min: 0, max: 1, step: 0.01 },
+  { property: "--glass-backlight", label: "backlight", initial: 0.5, unit: "", min: 0, max: 1, step: 0.01 },
   { property: "--glass-shadow", label: "shadow", initial: 0, unit: "", min: 0, max: 1, step: 0.01 },
   { property: "--glass-stroke", label: "stroke", initial: 1, unit: "px", min: 0.5, max: 4, step: 0.5 },
 ];

@@ -35,6 +35,7 @@
     { name: '--glass-saturation', syntax: '<number>', initial: 1, min: 0, max: 3, step: 0.05, label: 'How vivid what is behind looks' },
     { name: '--glass-angle', syntax: '<angle>', initial: 0, unit: 'deg', min: -180, max: 180, step: 1, label: 'Where the light comes from: 0deg from the top, 90deg from the right' },
     { name: '--glass-highlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the rim' },
+    { name: '--glass-backlight', syntax: '<number>', initial: 0.5, min: 0, max: 1, step: 0.01, label: 'The light on the far edge, as a share of the highlight: light that crossed the glass and bounced back' },
     { name: '--glass-shadow', syntax: '<number>', initial: 0, min: 0, max: 1, step: 0.01, label: 'A shade on the rim where the light doesn\'t fall, in the deep colors behind it' },
     { name: '--glass-stroke', syntax: '<length>', initial: 1, unit: 'px', min: 0.5, max: 4, step: 0.5, label: 'How wide the line of light and shade along the edge is' },
   ];
@@ -188,9 +189,6 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   /** This frame's maps so far, in ms. */
   let mapSpent = 0;
 
-  /** The far edge's light, as a share of the lit edge's. */
-  const FAR_LIGHT = 0.5;
-
   /**
    * The lens map, at the screen's pixel density: the rim's bend (red, green) and its light and shade (blue, above 128
    * and below it). One corner is worked out, the other three mirror it. (Grey around it, drawn in, made Chrome
@@ -272,14 +270,15 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const dy = Math.round(127 * ny * bend);
         // the light: a line `line` wide from the edge, as bright across all of it (a sharp line at any width:
         // brightest halfway and fading to its sides, a 2px line looked blurred), its inner edge smoothed over a
-        // pixel; as strong as the edge faces the light, the far edge half as strong (light that crossed the glass
-        // and bounced off its inside: equal, the glass looked lit from both sides, its light's way unreadable).
+        // pixel; as strong as the edge faces the light, the far edge `backlight` as strong (light that crossed the
+        // glass and bounced off its inside; half by default: equal, the glass looked lit from both sides, its
+        // light's way unreadable).
         // The shade (`--glass-shadow`) on the same line, as the edge turns from the light: the light less it,
         // as blue above 128, the shade below (the filter splits them), 128 neither
         const across = Math.min(1, Math.max(0, (line - (inside - pixel / 2)) / pixel));
         const lit = (fx, fy) => {
           const facing = fx * lx + fy * ly;
-          const light = facing * facing * (facing < 0 ? FAR_LIGHT : 1);
+          const light = facing * facing * (facing < 0 ? o.backlight : 1);
           const net = (light - o.shadow * (1 - facing * facing)) * across;
           return 128 + Math.round(net > 0 ? 127 * net : 128 * net);
         };
@@ -1306,7 +1305,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // the map's density in steps (a zoom's steps, a screen's): redrawn when it changes by a quarter, not on every
       // frame of a zoom gesture
       const density = Math.round(Math.min(MAX_DENSITY, screenDensity() * scale) * 4) / 4;
-      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, density].join('|');
+      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, settings.backlight, density].join('|');
       // The map again (a setting it holds changed: a field dragged, a transition): every frame while it's cheap
       // (a button, a card: an angle or a stroke transitioned glides), else at most every MAP_EVERY ms (a large
       // panel's took a frame's worth; drawn every frame, the page stuttered). Its cost is timed each time.
@@ -1315,7 +1314,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const start = performance.now();
         this.mapKey = mapKey;
         this.mapAt = now;
-        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, scale: density / screenDensity() });
+        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, backlight: settings.backlight, scale: density / screenDensity() });
         this.filterKey = '';
         this.mapCost = performance.now() - start;
         mapSpent += this.mapCost;
