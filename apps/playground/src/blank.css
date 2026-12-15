@@ -83,15 +83,15 @@ body {
   background: #ffffff17;
   position: relative;
   --glass: liquid;
-  --glass-refraction: 24px;
-  --glass-depth: 16px;
+  --glass-refraction: 20px;
+  --glass-depth: 8px;
   --glass-lip: 0;
   --glass-dispersion: 0;
   --glass-blur: 0px;
   --glass-saturation: 1;
   --glass-angle: 0deg;
-  --glass-highlight: 0.2;
-  --glass-shadow: 0;
+  --glass-highlight: 0.15;
+  --glass-shadow: 0.01;
   --glass-stroke: 1px;
 }
 
@@ -100,8 +100,8 @@ body {
   position: relative;
 }
 
-/* Colored blobs behind the button (the glass bends what's behind it, not what's inside), blurred into one soft
-   field that fills the button's circle, as in a gradient sphere. Clipped to the circle. */
+/* The light behind the button (the glass bends what's behind it, not what's inside), clipped to the button's
+   circle, on the container's background. */
 .orbs {
   position: absolute;
   inset: 0 0 auto;
@@ -109,39 +109,42 @@ body {
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;
-  background: #c084fc;
+  background: #09090b;
 }
 
-.orb {
+/* A copy of the button's circle, moved down: the dark stays the main color, and only the copy's top shows at
+   the bottom, where the glass's rim bends it into a light. Two grays left to right, light to mid. The edge a
+   little soft: a sharp one breaks up in the bend. */
+.orb--light {
   position: absolute;
+  inset: 0;
+  top: 30px;
+  height: 100%;
   border-radius: 50%;
-  filter: blur(5px);
+  background: linear-gradient(to right, #f4f4f5, #71717a);
+  filter: blur(2px);
+  transition: all 500ms cubic-bezier(0, 0, 0.28, 1);
 }
 
-.orb--yellow {
-  width: 28px;
-  height: 28px;
-  top: -6px;
-  left: -6px;
-  background: #fcd34d;
+.orb--light:hover {
+  top: 18px;
 }
 
-.orb--pink {
-  width: 26px;
-  height: 26px;
-  top: 2px;
-  right: -8px;
-  background: #f9a8d4;
+/* The light rises while the glass button over it is hovered. */
+.behind-glass:has(> .circle[data-glass]:hover) .orb--light {
+  top: 10px;
 }
 
-/* Past the bottom edge, where the glass bends most: the rim stretches it along the curve. */
-.orb--blue {
-  width: 30px;
-  height: 30px;
-  bottom: -12px;
-  left: 50%;
-  translate: -50% 0;
-  background: #3b82f6;
+/* A soft dark oval, the container's color, centered over the colored one. */
+.orb--dark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 40px;
+  height: 32px;
+  border-radius: 50%;
+  background: #09090b00;
+  filter: blur(2px);
 }
 
 .circle:not(.circle--tinted):hover {
