@@ -131,8 +131,11 @@ export function readMasks(declared: (property: string) => string): Mask[] | "non
   });
 }
 
-/** What + adds: Tailwind's mask-b-from-50%. */
-export const NEW_MASK: Mask = { type: "linear", direction: "to bottom", angle: "", from: "50%", to: "" };
+/**
+ * What + adds: a fade to the bottom over the whole element (Tailwind's mask-b-from-0%), its from and to empty, so
+ * they show their defaults, 0% and 100% (the owner's call, 2026-12-15; it was from 50%).
+ */
+export const NEW_MASK: Mask = { type: "linear", direction: "to bottom", angle: "", from: "", to: "" };
 
 /** A value as masks: null when nothing is set, `none` when it says so. */
 export function parseMask(value: string): Mask[] | "none" | null {
@@ -207,8 +210,8 @@ function parseLayer(layer: string): Mask | null {
   const startOpacity = opacityOf(start[0] ?? "");
   const endOpacity = opacityOf(end[0] ?? "");
   if (startOpacity === null || endOpacity === null) return null;
-  // Two solid stops aren't a fade (a box mask's layers, linear-gradient(black, black)).
-  if (startOpacity === endOpacity) return null;
+  // Ends equally opaque are still a fade, one being dragged through (to-opacity up to from's): a box mask's layers
+  // (`linear-gradient(black, black)`) are told apart before, by its clip and composite (boxMaskOf).
   const from = start[1] ?? "";
   const to = end[1] ?? "";
   // The opacities that aren't the usual, kept on the mask (StopOpacities).

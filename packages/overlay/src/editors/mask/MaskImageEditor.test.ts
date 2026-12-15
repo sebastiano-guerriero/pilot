@@ -57,12 +57,12 @@ const pickType = (name: string) => {
 };
 
 describe("mask-image", () => {
-  it("+ adds Tailwind's mask-b-from-50%, with mask-composite: intersect, as one undo step, and opens its panel", () => {
+  it("+ adds a fade to the bottom, from and to empty (0% and 100%), with mask-composite: intersect, as one undo step, and opens its panel", () => {
     mount();
     expect(chips()).toEqual([]);
     add();
     expect(changes).toEqual([
-      ["mask-image", "linear-gradient(to bottom, black 50%, transparent)"],
+      ["mask-image", "linear-gradient(to bottom, black, transparent)"],
       ["mask-composite", "intersect"],
     ]);
     expect(chips()).toEqual(["linear"]);
@@ -78,7 +78,7 @@ describe("mask-image", () => {
     declared["mask-composite"] = "intersect";
     mount();
     add();
-    expect(changes.at(-1)?.[1]).toBe("linear-gradient(to bottom, black 50%, transparent), linear-gradient(to bottom, black 50%, transparent)");
+    expect(changes.at(-1)?.[1]).toBe("linear-gradient(to bottom, black 50%, transparent), linear-gradient(to bottom, black, transparent)");
     expect(chips()).toEqual(["linear", "linear"]);
     const remove = () => act(() => (container.querySelector(".layer-chip-remove") as HTMLButtonElement).click());
     remove();
@@ -105,7 +105,7 @@ describe("mask-image", () => {
     pickType("custom");
     expect(chips()).toEqual(["custom"]);
     const text = panel()?.querySelector('input[aria-label="custom mask"], input') as HTMLInputElement;
-    expect(text.value).toBe("linear-gradient(to bottom, black 50%, transparent)");
+    expect(text.value).toBe("linear-gradient(to bottom, black, transparent)");
     pickType("radial");
     expect(chips()).toEqual(["radial"]);
   });
@@ -152,7 +152,7 @@ describe("mask: padding-only", () => {
     changes = [];
     pickType("linear");
     expect(changes).toEqual([
-      ["mask-image", "linear-gradient(to bottom, black 50%, transparent)"],
+      ["mask-image", "linear-gradient(to bottom, black, transparent)"],
       ["mask-clip", ""],
       ["mask-composite", "intersect"],
     ]);
@@ -279,10 +279,19 @@ describe("mask: from-opacity and to-opacity", () => {
     expect((container.querySelector('input[aria-label="mask to opacity"]') as HTMLInputElement).placeholder).toBe("0%");
     expect((container.querySelector('input[aria-label="mask from opacity"]') as HTMLInputElement).placeholder).toBe("100%");
     typeIn("mask to opacity", "30");
-    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black 50%, rgb(0 0 0 / 30%))");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black, rgb(0 0 0 / 30%))");
     typeIn("mask to opacity", "0");
-    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black 50%, transparent)");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black, transparent)");
     typeIn("mask from opacity", "80%");
-    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, rgb(0 0 0 / 80%) 50%, transparent)");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, rgb(0 0 0 / 80%), transparent)");
+  });
+
+  it("to-opacity at 100%, as opaque as from (a drag to its limit): still the linear fade, its rows kept", () => {
+    mount();
+    add();
+    typeIn("mask to opacity", "100");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black, black)");
+    expect(container.querySelector('input[aria-label="mask to opacity"]')).not.toBeNull();
+    expect((container.querySelector('input[aria-label="mask to opacity"]') as HTMLInputElement).value).toBe("100%");
   });
 });

@@ -3,8 +3,8 @@ import { urlOf } from "../background/background.ts";
 import { angleText, boxMaskOf, formatMask, maskChanges, NEW_MASK, parseMask, readMasks, stopText } from "./mask.ts";
 
 describe("mask-image as masks", () => {
-  it("what + adds is Tailwind's mask-b-from-50%", () => {
-    expect(formatMask([NEW_MASK])).toBe("linear-gradient(to bottom, black 50%, transparent)");
+  it("what + adds is a fade to the bottom over the whole element, from and to left to their defaults", () => {
+    expect(formatMask([NEW_MASK])).toBe("linear-gradient(to bottom, black, transparent)");
   });
 
   it("a fade reads back as it was written: sides, corners, angles, radial at a position", () => {
@@ -186,7 +186,9 @@ describe("a fade's end opacities", () => {
     expect(parseMask("linear-gradient(black, rgba(0, 0, 0, 0.25))")?.[0]).toMatchObject({ toOpacity: "25%" });
     expect(parseMask("linear-gradient(rgb(255 255 255 / 50%), transparent)")?.[0]).toMatchObject({ fromOpacity: "50%" });
     expect(parseMask("linear-gradient(black, transparent)")?.[0]).not.toHaveProperty("toOpacity");
-    expect(parseMask("linear-gradient(black, black)")?.[0]).toMatchObject({ type: "custom" });
+    // Ends equally opaque: still a fade (to-opacity dragged up to 100%), written back the same.
+    expect(parseMask("linear-gradient(to bottom, black 50%, black)")?.[0]).toMatchObject({ type: "linear", from: "50%", toOpacity: "100%" });
+    expect(formatMask(parseMask("linear-gradient(to bottom, black 50%, black)") as never)).toBe("linear-gradient(to bottom, black 50%, black)");
     expect(parseMask("linear-gradient(black, rgb(255 0 0 / 50%))")?.[0]).toMatchObject({ type: "custom" });
   });
 

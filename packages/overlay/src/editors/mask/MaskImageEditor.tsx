@@ -110,7 +110,7 @@ function asType(mask: Mask | "none", type: MaskType): Mask | "none" {
   const stops =
     mask !== "none" && "from" in mask
       ? { from: mask.from, to: mask.to, ...(mask.fromOpacity ? { fromOpacity: mask.fromOpacity } : {}), ...(mask.toOpacity ? { toOpacity: mask.toOpacity } : {}) }
-      : { from: "50%", to: "" };
+      : { from: "", to: "" };
   if (type === "linear") return { type: "linear", direction: "to bottom", angle: "", ...stops };
   if (type === "radial") return { type: "radial", at: "center", ...stops };
   return { type: "custom", text: mask === "none" ? "" : maskLayers(mask).join(", ") };
