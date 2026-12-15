@@ -59,6 +59,16 @@ describe("renderForced: the project's rules for the condition, made to hold for 
     expect(top().join(" ")).not.toContain("data-pilot-edit");
   });
 
+  it("a rule with nothing left for the element (each declaration cleared there) is still copied, empty, for changes under it to sit beside", () => {
+    // What the element clears is left out of the copy (dom/excluded.ts); every one cleared, it's as an empty rule.
+    // Without the copy, Pilot's changes under the condition went beside the rule's :hover, and forcing showed nothing.
+    style.textContent = [".title { color: black; }", ".card:hover .title { }"].join("\n");
+    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } }], false)).toBe(true);
+    const rules = top();
+    expect(rules[2]).toMatch(/^:where\(\[data-pilot-edit="3"\]\)/);
+    expect(forcedCopyFor((style.sheet?.cssRules[1] as CSSStyleRule).style, title)).toBe((style.sheet?.cssRules[2] as CSSStyleRule).style);
+  });
+
   it("the condition's own media query is left out (it holds); not another condition's rules", () => {
     style.textContent = ["@media print { .title { color: gray; } }", ".card:focus-within .title { color: green; }"].join("\n");
     renderForced([{ element: title, id: 3, condition: { media: "print" } }], false);

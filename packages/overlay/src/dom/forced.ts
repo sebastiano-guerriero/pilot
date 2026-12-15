@@ -69,7 +69,7 @@ export function renderForced(requests: ForcedRequest[], check: boolean): boolean
       if (conditionKey(found.condition) !== key) continue;
       for (const rule of found.rules) {
         const text = copyText(rule, request, found.states);
-        if (text) wanted.set(`${request.id}|${styleId(rule.style)}`, { element: request.element, rule, states: found.states, text });
+        wanted.set(`${request.id}|${styleId(rule.style)}`, { element: request.element, rule, states: found.states, text });
       }
     }
   }
@@ -104,14 +104,16 @@ export function forcedCopyFor(declarations: CSSStyleDeclaration, element: Elemen
 /**
  * The copy's text: the at-rules around the project's rule (its widths, the device's capability), the
  * condition's own left out; the element's selector, its own states after it, at the rule's specificity; and the
- * rule's declarations, without what the element clears there.
+ * rule's declarations, without what the element clears there. Every one it clears, the copy is still made, empty:
+ * Pilot's changes under the condition go beside it (dom/anchored.ts), and without it they went beside the rule's
+ * condition, which doesn't hold, so forcing showed nothing (the owner hit it, 2026-12-15: a light's hover rule,
+ * its `top` cleared and a translate set there).
  */
-function copyText(rule: MatchedRule, request: ForcedRequest, states: readonly ElementState[]): string | null {
+function copyText(rule: MatchedRule, request: ForcedRequest, states: readonly ElementState[]): string {
   const scratch = document.createElement("div").style;
   scratch.cssText = rule.style.cssText;
   for (const property of skippedProperties(rule.style, request.element)) scratch.removeProperty(property);
   const declarations = scratch.cssText.trim();
-  if (!declarations) return null;
   const selector = forcedSelector(rule.selector, request.id, states);
   let text = `${selector} { ${declarations} }`;
   const media = new Set(splitAnd(request.condition.media ?? ""));
