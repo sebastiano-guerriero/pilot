@@ -60,6 +60,7 @@ export async function drawLook(selector: string, look: LookRequest, url: string,
         forceState(doc, target, look.state);
         await at(width);
       }
+      endTransitions(doc);
       // Glass as the designer sees it: the copy runs no scripts, so the live page's glass goes in (dom/glass.ts).
       if (source === "copy") copyGlass(doc);
       const png = await elementPicture(root);
@@ -69,6 +70,23 @@ export async function drawLook(selector: string, look: LookRequest, url: string,
     html ?? pageCopy(document, { live: true }),
   );
   return drawn ?? { png: null, error: "Pilot couldn't make a copy of the page to draw it in." };
+}
+
+/**
+ * The copy's transitions at their end, so the picture shows what the state or the width leads to. It copies the
+ * computed values (dom/picture.ts), and taken as the state was forced, a hover's 400ms fade showed its start:
+ * the agent's hover pictures were all the same, and it told the designer it couldn't confirm its change (the
+ * owner, 2026-12-15). Animations play on: one that loops has no end, and the picture shows it where it is.
+ */
+export function endTransitions(doc: Document): void {
+  for (const animation of doc.getAnimations?.() ?? []) {
+    if (!("transitionProperty" in animation)) continue;
+    try {
+      animation.finish();
+    } catch {
+      // One that can't finish (it never started): left as it is.
+    }
+  }
 }
 
 /** `selector` inside `root`, or null (none, or not a selector). */

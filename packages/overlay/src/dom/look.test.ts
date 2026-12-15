@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
-import { forceState } from "./look.ts";
+import { describe, expect, it, vi } from "vitest";
+import { endTransitions, forceState } from "./look.ts";
 
 /** The rules' selectors, the media query's too, in order. */
 function selectors(doc: Document): string[] {
@@ -54,5 +54,15 @@ describe("a look's state, forced in the copy of the page", () => {
     ]);
     expect(button.getAttribute("data-pilot-look")).toBe("focus");
     expect(doc.querySelector(".card")?.getAttribute("data-pilot-look")).toBe("focus-within");
+  });
+});
+
+describe("a look's picture", () => {
+  it("is taken with the copy's transitions at their end, its animations playing on", () => {
+    const transition = { transitionProperty: "opacity", finish: vi.fn() };
+    const animation = { animationName: "spin", finish: vi.fn() };
+    endTransitions({ getAnimations: () => [transition, animation] } as unknown as Document);
+    expect(transition.finish).toHaveBeenCalledOnce();
+    expect(animation.finish).not.toHaveBeenCalled();
   });
 });

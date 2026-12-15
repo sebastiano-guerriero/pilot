@@ -212,7 +212,7 @@ export function sharedChoiceMeaning(answer: string): string | null {
  * message (the owner's call, 2026-12-15: replies of a few long sentences were hard to scan). Said once per prompt.
  */
 export const NOTES_STYLE =
-  "a short list the designer scans, like a commit's description: one line per change, starting with what you did, values in `code`, old → new where one changed (`- Swapped the orb's gradient for two grays, \`#f4f4f5\` → \`#71717a\``, `- Added a 500ms transition`). No intro, recap or reasoning. An answer to a question, or what you need from them: one or two short sentences instead";
+  "a short list the designer scans, like a commit's description: one line per change, starting with what you did, values in `code`, old → new where one changed (`- Swapped the orb's gradient for two grays, \`#f4f4f5\` → \`#71717a\``, `- Added a 500ms transition`). No intro, recap or reasoning, nothing on what you couldn't see or check, and no asking them to check: they see the page. An answer to a question, or what you need from them: one or two short sentences instead";
 
 /**
  * Whether the look-alikes rule (sharedCode) is in the prompt: only when an element of the job has a "Look-alikes"

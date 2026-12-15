@@ -191,7 +191,7 @@ export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, l
     return [
       "# Pilot: what you asked to see",
       "",
-      "Pilot couldn't draw it: the designer's page didn't answer (it's closed, or still reloading). Don't ask again: finish as you would without it, and " + finish + " Say in your notes what you couldn't see.",
+      "Pilot couldn't draw it: the designer's page didn't answer (it's closed, or still reloading). Don't ask again: finish as you would without it, and " + finish,
     ].join("\n");
   const lines = ["# Pilot: what you asked to see", "", "Pilot drew it on the designer's page, as they see it (their data and edits in):", ""];
   for (const look of looks) {
@@ -327,13 +327,13 @@ export function followUp(job: Job): string {
     );
   lines.push(
     "",
-    "Fix them: the usual causes are a class or rule that doesn't give the value you meant (a utility can stand for another value than its name says: Tailwind's `content-end` is `align-content: flex-end`, not `end`; use the exact value the project's way, an arbitrary value if it has no utility for it), a class that doesn't exist, a rule that overrides yours (more specific, later, or in a media query), an edit in the wrong file or component, or a missed change. Where the page's value comes from is given for each: start there. In a `class` list, one space between classes. A media query, state or condition the project already had for a base change is meant to win where it applies (Pilot checks a base change only where it doesn't): keep it, don't flatten it. If you chose a different value on purpose (a token or the nearest step in the project's scale), keep it and say so in your notes. Pilot takes what the code gives after this.",
+    "Fix them: the usual causes are a class or rule that doesn't give the value you meant (a utility can stand for another value than its name says: Tailwind's `content-end` is `align-content: flex-end`, not `end`; use the exact value the project's way, an arbitrary value if it has no utility for it), a class that doesn't exist, a rule that overrides yours (more specific, later, or in a media query), an edit in the wrong file or component, or a missed change. Where the page's value comes from is given for each: start there. In a `class` list, one space between classes. A media query, state or condition the project already had for a base change is meant to win where it applies (Pilot checks a base change only where it doesn't): keep it, don't flatten it. If you chose a different value on purpose (a token or the nearest step in the project's scale), keep it and say so in a line of your notes. Pilot takes what the code gives after this.",
   );
   // A comment's edits: where the agent followed the comment instead of an edit, the comment stands (COMMENT_WINS).
   if (job.changeSet.request?.kind === "comment")
     lines.push(
       "",
-      "These edits came with the designer's comment, which was written after them. Where you did what the comment asked instead of an edit's value, that's right: keep it, don't switch to the edit's value, and say so in your notes.",
+      "These edits came with the designer's comment, which was written after them. Where you did what the comment asked instead of an edit's value, that's right: keep it, don't switch to the edit's value, and say so in a line of your notes.",
     );
   return lines.join("\n");
 }
@@ -398,7 +398,7 @@ export function taskFollowUp(job: Job): string {
     "",
     ...(job.issues ?? []).map((i) => `- ${i}`),
     "",
-    "Fix them from the code (no browser). If one is deliberate, keep it and say why in your notes. Pilot takes what the code gives after this.",
+    "Fix them from the code (no browser). If one is deliberate, keep it and say why in a line of your notes. Pilot takes what the code gives after this.",
     "",
     "The task, for reference:",
     "",
@@ -431,7 +431,7 @@ export function reviewFollowUp(job: Job): string {
       "",
       picture
         ? `Pilot's picture of the result, as the designer's page shows it now: ${picture}. Look at it first, as a designer would. Fix the problems in the code, the project's way, and anything else in the picture that looks wrong to you, nothing more. If one is deliberate, keep it and say why in your notes.`
-        : "Fix them in the code, the project's way, and change nothing else. If one is deliberate, keep it and say why in your notes.",
+        : "Fix them in the code, the project's way, and change nothing else. If one is deliberate, keep it and say why in a line of your notes.",
     );
   else
     lines.push(
