@@ -618,6 +618,11 @@ export function PropertyDialog({
     if (e.button !== 0) return;
     capture(e);
     resize.current = { y: pointerOnScreen(e, zoom).y, from: height };
+    // Where and as tall as it's drawn until the pointer moves: let go of the height a move held, it grew to the
+    // last resize's for a frame, and placed by hand (the toolbar no longer counting), Pilot's spot clear of the
+    // toolbar dropped back down (the owner saw it jump, 2026-12-15).
+    setSpot(unmagnified({ left: left + scroll.x, top: top + scroll.y }, zoom));
+    setMaxHeight(height);
     setHeld(null);
     setResized(true);
     setDragging("resize");
