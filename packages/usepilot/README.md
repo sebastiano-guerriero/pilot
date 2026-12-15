@@ -1,6 +1,6 @@
 # Pilot
 
-**Design on your running app. Your agents code it, Pilot checks it.**
+**Design in the browser. Your agents code it, Pilot checks it.**
 
 Pilot turns the page you're building into a design surface for your agents. You edit and comment, they write the code while you keep going, and Pilot checks the real page to show you what landed, not what the agent says it did.
 

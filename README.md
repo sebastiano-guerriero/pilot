@@ -1,6 +1,6 @@
 # Pilot
 
-**Design on your running app. Your agents code it, Pilot checks it.**
+**Design in the browser. Your agents code it, Pilot checks it.**
 
 https://github.com/user-attachments/assets/ec5ad851-35b6-4b15-b19e-57bb56b3db90
 
