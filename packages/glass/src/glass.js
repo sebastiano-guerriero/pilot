@@ -1096,6 +1096,9 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         return ownByTarget.get(twin) ?? [];
       };
       for (const animation of animationsOfPage()) {
+        // cancelled since the page's animations were read (they're read at most every 100ms): it plays no more,
+        // and has no time to copy; its copy is let go below, as one the page no longer plays
+        if (animation.playState === 'idle') continue;
         const effect = animation.effect;
         const twin = effect?.target && this.twins.get(effect.target);
         if (!twin) continue;
@@ -1139,7 +1142,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         if (animation.playState === 'paused' || start === null) {
           const time = animation.currentTime;
           if (copy.playState !== 'paused') writes.push(() => copy.pause());
-          if (copy.currentTime !== time) writes.push(() => (copy.currentTime = time));
+          // no time (not started yet): nothing to hold the copy at. Setting none on a copy that has one throws.
+          if (time !== null && copy.currentTime !== time) writes.push(() => (copy.currentTime = time));
         } else if (copy.startTime !== start) {
           writes.push(() => (copy.startTime = start));
         }
@@ -1446,7 +1450,13 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   /** The glasses' animations followed, all read first, then all written (see `planAnimations`). */
   function syncAnimationsOf(list) {
     const writes = list.flatMap((glass) => glass.planAnimations());
-    for (const write of writes) write();
+    for (const write of writes) {
+      // an animation the page changed between the read and the write (it ended, it was cancelled) can refuse
+      // one: the next sync catches up. A write that throws stopped the glass for good (the frame loop with it).
+      try {
+        write();
+      } catch {}
+    }
   }
 
   function recopyAll(list) {
@@ -1568,6 +1578,9 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     let flip = false;
 
     const tick = (now) => {
+      // the next frame asked first: whatever throws in this one (reported as usual), the glass keeps drawing.
+      // Asked last, an error froze every glass on the page until a reload.
+      requestAnimationFrame(tick);
       mapSpent = 0;
       if (scanQueued) {
         scanQueued = false;
@@ -1593,7 +1606,6 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       }
       if (WEBKIT) mirrorStylesOf(glasses.values());
       if (probe && [...glasses.values()].some((glass) => glass.painted?.length || glass.fields?.length)) probe.style.width = (flip = !flip) ? '1px' : '2px';
-      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
