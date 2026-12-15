@@ -159,6 +159,19 @@ The published package is [packages/usepilot](../packages/usepilot). Publishing b
 
 npm can take a minute or two to show a new version. Users update with `npm install -D usepilot@latest`. A published version can't be changed or reused: fix forward with a new version. To try the package before publishing, `npm pack` makes the tarball, and a separate app installs it with `npm install -D <path to the .tgz>`.
 
+## Releasing `usepilot-glass`
+
+The glass script, [packages/glass](../packages/glass), is published on its own: projects install it (the agent does, from a glass job's prompt), and its version moves apart from Pilot's. There's no build: npm gets `src/glass.js` as it is, with its types, its README and the repo's license (copied in by `prepack`, out again by `postpack`). Its file is the lab's script ([labs/glass](../labs/glass/README.md)): `glass.test.ts` in the overlay checks the settings Pilot shows are its.
+
+1. Bump the version in [packages/glass/package.json](../packages/glass/package.json) and `VERSION` near the top of [glass.js](../packages/glass/src/glass.js) (and the lab's copy, which stays identical).
+2. Publish, from that folder (it asks for your npm security key):
+
+   ```bash
+   cd packages/glass && npm publish
+   ```
+
+3. Commit the version bump, then tag it and publish it on GitHub as `usepilot` is (step 6 above), with its own tags: `usepilot-glass-vX.Y.Z`, the release titled `usepilot-glass X.Y.Z`.
+
 **Install steps live in two places:** the root [README](../README.md) (GitHub) and [packages/usepilot/README.md](../packages/usepilot/README.md) (npm's page). Change both together.
 
 ### The user guide

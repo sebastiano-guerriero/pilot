@@ -22,7 +22,12 @@
   "files": [
     "src/glass.js",
     "src/glass.d.ts",
-    "README.md"
+    "README.md",
+    "LICENSE.md"
   ],
-  "types": "./src/glass.d.ts"
+  "types": "./src/glass.d.ts",
+  "scripts": {
+    "prepack": "node -e \"require('node:fs').cpSync('../../LICENSE.md', 'LICENSE.md')\"",
+    "postpack": "node -e \"require('node:fs').rmSync('LICENSE.md', { force: true })\""
+  }
 }

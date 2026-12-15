@@ -9,6 +9,7 @@ coverage
 
 # Copied in when packing usepilot (prepack); the source is the root LICENSE.md.
 packages/usepilot/LICENSE.md
+packages/glass/LICENSE.md
 *.tgz
 # scripts/agent-runs-check.mjs's test projects.
 .agent-runs-check
