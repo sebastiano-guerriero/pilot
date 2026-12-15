@@ -30,6 +30,8 @@ describe("Highlight", () => {
     expect(pageSidesOnWindow(document.body, box(0, -300, 800, 1400), 800, 600)).toBe("top right bottom left");
     // Shorter than the window: its bottom line shows.
     expect(pageSidesOnWindow(document.body, box(0, 0, 800, 500), 800, 600)).toBe("top right left");
+    // Hovered, it doesn't: a click below it selects the body too.
+    expect(pageSidesOnWindow(document.body, box(0, 0, 800, 500), 800, 600, true)).toBe("top right bottom left");
     expect(pageSidesOnWindow(document.documentElement, box(0, 0, 800, 600), 800, 600)).toBe("top right bottom left");
     // A body with a margin, and any other element, on the edge or not.
     expect(pageSidesOnWindow(document.body, box(8, 8, 792, 592), 800, 600)).toBeUndefined();
@@ -47,8 +49,9 @@ describe("Highlight", () => {
     expect(pageOn(document.body, "hover", full)).toBe("top right bottom left");
     expect(pageOn(document.body, "selected", full)).toBe("top right bottom left");
     expect(pageOn(document.documentElement, "hover", full)).toBe("top right bottom left");
-    // A short body: its bottom line shows, hovered as selected.
-    expect(pageOn(document.body, "hover", new DOMRect(0, 0, vw, vh - 100))).toBe("top right left");
+    // A short body: its bottom line shows selected; hovered, it doesn't (a click below it selects the body too).
+    expect(pageOn(document.body, "selected", new DOMRect(0, 0, vw, vh - 100))).toBe("top right left");
+    expect(pageOn(document.body, "hover", new DOMRect(0, 0, vw, vh - 100))).toBe("top right bottom left");
     // A body with a margin all round: every line.
     expect(pageOn(document.body, "hover", new DOMRect(8, 8, vw - 16, vh - 16))).toBeNull();
     // Any other element filling the window keeps its lines.

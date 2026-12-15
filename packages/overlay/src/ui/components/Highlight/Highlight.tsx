@@ -69,12 +69,20 @@ export function atWindowEdge(corner: (typeof CORNERS)[number], rect: { left: num
  * isn't drawn there (the owner's call, 2026-12-10; the hover too, 2026-12-11, so selecting it doesn't take away lines
  * the hover showed; the window's rounded corners can't be measured, and cut a line drawn on them). Filling the window, it would only frame the window, the Show in DOM
  * action saying what's selected; where the page stops short of the window (a short body, a body with a margin), that
- * side's line shows.
+ * side's line shows. Hovered, a short body's bottom line doesn't (`hover`; the owner's call, 2026-12-15): a click
+ * below it selects the body too, so a line across the page there said otherwise.
  */
-export function pageSidesOnWindow(element: Element, rect: { left: number; top: number; right: number; bottom: number }, vw: number, vh: number): string | undefined {
+export function pageSidesOnWindow(
+  element: Element,
+  rect: { left: number; top: number; right: number; bottom: number },
+  vw: number,
+  vh: number,
+  hover = false,
+): string | undefined {
   const doc = element.ownerDocument;
   if (element !== doc.body && element !== doc.documentElement) return undefined;
-  const on = [rect.top <= 0.5 && "top", rect.right >= vw - 0.5 && "right", rect.bottom >= vh - 0.5 && "bottom", rect.left <= 0.5 && "left"].filter(Boolean);
+  const short = hover && element === doc.body;
+  const on = [rect.top <= 0.5 && "top", rect.right >= vw - 0.5 && "right", (rect.bottom >= vh - 0.5 || short) && "bottom", rect.left <= 0.5 && "left"].filter(Boolean);
   return on.length ? on.join(" ") : undefined;
 }
 
@@ -166,7 +174,7 @@ export function Highlight({
         data-variant={variant}
         data-working={working || undefined}
         data-line-inside={((variant === "selected" || variant === "dots") && touchesWindow(rect, vw, vh)) || undefined}
-        data-page-on={(variant === "selected" || variant === "hover") && touchesWindow(rect, vw, vh) ? pageSidesOnWindow(element, rect, vw, vh) : undefined}
+        data-page-on={(variant === "selected" || variant === "hover") && touchesWindow(rect, vw, vh) ? pageSidesOnWindow(element, rect, vw, vh, variant === "hover") : undefined}
         style={{ left: px(rect.left), top: px(rect.top), width: px(rect.width), height: px(rect.height), ...(clip ? { clipPath: clip } : {}) }}
         aria-hidden="true"
       >
