@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, parseBackground, placeStop, withStop } from "./background.ts";
+import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, NEW_NOISE, noiseOf, noiseUrl, parseBackground, placeStop, withStop } from "./background.ts";
 
 /** The layers of a value that has some (not none, not nothing). */
 const layersOf = (value: string): BgLayer[] => {
@@ -190,5 +190,37 @@ describe("impliedPositions", () => {
   it("can't say next to a stop placed in px or by a variable", () => {
     expect(impliedPositions(stops("10px", "", "100%"))).toEqual(["", "", ""]);
     expect(impliedPositions(stops("", "var(--p)"))).toEqual(["0%", ""]);
+  });
+});
+
+describe("noise", () => {
+  it("a new one is the owner's look: fine grain, gray, faint; its CSS reads back as the same noise", () => {
+    const noise = asType("none", "noise");
+    expect(noise).toEqual({ type: "noise", grain: 0.8, opacity: 20, saturation: 0 });
+    const css = formatBackground([noise as BgLayer]);
+    expect(css).toContain("baseFrequency='0.8'");
+    expect(css).toContain("values='0'");
+    expect(css).toContain("opacity='0.2'");
+    // `#` in a data URI is a fragment: written as %23.
+    expect(css).toContain("url(%23n)");
+    expect(parseBackground(css)).toEqual([noise]);
+  });
+
+  it("its values round-trip, with others layers around it", () => {
+    const noise: BgLayer = { type: "noise", grain: 0.35, opacity: 22.5, saturation: 140 };
+    const layers: BgLayer[] = [noise, { type: "image", url: "/a.png" }];
+    expect(parseBackground(formatBackground(layers))).toEqual(layers);
+  });
+
+  it("the same SVG written another way (double quotes, escaped, spaced) is noise; anything else an image", () => {
+    const svg = noiseUrl(NEW_NOISE).replace("data:image/svg+xml,", "");
+    const doubled = svg.replace(/'/g, '"');
+    expect(noiseOf(`data:image/svg+xml;utf8,${doubled}`)).toEqual(NEW_NOISE);
+    expect(noiseOf(`data:image/svg+xml,${svg.replace(/</g, "%3C").replace(/>/g, "%3E")}`)).toEqual(NEW_NOISE);
+    expect(noiseOf(`data:image/svg+xml,${svg.replace("><filter", ">\n  <filter")}`)).toEqual(NEW_NOISE);
+    // More than Pilot writes (octaves): the page's own, an image Pilot leaves as it is.
+    const octaves = noiseUrl(NEW_NOISE).replace("stitchTiles", "numOctaves='3' stitchTiles");
+    expect(noiseOf(octaves)).toBeNull();
+    expect(parseBackground(`url("${octaves}")`)).toEqual([{ type: "image", url: octaves }]);
   });
 });

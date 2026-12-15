@@ -10,6 +10,7 @@ import { shownColor } from "../color/shownColor.ts";
 import { declaredOf, isMixed } from "../declared.ts";
 import { DIRECTION_ICONS, POSITION_ICONS } from "../mask/MaskImageEditor.tsx";
 import { angleText, POSITIONS, type Position, stepAngle, stopText } from "../mask/mask.ts";
+import { useHeldDrag } from "../heldDrag.ts";
 import { stepField } from "../step.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
 import {
@@ -29,6 +30,8 @@ import {
   NEW_LAYER,
   placeStop,
   POLAR,
+  type Noise,
+  noiseUrl,
   type Stop,
   urlOf,
   urlText,
@@ -44,6 +47,8 @@ const STOP = "text-indent";
 const TYPE_SAMPLES: Partial<Record<BgType, string>> = {
   "linear-gradient": "linear-gradient(to bottom, var(--plt-color-accent), transparent)",
   "radial-gradient": "radial-gradient(var(--plt-color-accent), transparent)",
+  // Noise as itself, whole (a placeholder look, pending the owner's design).
+  noise: urlText(noiseUrl({ grain: 0.8, opacity: 100, saturation: 0 })),
 };
 
 /**
@@ -55,7 +60,9 @@ export function BgSwatch({ layer }: { layer: BgLayer | "none" }) {
   if (layer === "none") return <Icon name="mask-none" />;
   if (layer.type === "custom") return <Icon name="bg-custom" />;
   if (layer.type === "image" && !layer.url) return <Icon name="bg-image" />;
-  const image = layer.type === "image" ? (layer.url ? urlText(layer.url) : "") : layerText(layer);
+  // Noise at full opacity: at its own (20%), 12px of it wouldn't show.
+  const image =
+    layer.type === "image" ? (layer.url ? urlText(layer.url) : "") : layer.type === "noise" ? urlText(noiseUrl({ ...layer, opacity: 100 })) : layerText(layer);
   return (
     <span class="bg-swatch" aria-hidden="true">
       {image && <span class="bg-fill" style={{ backgroundImage: image }} />}
@@ -68,7 +75,7 @@ const typeOf = (layer: BgLayer | "none"): BgType => (layer === "none" ? "none" :
 /**
  * background-image, labeled `bg-image` (bg-color's way): mask-image's list (LayerList: a chip per layer, its
  * preview and type, × to take it off, + to add one, the first drawn on top). A layer is edited in a panel beside
- * the dialog: type first (image, linear-gradient, radial-gradient, custom, none), which decides the rows under it.
+ * the dialog: type first (image, linear-gradient, radial-gradient, noise, custom, none), which decides the rows under it.
  * An image is its url; a gradient its direction (linear) or position (radial), then its color stops, a row each
  * (StopRow) and a + under them; custom its CSS. Then the layer's own size, position and repeat (only there: the
  * owner's call, 2026-12-02), written as their longhands, one value or a list per layer (layers.ts).
@@ -156,7 +163,8 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
       {open !== null && current && (
         <>
           <LayerRows {...props} layer={current === "none" ? "none" : current.image} onUpdate={(layer, gesture) => update(open, layer, gesture)} />
-          {current !== "none" && (
+          {/* Noise has no size of its own: it fills the element, so size, position and repeat would do nothing. */}
+          {current !== "none" && current.image.type !== "noise" && (
             <LayerOptionRows
               element={props.element}
               values={props.values}
@@ -168,6 +176,71 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
         </>
       )}
     </LayerList>
+  );
+}
+
+/**
+ * A noise layer's values, each a field: what's typed (`0.6`, `12`, `12%`), ↑/↓ a step (shift: ten), and its drag
+ * handle, held at the limits (heldDrag), all written into its SVG. The grain steps by a hundredth and stays above
+ * 0; opacity is 0–100%, saturation from 0% (gray).
+ */
+type NoiseField = { key: keyof Noise; label: string; percent: boolean; step: number; min: number; max: number };
+const NOISE_FIELDS: NoiseField[] = [
+  { key: "grain", label: "grain", percent: false, step: 0.01, min: 0.01, max: 10 },
+  { key: "opacity", label: "opacity", percent: true, step: 1, min: 0, max: 100 },
+  { key: "saturation", label: "saturation", percent: true, step: 1, min: 0, max: 1000 },
+];
+
+const clampTo = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Number(n.toFixed(4))));
+
+function NoiseRows({ noise, onUpdate, onRevert }: { noise: Noise; onUpdate(noise: Noise, gesture?: object): void; onRevert?(property: string, gesture: object): void }) {
+  return (
+    <>
+      {NOISE_FIELDS.map((field) => (
+        <NoiseFieldRow key={field.key} field={field} noise={noise} onUpdate={onUpdate} onRevert={onRevert} />
+      ))}
+    </>
+  );
+}
+
+function NoiseFieldRow({
+  field: { key, label, percent, step, min, max },
+  noise,
+  onUpdate,
+  onRevert,
+}: {
+  field: NoiseField;
+  noise: Noise;
+  onUpdate(noise: Noise, gesture?: object): void;
+  onRevert?(property: string, gesture: object): void;
+}) {
+  const held = useHeldDrag();
+  const shown = (n: number) => (percent ? `${n}%` : String(n));
+  const read = (text: string) => {
+    const m = (percent ? /^(\d*\.?\d+)\s*%?$/ : /^(\d*\.?\d+)$/).exec(text.trim());
+    return m ? clampTo(Number(m[1]), min, max) : null;
+  };
+  const set = (n: number, gesture?: object) => n !== noise[key] && onUpdate({ ...noise, [key]: n }, gesture);
+  return (
+    <PropertyRow label={label}>
+      <PropertyInputText
+        value={shown(noise[key])}
+        label={`noise ${label}`}
+        onCommit={(text) => {
+          const n = read(text);
+          if (n !== null) set(n);
+        }}
+        onStep={(delta, text, gesture) => set(clampTo((read(text) ?? noise[key]) + delta * step, min, max), gesture)}
+        onScrub={(steps, startText, gesture) => {
+          const start = read(startText) ?? noise[key];
+          const { offset, overflow } = held(gesture, steps, start, step, min, max);
+          // Back where it started: the earlier value, not a fake edit.
+          if (offset === 0) onRevert?.(IMAGE, gesture);
+          else set(clampTo(start + offset * step, min, max), gesture);
+          return overflow;
+        }}
+      />
+    </PropertyRow>
   );
 }
 
@@ -218,6 +291,7 @@ function LayerRows({
           />
         </PropertyRow>
       )}
+      {layer !== "none" && layer.type === "noise" && <NoiseRows noise={layer} onUpdate={(noise, gesture) => onUpdate({ type: "noise", ...noise }, gesture)} onRevert={onRevert} />}
       {layer !== "none" && layer.type === "linear-gradient" && (
         <>
           <PropertyRow label="direction">
@@ -424,6 +498,8 @@ export const backgroundImageEditor: PropertyEditor = {
   // Tailwind's background-image classes (bg-linear-to-r…, bg-radial, bg-conic, bg-gradient-to-r (v3), bg-none), and
   // its size, position and repeat ones.
   aliases: ["bg-image", "bg-linear", "bg-radial", "bg-conic", "bg-gradient", "bg-none", ...OPTION_ALIASES],
+  // Noise is only a type in its panel: searched by name, it shows this row.
+  types: ["noise"],
   // Its layers' panels: the gradient types, and each layer's size, position and repeat.
   inPanel: [...LONGHANDS, "bg-linear", "bg-radial", "bg-conic", "bg-gradient", ...OPTION_ALIASES],
   component: BackgroundImageEditor,

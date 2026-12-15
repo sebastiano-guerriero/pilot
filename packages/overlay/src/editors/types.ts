@@ -33,6 +33,12 @@ export interface PropertyEditor {
    */
   inPanel?: string[];
   /**
+   * Types its panel adds that are a feature of their own, which a designer would search for by name (bg-image's
+   * `noise`): found as its aliases are (the owner's call, 2026-12-15, for discoverability). Not every type: `image`,
+   * `custom` or `none` would match what isn't meant. Never general keywords.
+   */
+  types?: string[];
+  /**
    * The id of the editor this one belongs with (min-width → "width"). A search
    * that lands on that editor shows the whole family; a search that lands on
    * this one shows just it.

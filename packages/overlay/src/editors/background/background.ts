@@ -24,7 +24,7 @@ export const BG_DIRECTIONS = [
 export type BgDirection = (typeof BG_DIRECTIONS)[number];
 
 /** The panel's first select: what kind of layer. `none` declares no image at all (background-image: none). */
-export const BG_TYPES = ["image", "linear-gradient", "radial-gradient", "custom", "none"] as const;
+export const BG_TYPES = ["image", "linear-gradient", "radial-gradient", "noise", "custom", "none"] as const;
 export type BgType = (typeof BG_TYPES)[number];
 
 /**
@@ -54,8 +54,20 @@ export interface Stop {
   position: string;
 }
 
+/**
+ * A noise layer's own values, written into its SVG, never as the element's opacity or filter (the owner's call,
+ * 2026-12-15: rows with defaults that look right at once): the grain (feTurbulence's baseFrequency: more is finer),
+ * and the opacity and saturation in percent (0: gray).
+ */
+export interface Noise {
+  grain: number;
+  opacity: number;
+  saturation: number;
+}
+
 export type BgLayer =
   | { type: "image"; url: string }
+  | ({ type: "noise" } & Noise)
   | ({ type: "linear-gradient"; direction: BgDirection; angle: string; stops: Stop[] } & Blend)
   | ({ type: "radial-gradient"; at: Position; stops: Stop[] } & Blend)
   | { type: "custom"; text: string };
@@ -68,6 +80,52 @@ export const NEW_STOPS: Stop[] = [
 
 /** What + adds: an image, its url to type (the owner's call, 2026-12-02; a black to white gradient before). */
 export const NEW_LAYER: BgLayer = { type: "image", url: "" };
+
+/** A new noise layer: the owner's look, a fine gray grain, faint (`baseFrequency 0.8`, grayscale, 20%: 10% hardly showed). */
+export const NEW_NOISE: Noise = { grain: 0.8, opacity: 20, saturation: 0 };
+
+/** A number as the SVG writes it, without float noise (0.1, not 0.10000000000000001). */
+const num = (n: number) => String(Number(n.toFixed(4)));
+
+/**
+ * A noise layer's SVG: turbulence (the owner's snippet's), made gray as far as its saturation says, drawn at its
+ * opacity over the whole box (no size of its own: it fills the element, its grain the same at any size). In an
+ * image, so it's plain CSS: an SVG filter can't be a data URI in Chrome or Safari, and Pilot adds no elements.
+ * Drawn the same in Chrome, Firefox and Safari's WebKit (checked, 2026-12-15).
+ */
+export function noiseSvg({ grain, opacity, saturation }: Noise): string {
+  return (
+    "<svg xmlns='http://www.w3.org/2000/svg'><filter id='n'>" +
+    `<feTurbulence baseFrequency='${num(grain)}' stitchTiles='stitch'/>` +
+    `<feColorMatrix type='saturate' values='${num(saturation / 100)}'/>` +
+    `</filter><rect width='100%' height='100%' filter='url(%23n)' opacity='${num(opacity / 100)}'/></svg>`
+  );
+}
+
+/** A noise layer's url: its SVG as a data URI, `#` written as `%23`, as a data URI needs. */
+export const noiseUrl = (noise: Noise) => `data:image/svg+xml,${noiseSvg(noise)}`;
+
+/** A data URI's escapes undone (`%23` → `#`), only where they're escapes: `100%'` stays. */
+const unescapeData = (text: string) => text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+const sameSvg = (text: string) => unescapeData(text).replace(/"/g, "'").replace(/\s+/g, " ").replace(/>\s+</g, "><").trim();
+
+/**
+ * The noise in an image's url, when it's one Pilot writes (its values read back and written again, the same SVG,
+ * quotes and escapes aside); null otherwise, an image as it is.
+ */
+export function noiseOf(url: string): Noise | null {
+  const m = /^data:image\/svg\+xml(?:;(?:charset=)?utf-?8)?,(.*)$/is.exec(url.trim());
+  if (!m) return null;
+  const svg = sameSvg(m[1] as string);
+  const value = (pattern: RegExp) => Number(pattern.exec(svg)?.[1] ?? NaN);
+  const noise = {
+    grain: value(/baseFrequency='([\d.]+)'/),
+    saturation: Math.round(value(/type='saturate' values='([\d.]+)'/) * 10000) / 100,
+    opacity: Math.round(value(/ opacity='([\d.]+)'/) * 10000) / 100,
+  };
+  if (Object.values(noise).some((n) => !Number.isFinite(n))) return null;
+  return sameSvg(noiseSvg(noise)) === svg ? noise : null;
+}
 
 /** A value as layers: null when nothing is set, `none` when it says so. */
 export function parseBackground(value: string): BgLayer[] | "none" | null {
@@ -83,7 +141,11 @@ export function parseBackground(value: string): BgLayer[] | "none" | null {
 /** One layer, when it's one Pilot writes; null otherwise. */
 export function parseLayer(layer: string): BgLayer | null {
   const url = /^url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^"'()\s]*))\s*\)$/is.exec(layer);
-  if (url) return { type: "image", url: unescape(url[1] ?? url[2] ?? url[3] ?? "") };
+  if (url) {
+    const text = unescape(url[1] ?? url[2] ?? url[3] ?? "");
+    const noise = noiseOf(text);
+    return noise ? { type: "noise", ...noise } : { type: "image", url: text };
+  }
   const m = /^(linear|radial)-gradient\((.*)\)$/is.exec(layer);
   if (!m) return null;
   const args = splitTopLevel(m[2] as string, ",").map((a) => a.trim().replace(/\s+/g, " "));
@@ -212,6 +274,7 @@ const stopText = (s: Stop) => (s.position ? `${s.color} ${s.position}` : s.color
 export function layerText(layer: BgLayer): string {
   if (layer.type === "custom") return layer.text.trim();
   if (layer.type === "image") return urlText(layer.url);
+  if (layer.type === "noise") return urlText(noiseUrl(layer));
   const stops = layer.stops.map(stopText).join(", ");
   const blend = blendText(layer);
   if (layer.type === "radial-gradient") {
@@ -239,6 +302,7 @@ export function asType(layer: BgLayer | "none", type: BgType): BgLayer | "none" 
   if (type === "linear-gradient") return { type: "linear-gradient", direction: "to bottom", angle: "", stops, ...how };
   if (type === "radial-gradient") return { type: "radial-gradient", at: "center", stops, ...how };
   if (type === "image") return { type: "image", url: layer !== "none" && layer.type === "image" ? layer.url : "" };
+  if (type === "noise") return { type: "noise", ...NEW_NOISE };
   return { type: "custom", text: layer === "none" ? "" : layerText(layer) };
 }
 

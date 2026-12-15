@@ -225,7 +225,7 @@ export const editors: PropertyEditor[] = [
  * 1½. a later word of a label/property/alias starting with it (`spa` → col-span,
  *    `cols` → grid-cols), so a word being typed beats letters in the middle of one
  * 1. label/property/alias containing it, within its words as written (`colu` in grid-columns; not `cols` in col-start)
- * Only names, properties and aliases (Tailwind's class names) are searched.
+ * Only names, properties, aliases (Tailwind's class names) and `types` (bg-image's noise) are searched.
  * ½. abbreviations: the query's letters appear in order in a label/property,
  *    starting at a word start (`wdt` → width, `mxw` → max-width). Ranked last,
  *    so it only matters when nothing better matches; among several, the one
@@ -337,7 +337,8 @@ const classesFor = (e: PropertyEditor, q: string) => (q.length >= CLASS_WORDS_FR
 const outsidePanel = (e: PropertyEditor, q: string, names: string[]) =>
   q.length >= CLASS_WORDS_FROM || !e.inPanel?.length ? names : names.filter((n) => !e.inPanel?.includes(n));
 const propertiesFor = (e: PropertyEditor, q: string) => outsidePanel(e, q, e.properties);
-const aliasesFor = (e: PropertyEditor, q: string) => outsidePanel(e, q, e.aliases ?? []);
+// An editor's feature types (`types`: bg-image's noise) are found as its Tailwind classes are.
+const aliasesFor = (e: PropertyEditor, q: string) => outsidePanel(e, q, [...(e.aliases ?? []), ...(e.types ?? [])]);
 
 /** A name or a query as written, lowercase, spaces as hyphens: `Grid columns` → `grid-columns`. */
 const asWritten = (text: string) => text.toLowerCase().trim().replace(/\s+/g, "-");

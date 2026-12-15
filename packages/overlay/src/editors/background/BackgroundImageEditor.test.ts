@@ -4,7 +4,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setProjectImages } from "../../dom/images.ts";
 import { EditHistory } from "../../edits/history.ts";
-import { matchEditors } from "../registry.ts";
+import { matchEditors, searchEditors } from "../registry.ts";
 import { backgroundImageEditor } from "./BackgroundImageEditor.tsx";
 
 let element: HTMLElement;
@@ -369,6 +369,54 @@ describe("background-image", () => {
 
   it("is found by background-image, bg-image, its layers' longhands and Tailwind's classes for them", () => {
     for (const q of ["background-image", "bg-image", "bg-linear", "bg-radial", "bg-gradient", "bg-none", "background-size", "bg-cover", "bg-center", "bg-no-repeat"]) {
+      expect(matchEditors(q).map((e) => e.id), q).toContain("background-image");
+    }
+  });
+});
+
+describe("background-image: noise", () => {
+  // Separate acts, as typing does: the field takes the focus, then the text, then Enter.
+  const type = (label: string, text: string) => {
+    const field = input(label);
+    act(() => field.focus());
+    act(() => {
+      field.value = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+  };
+
+  it("picked, it writes the owner's look; its grain, opacity and saturation go into its SVG, not the element's opacity or filter", () => {
+    mount();
+    add();
+    expect(panel()?.textContent).toContain("repeat");
+    pickType("noise");
+    expect(chips()).toEqual(["noise"]);
+    expect(input("noise grain").value).toBe("0.8");
+    expect(input("noise opacity").value).toBe("20%");
+    // Each field has its drag handle.
+    for (const label of ["noise grain", "noise opacity", "noise saturation"]) expect(input(label).closest("[data-scrub]")).not.toBeNull();
+    expect(input("noise saturation").value).toBe("0%");
+    // No size, position or repeat: noise fills the element.
+    expect(panel()?.textContent).not.toContain("repeat");
+    expect(panel()?.textContent).not.toContain("position");
+    type("noise opacity", "25");
+    expect(last()).toContain("opacity='0.25'");
+    type("noise saturation", "50%");
+    expect(last()).toContain("values='0.5'");
+    type("noise grain", "0.5");
+    expect(last()).toContain("baseFrequency='0.5'");
+    expect(changes.every(([p]) => p === "background-image")).toBe(true);
+    expect(input("noise opacity").value).toBe("25%");
+  });
+});
+
+describe("background-image: found by noise", () => {
+  it("searching noise (or its start) shows bg-image first", () => {
+    for (const q of ["noise", "nois"]) {
+      expect(searchEditors(q)[0]?.id, q).toBe("background-image");
       expect(matchEditors(q).map((e) => e.id), q).toContain("background-image");
     }
   });
