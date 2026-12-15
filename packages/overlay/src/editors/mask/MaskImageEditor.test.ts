@@ -230,3 +230,16 @@ describe("mask: border-only", () => {
     expect(container.querySelector(".layer-add")).toBeNull();
   });
 });
+
+describe("mask: the type select's icons", () => {
+  it("each type shows the icon its chip has: image's and the box masks' own", () => {
+    mount();
+    add();
+    act(() => (container.querySelector('[role="combobox"][aria-label="mask type"]') as HTMLButtonElement).click());
+    const iconOf = (name: string) =>
+      [...container.querySelectorAll('[role="option"]')].find((o) => o.querySelector(".label")?.firstChild?.textContent === name)?.innerHTML ?? "";
+    expect(iconOf("image")).toContain("M8.14645 3.85355");
+    expect(iconOf("image")).not.toBe(iconOf("none"));
+    expect(iconOf("padding-only")).toBe(iconOf("border-only").replace("border-only", "padding-only"));
+  });
+});

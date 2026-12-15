@@ -63,12 +63,15 @@ export const POSITION_ICONS: Record<Position, IconName> = {
   left: "object-left",
 };
 
-/** What each type looks like in its select: a mask of it, previewed. */
-const TYPE_SAMPLES: Partial<Record<MaskType, Mask>> = {
+/** What each type looks like in its select: a mask of it, previewed as its chip is (every type, so none is missed). */
+const TYPE_SAMPLES: Record<MaskType, Mask | "none"> = {
   linear: { type: "linear", direction: "to bottom", angle: "", from: "", to: "" },
   radial: { type: "radial", at: "center", from: "", to: "" },
+  image: { type: "image", url: "", size: "", position: "", repeat: "" },
   "padding-only": { type: "padding-only" },
   "border-only": { type: "border-only" },
+  custom: { type: "custom", text: "" },
+  none: "none",
 };
 
 /**
@@ -255,11 +258,7 @@ function MaskRows({
           options={MASK_TYPES}
           label="mask type"
           clearable={false}
-          iconFor={(t) => {
-            const sample = TYPE_SAMPLES[t as MaskType];
-            if (sample) return <MaskSwatch mask={sample} />;
-            return <Icon name={t === "custom" ? "mask-custom" : "mask-none"} />;
-          }}
+          iconFor={(t) => <MaskSwatch mask={TYPE_SAMPLES[t as MaskType]} />}
           onChange={(t) => t !== type && onUpdate(asType(mask, t as MaskType))}
         />
       </PropertyRow>

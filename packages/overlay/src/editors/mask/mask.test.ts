@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { urlOf } from "../background/background.ts";
 import { angleText, boxMaskOf, formatMask, maskChanges, NEW_MASK, parseMask, readMasks, stopText } from "./mask.ts";
 
 describe("mask-image as masks", () => {
@@ -155,5 +156,18 @@ describe("image", () => {
       ["mask-image", formatMask([NEW_MASK])],
       ["mask-composite", "intersect"],
     ]);
+  });
+});
+
+describe("image: a data URI as the url", () => {
+  it("pasted bare or in url(…), quotes inside or not, it's written as CSS that reads back as the same url", () => {
+    const svg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2l3 7h7l-6 4 2 7-6-4-6 4 2-7-6-4h7z"/></svg>`;
+    for (const typed of [svg, `url('${svg}')`, `url("data:image/svg+xml;base64,PHN2Zy8+")`]) {
+      const url = urlOf(typed);
+      const image = { type: "image" as const, url, size: "", position: "", repeat: "" };
+      const [[, value]] = maskChanges([image], () => "") as [[string, string]];
+      expect(parseMask(value), typed).toEqual([image]);
+      if (typeof CSS !== "undefined" && typeof CSS.supports === "function") expect(CSS.supports("mask-image", value)).toBe(true);
+    }
   });
 });
