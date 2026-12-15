@@ -56,7 +56,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
     "",
     ...(options.guidelinesKnown
       ? ["Guidelines: the same as for the earlier edits in this session (design intent, the project's own conventions, no builds or browser)."]
-      : ["Guidelines:", ...editGuidelines()]),
+      : ["Guidelines:", ...editGuidelines(hasLookAlikes(changeSet))]),
     "",
     `Page: ${page.url} (${page.title || "untitled"}) at ${page.viewport.width}x${page.viewport.height}`,
   ];
@@ -142,6 +142,23 @@ export function sharedChoiceMeaning(answer: string): string | null {
 }
 
 /**
+ * How the agent's notes read in the designer's thread: a list to scan, like a commit's description, not a chat
+ * message (the owner's call, 2026-12-15: replies of a few long sentences were hard to scan). Said once per prompt.
+ */
+export const NOTES_STYLE =
+  "a short list the designer scans, like a commit's description: one line per change, starting with what you did, values in `code`, old → new where one changed (`- Swapped the orb's gradient for two grays, \`#f4f4f5\` → \`#71717a\``, `- Added a 500ms transition`). No intro, recap or reasoning. An answer to a question, or what you need from them: one or two short sentences instead";
+
+/**
+ * Whether the look-alikes rule (sharedCode) is in the prompt: only when an element of the job has a "Look-alikes"
+ * line or an "Every instance"/"Every copy" one, which it explains. Without, it was a third of a comment's guidelines,
+ * about nothing in the job (the owner, 2026-12-15: a prompt too long risks instructions being ignored).
+ */
+function hasLookAlikes(changeSet: ChangeSet): boolean {
+  const targets = [...(changeSet.request ? requestTargets(changeSet.request) : []), ...changeSet.edits.map((e) => e.target)];
+  return targets.some((t) => !!t.lookAlikes || !!t.everyCopy);
+}
+
+/**
  * Look-alikes the job leaves out: the agent changes only the designer's
  * copies, then asks whether the others get it too (in its reply, or a run's
  * `pilot` block), whether they share code or are repeated by hand, unless the
@@ -181,12 +198,12 @@ export const COMMENT_WINS =
   "**The comment was written after these edits, so it wins:** where it asks for something else for the same property (an edit sets a margin, the comment says \"10× the spacing\"), do what the comment asks for that property and say so in your notes. Pilot's check may then find the edit's value missing and send it back once: keep what the comment asked.";
 
 /** The edit jobs' guidelines: what every edit asks of the code. */
-export function editGuidelines(): string[] {
+export function editGuidelines(lookAlikes = true): string[] {
   return [
   `- ${DESIGN_INTENT}`,
   `- ${PRODUCTION_CODE} Prefer an existing token or utility when it matches the value (or is within a pixel or two): utility classes take the closest one in the project's scale or theme (\`padding-top: 24px\` → \`pt-6\`), arbitrary values only when nothing fits. Mention any value you had to approximate.`,
   "- Find each element by its selector, DOM path and text, then the component that renders it. Change only the listed elements.",
-  `- ${sharedCode()}`,
+  ...(lookAlikes ? [`- ${sharedCode()}`] : []),
   "- A removed property means the element shouldn't declare it at all: not `0` or `none`, the declaration gone.",
   "- No screenshots, builds or tests for these edits: hot reload shows them, and Pilot checks the page itself.",
   '- Widths are viewport widths in CSS px, both ends included. Use this project\'s breakpoints when one matches (or is within a few pixels), else a custom media query, and say which. "Base" is the element\'s base value: change it where it\'s declared without a media query or a state (its From and source above), and keep the project\'s media queries, states and conditions for that property as they are: they still win where they apply, as they did before. A change for some widths or a state builds on them too: change the project\'s own rule for that breakpoint or state where it has one, else add one in its usual form (its breakpoints\' order: a larger "from" width still wins above it), and keep the others. Build on what\'s there; don\'t flatten it.',
@@ -298,7 +315,7 @@ function formatBreakFix(changeSet: ChangeSet, request: BreakFixRequest): string 
     "   - **Missing parts:** no gap or empty box left behind; a simple empty state only where one is clearly needed.",
     "   In the check, an ellipsis on your deliberately long text is the fix working, not a problem. Then see your fixes with Pilot's odd content, if this run lets you look (how is at the end), and fix what doesn't look right.",
     "5. **Put the real content back.** Remove every temporary value you added: nothing of the test may stay in the code. With its usual content, the element must look as it did at the designer's width.",
-    `6. **Report** in your notes, in a line or two, what broke and how you fixed it, and anything for the designer to decide (a content limit to agree on, an empty state to design). When you report it done, Pilot runs the same stress test again, and the width check with the usual content (its look at the designer's width must be unchanged): what's left comes back to you once, as a follow-up.`,
+    `6. **Report** in your notes what broke and how you fixed it, and anything for the designer to decide (a content limit to agree on, an empty state to design). When you report it done, Pilot runs the same stress test again, and the width check with the usual content (its look at the designer's width must be unchanged): what's left comes back to you once, as a follow-up.`,
     "",
     several > 1
       ? `Change only these elements and what they need (their children, their containers). If they come from a shared component, fix it there, so every instance gets sturdier, as long as its usual look doesn't change; ask before anything that would. ${firstChecked()}`
@@ -550,14 +567,13 @@ function formatResponsive(changeSet: ChangeSet, request: ResponsiveRequest): str
     "3. **Find similar components** that already have responsive rules (other cards, lists, headers, forms in this project) and follow the same patterns, so this one behaves like its siblings.",
     "4. **Make the smallest changes that work**, in the project's conventions (Tailwind variants like `md:`, the media queries it already uses, its tokens): layout first (stacking, wrapping, columns, flex direction), then spacing and type size. Hide content only as a last resort, and say so. Don't change how it looks at the width the designer is working at unless that width has a problem too. Never leave inline styles.",
     "5. **Check every width**: work out from the code how the element lays out at a phone width (375px), each breakpoint and 1px below it, and a wide desktop (1440px), and fix what wouldn't fit. Then see it at those widths, if this run lets you look (how is at the end), and fix what doesn't look right. When you're done, Pilot loads the page at those widths, measures the element (sticking out of the viewport, spilling out of its parent, clipped content, overlaps, anything changed at the designer's width) and sends back what it finds, once.",
-    `6. **Report** in your notes what changed at which widths, in a line or two, and anything you left for the designer to decide. When you report it done, Pilot runs the width check once more: problems come back to you once, as a follow-up.`,
+    `6. **Report** in your notes what changed at which widths, and anything you left for the designer to decide. When you report it done, Pilot runs the width check once more: problems come back to you once, as a follow-up.`,
     "",
     several > 1
       ? `Change only these elements and what their layout needs (their containers, their children). ${firstChecked()}`
       : "Change only this element and what its layout needs (its container, its children).",
     "",
-    sharedCode(),
-    "",
+    ...(hasLookAlikes(changeSet) ? [sharedCode(), ""] : []),
     PROJECT_CODE,
   );
   return `${lines.join("\n")}\n`;
@@ -636,7 +652,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
       COMMENT_WINS,
       "",
       "Guidelines:",
-      ...editGuidelines(),
+      ...editGuidelines(hasLookAlikes(changeSet)),
     );
     edits.forEach((edit, index) => lines.push("", ...formatEdit(edit, index + 1).map((l) => (l.startsWith("## ") ? `#${l}` : l))));
     lines.push(...fileTokenLines(changeSet.fileTokens));
@@ -661,12 +677,13 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
     "- **What you make holds up at every width:** a phone (375px) and each of the page's breakpoints, the way the project already does responsive (rows that wrap or stack, widths that shrink, nothing fixed wider than a phone). Pilot measures what you add at those widths when you're done.",
     `- ${PROJECT_CODE}`,
     several > 1 ? "- Change only what the comment is about, on each of these elements." : "- Change only what the comment is about.",
-    `- ${sharedCode()}`,
+    ...(hasLookAlikes(changeSet) ? [`- ${sharedCode()}`] : []),
     "- **A question, not a change:** answer it, and change nothing.",
     "- **Elements you add that won't show on the page as it is now** (empty, or shown only in a state: a closed menu's items, a tooltip on hover, a closed dialog): say in your reply what makes them show. Pilot offers the designer a button that selects what you added.",
-    latest?.skill
-      ? "- **Your notes are your reply in the designer's thread:** reply as the skill says (findings, a report, options to pick from), as long as it needs to be. Markdown shows (lists, bold, inline `code`, code blocks); headings show as bold lines."
-      : "- **Your notes are your reply in the designer's thread, a small chat box for quick design back-and-forth:** keep it concise, like a chat message: what you changed, or your answer, or what you need from them, in a few short sentences at most. No headings, and not a report: the designer sees the result on the page.",
+    // Without a skill, how the notes read is said once, at the end (the run's footer, NOTES_STYLE).
+    ...(latest?.skill
+      ? ["- **Your notes are your reply in the designer's thread:** reply as the skill says (findings, a report, options to pick from), as long as it needs to be. Markdown shows (lists, bold, inline `code`, code blocks); headings show as bold lines."]
+      : []),
   );
   return `${lines.join("\n")}\n`;
 }

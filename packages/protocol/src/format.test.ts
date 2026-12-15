@@ -35,6 +35,15 @@ describe("formatPrompt", () => {
     expect(prompt).toContain("whatever it uses (Tailwind, CSS or Sass modules, StyleX");
     expect(prompt).toContain("First look at how each element's component is styled");
     expect(prompt).toContain("no new `!important` (keep the ones the project has)");
+    // The look-alikes rule only with look-alikes: here none, so it isn't said.
+    expect(prompt).not.toContain("**Look-alikes left out:**");
+  });
+
+  it("the look-alikes rule only when an element has look-alikes, or the job has every copy", () => {
+    const first = changeSet.edits[0] as ChangeSet["edits"][number];
+    const prompt = formatPrompt({ ...changeSet, edits: [{ ...first, target: { ...first.target, lookAlikes: 3 } }] });
+    expect(prompt).toContain("**Look-alikes left out:**");
+    expect(formatPrompt({ ...changeSet, edits: [{ ...first, target: { ...first.target, everyCopy: {} } }] })).toContain("**Every copy in the job:**");
     // One question per job: several shared components with some copies changed are asked about together.
     expect(prompt).toContain("ask one question naming each in **bold** (\"Changed only the ones you changed: every **PlanCard** and **FeatureCard** too?\")");
     // Said as what the designer did: a comment's or a task's element is "this one", their edits "the ones you changed".
@@ -409,7 +418,8 @@ describe("formatPrompt", () => {
       { ...changeSet, edits: [], request: { kind: "props", target, breakpoints: [], component: "Card", current: {} } },
     ];
     for (const set of sets) expect(formatPrompt(set)).not.toMatch(/pilot_(done|check_widths|wait_for_edits)/);
-    expect(formatPrompt(changeSet)).toContain("your reply's `pilot` block");
+    const first = changeSet.edits[0] as ChangeSet["edits"][number];
+    expect(formatPrompt({ ...changeSet, edits: [{ ...first, target: { ...first.target, lookAlikes: 2 } }] })).toContain("your reply's `pilot` block");
     expect(formatPrompt(sets[1] as ChangeSet)).toMatch(/Check every width\*\*: work out from the code/);
     expect(formatPrompt(sets[1] as ChangeSet)).toContain("Pilot runs the width check once more");
     expect(formatPrompt(sets[3] as ChangeSet)).toContain("ask (the question in your reply's `pilot` block)");
@@ -459,10 +469,8 @@ describe("formatPrompt", () => {
     expect(text).toContain("- **Designer:** Make it the brand green");
     expect(text).toContain("- **You:** Done: text-brand.");
     expect(text).toContain("seen at 1440x900");
-    expect(text).toContain("Your notes are your reply in the designer's thread");
-    // Concise, like a chat message: not one sentence.
-    expect(text).toContain("keep it concise, like a chat message");
-    expect(text).not.toMatch(/keep it to one short sentence|120 characters/);
+    // How the notes read is said once, at the end of a run's prompt (its footer, NOTES_STYLE), not here too.
+    expect(text).not.toContain("Your notes are your reply");
     // Unclear, or already done: ask at once in the notes (the `pilot` block stays for the shared-code question), never search for the meaning.
     expect(text).toContain("**Unclear, or already done:**");
     expect(text).toContain("ask them in your notes, in one short sentence naming the options");
@@ -593,7 +601,7 @@ describe("formatPrompt", () => {
     const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
     const other = { ...target, selector: "section.cta > h2", path: "main > section.cta > h2", tag: "h2", text: "Start now" };
     const thread = [{ from: "designer" as const, text: "Same size", at: "" }];
-    const comment = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, others: [other], thread, breakpoints: [] } });
+    const comment = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target: { ...target, lookAlikes: 4 }, others: [other], thread, breakpoints: [] } });
     expect(comment).toContain("a comment on the 2 elements below");
     expect(comment).toContain("## The elements (2)\n\n### 1. `main > section.hero > h1`");
     expect(comment).toContain("### 2. `main > section.cta > h2`\n\n- Selector: `section.cta > h2`");
