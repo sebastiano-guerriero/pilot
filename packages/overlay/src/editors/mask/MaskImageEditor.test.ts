@@ -257,3 +257,32 @@ describe("mask: the type select's icons", () => {
     expect(iconOf("padding-only")).toBe(iconOf("border-only").replace("border-only", "padding-only"));
   });
 });
+
+describe("mask: from-opacity and to-opacity", () => {
+  const typeIn = (label: string, text: string) => {
+    const input = container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    act(() => input.focus());
+    act(() => {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+  };
+
+  it("rows of their own under from and to, empty at the usual ends; typed, the stop's color carries it; typed back, it's black to transparent", () => {
+    mount();
+    add();
+    expect(panel()?.textContent).toContain("from-opacity");
+    expect(panel()?.textContent).toContain("to-opacity");
+    expect((container.querySelector('input[aria-label="mask to opacity"]') as HTMLInputElement).placeholder).toBe("0%");
+    expect((container.querySelector('input[aria-label="mask from opacity"]') as HTMLInputElement).placeholder).toBe("100%");
+    typeIn("mask to opacity", "30");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black 50%, rgb(0 0 0 / 30%))");
+    typeIn("mask to opacity", "0");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black 50%, transparent)");
+    typeIn("mask from opacity", "80%");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, rgb(0 0 0 / 80%) 50%, transparent)");
+  });
+});

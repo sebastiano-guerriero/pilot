@@ -171,3 +171,28 @@ describe("image: a data URI as the url", () => {
     }
   });
 });
+
+describe("a fade's end opacities", () => {
+  it("an end that isn't fully clear (or a start not fully shown) reads into the fade, and back the same", () => {
+    const end = "linear-gradient(to bottom, black 50%, rgb(0 0 0 / 30%))";
+    expect(parseMask(end)).toEqual([{ type: "linear", direction: "to bottom", angle: "", from: "50%", to: "", toOpacity: "30%" }]);
+    expect(formatMask(parseMask(end) as never)).toBe(end);
+    const both = "radial-gradient(rgb(0 0 0 / 80%) 20%, rgb(0 0 0 / 10%))";
+    expect(parseMask(both)).toEqual([{ type: "radial", at: "center", from: "20%", to: "", fromOpacity: "80%", toOpacity: "10%" }]);
+    expect(formatMask(parseMask(both) as never)).toBe(both);
+  });
+
+  it("the page's other ways: rgba with a fraction, white; usual ends left out; two solid stops aren't a fade", () => {
+    expect(parseMask("linear-gradient(black, rgba(0, 0, 0, 0.25))")?.[0]).toMatchObject({ toOpacity: "25%" });
+    expect(parseMask("linear-gradient(rgb(255 255 255 / 50%), transparent)")?.[0]).toMatchObject({ fromOpacity: "50%" });
+    expect(parseMask("linear-gradient(black, transparent)")?.[0]).not.toHaveProperty("toOpacity");
+    expect(parseMask("linear-gradient(black, black)")?.[0]).toMatchObject({ type: "custom" });
+    expect(parseMask("linear-gradient(black, rgb(255 0 0 / 50%))")?.[0]).toMatchObject({ type: "custom" });
+  });
+
+  it("both edges of an axis stay one mask only with the same opacities", () => {
+    const x = (o: string) => `linear-gradient(to right, black 70%, ${o}), linear-gradient(to left, black 70%, ${o})`;
+    expect(parseMask(x("rgb(0 0 0 / 20%)"))).toHaveLength(1);
+    expect(parseMask("linear-gradient(to right, black 70%, rgb(0 0 0 / 20%)), linear-gradient(to left, black 70%, transparent)")).toHaveLength(2);
+  });
+});

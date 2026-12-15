@@ -7,6 +7,7 @@ import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { tokensFor } from "../../ui/components/TokenMenu/tokens.ts";
 import { declaredOf, isMixed } from "../declared.ts";
+import { useHeldDrag } from "../heldDrag.ts";
 import { useScrub } from "../length/useScrub.ts";
 import { stepField } from "../step.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
@@ -105,7 +106,11 @@ function asType(mask: Mask | "none", type: MaskType): Mask | "none" {
     const url = mask !== "none" && mask.type === "custom" && /^url\(/i.test(mask.text.trim()) ? urlOf(mask.text) : "";
     return { type: "image", url, size: "", position: "", repeat: "" };
   }
-  const stops = mask !== "none" && "from" in mask ? { from: mask.from, to: mask.to } : { from: "50%", to: "" };
+  // A fade keeps its stops and their opacities.
+  const stops =
+    mask !== "none" && "from" in mask
+      ? { from: mask.from, to: mask.to, ...(mask.fromOpacity ? { fromOpacity: mask.fromOpacity } : {}), ...(mask.toOpacity ? { toOpacity: mask.toOpacity } : {}) }
+      : { from: "50%", to: "" };
   if (type === "linear") return { type: "linear", direction: "to bottom", angle: "", ...stops };
   if (type === "radial") return { type: "radial", at: "center", ...stops };
   return { type: "custom", text: mask === "none" ? "" : maskLayers(mask).join(", ") };
@@ -223,6 +228,52 @@ function MaskRows({
       onRevert?.("mask-composite", gesture);
     },
   });
+  // An end's opacity (from-opacity, to-opacity): a percentage, 0–100, its usual (100% at from, 0% at to) shown when
+  // it's not set; typed at the usual, it's unset again (the fade written black to transparent).
+  const heldFrom = useHeldDrag();
+  const heldTo = useHeldDrag();
+  const opacityRow = (stop: "from" | "to") => {
+    if (mask === "none" || !("from" in mask)) return null;
+    const key = stop === "from" ? "fromOpacity" : "toOpacity";
+    const usual = stop === "from" ? 100 : 0;
+    const held = stop === "from" ? heldFrom : heldTo;
+    const current = mask[key] ?? "";
+    const numberOf = (text: string) => {
+      const m = /^(\d*\.?\d+)\s*%?$/.exec(text.trim());
+      return m ? Math.min(100, Math.max(0, Number(Number(m[1]).toFixed(2)))) : null;
+    };
+    const set = (n: number | null, gesture?: object) => {
+      const next = n === null || n === usual ? "" : `${n}%`;
+      if (next === current) return;
+      const { [key]: _, ...rest } = mask;
+      onUpdate(next ? { ...rest, [key]: next } : (rest as Mask), gesture);
+    };
+    const start = (text: string) => numberOf(text) ?? usual;
+    return (
+      <PropertyRow label={`${stop}-opacity`}>
+        <PropertyInputText
+          value={current}
+          label={`mask ${stop} opacity`}
+          placeholder={`${usual}%`}
+          onCommit={(text) => {
+            if (!text.trim()) return set(null);
+            const n = numberOf(text);
+            if (n !== null) set(n);
+          }}
+          onStep={(delta, text, gesture) => set(Math.min(100, Math.max(0, start(text) + delta)), gesture)}
+          onScrub={(steps, startText, gesture) => {
+            const from = start(startText);
+            const { offset, overflow } = held(gesture, steps, from, 1, 0, 100);
+            if (offset === 0) {
+              onRevert?.(PROPERTY, gesture);
+              onRevert?.("mask-composite", gesture);
+            } else set(from + offset, gesture);
+            return overflow;
+          }}
+        />
+      </PropertyRow>
+    );
+  };
   const stopRow = (stop: "from" | "to", placeholder: string) => {
     if (mask === "none" || !("from" in mask)) return null;
     return (
@@ -340,7 +391,9 @@ function MaskRows({
         </>
       )}
       {stopRow("from", "0%")}
+      {opacityRow("from")}
       {stopRow("to", "100%")}
+      {opacityRow("to")}
       {mask !== "none" && mask.type === "custom" && (
         <PropertyRow label="value">
           <PropertyInputText

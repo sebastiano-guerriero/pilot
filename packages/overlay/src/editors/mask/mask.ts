@@ -43,9 +43,19 @@ export interface ImageOptions {
   repeat: string;
 }
 
+/**
+ * How opaque a fade is at each end ("30%"), when it isn't the usual: fully shown at `from` (100%), gone at `to`
+ * (0%). Left out at those: a fade written `black` to `transparent` (the owner's ask, 2026-12-15: a fade that doesn't
+ * end fully clear).
+ */
+export interface StopOpacities {
+  fromOpacity?: string;
+  toOpacity?: string;
+}
+
 export type Mask =
-  | { type: "linear"; direction: Direction; angle: string; from: string; to: string }
-  | { type: "radial"; at: Position; from: string; to: string }
+  | ({ type: "linear"; direction: Direction; angle: string; from: string; to: string } & StopOpacities)
+  | ({ type: "radial"; at: Position; from: string; to: string } & StopOpacities)
   | ({ type: "image"; url: string } & ImageOptions)
   | { type: BoxMaskType }
   | { type: "custom"; text: string };
@@ -153,12 +163,34 @@ const OPPOSITE: Record<string, [string, Direction]> = {
 
 function axisOf(a: Mask, b: Mask): Direction | null {
   if (a.type !== "linear" || b.type !== "linear" || a.from !== b.from || a.to !== b.to) return null;
+  if (a.fromOpacity !== b.fromOpacity || a.toOpacity !== b.toOpacity) return null;
   const pair = OPPOSITE[a.direction];
   return pair && pair[0] === b.direction ? pair[1] : null;
 }
 
 const OPAQUE = /^(black|white|#000(000)?(ff)?|#fff(fff)?(ff)?)$/i;
 const CLEAR = /^transparent$/i;
+
+/**
+ * A stop color's opacity, as a percentage ("30%"): opaque black or white is 100%, transparent 0%, and black or white
+ * with an alpha (`rgb(0 0 0 / 30%)`, `rgba(0, 0, 0, 0.3)`) its alpha. Null for any other color: not a fade Pilot reads.
+ */
+function opacityOf(color: string): string | null {
+  if (OPAQUE.test(color)) return "100%";
+  if (CLEAR.test(color)) return "0%";
+  const m = /^rgba?\(\s*(0|255)[\s,]+\1[\s,]+\1\s*[/,]\s*([\d.]+)(%?)\s*\)$/i.exec(color);
+  if (!m) return null;
+  const n = m[3] ? Number(m[2]) : Number(m[2]) * 100;
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? `${Number(n.toFixed(2))}%` : null;
+}
+
+/** A stop's color for an opacity: `black` and `transparent` at the usual, else black with that alpha. */
+function stopColor(opacity: string | undefined, usual: "black" | "transparent"): string {
+  if (!opacity) return usual;
+  if (opacity === "100%") return "black";
+  if (opacity === "0%") return "transparent";
+  return `rgb(0 0 0 / ${opacity})`;
+}
 
 /** One gradient layer, when it's a fade Pilot writes; null otherwise. */
 function parseLayer(layer: string): Mask | null {
@@ -170,22 +202,32 @@ function parseLayer(layer: string): Mask | null {
   const stops = args.slice(-2);
   const lead = args.slice(0, -2);
   if (stops.length !== 2 || lead.length > 1) return null;
-  const [opaque, clear] = stops.map((s) => splitTopLevel(s, " ")) as [string[], string[]];
-  if (!OPAQUE.test(opaque[0] ?? "") || !CLEAR.test(clear[0] ?? "") || opaque.length > 2 || clear.length > 2) return null;
-  const from = opaque[1] ?? "";
-  const to = clear[1] ?? "";
+  const [start, end] = stops.map((s) => splitTopLevel(s, " ")) as [string[], string[]];
+  if (start.length > 2 || end.length > 2) return null;
+  const startOpacity = opacityOf(start[0] ?? "");
+  const endOpacity = opacityOf(end[0] ?? "");
+  if (startOpacity === null || endOpacity === null) return null;
+  // Two solid stops aren't a fade (a box mask's layers, linear-gradient(black, black)).
+  if (startOpacity === endOpacity) return null;
+  const from = start[1] ?? "";
+  const to = end[1] ?? "";
+  // The opacities that aren't the usual, kept on the mask (StopOpacities).
+  const opacities: StopOpacities = {
+    ...(startOpacity !== "100%" ? { fromOpacity: startOpacity } : {}),
+    ...(endOpacity !== "0%" ? { toOpacity: endOpacity } : {}),
+  };
   const first = lead[0]?.toLowerCase();
   if (m[1]?.toLowerCase() === "linear") {
-    if (!first) return { type: "linear", direction: "to bottom", angle: "", from, to };
+    if (!first) return { type: "linear", direction: "to bottom", angle: "", from, to, ...opacities };
     const side = normalizeSide(first);
-    if (side) return { type: "linear", direction: side, angle: "", from, to };
+    if (side) return { type: "linear", direction: side, angle: "", from, to, ...opacities };
     // An angle (45deg, 0.25turn, var(--a)): anything else that isn't a stop.
-    return { type: "linear", direction: "angle", angle: lead[0] as string, from, to };
+    return { type: "linear", direction: "angle", angle: lead[0] as string, from, to, ...opacities };
   }
-  if (!first) return { type: "radial", at: "center", from, to };
+  if (!first) return { type: "radial", at: "center", from, to, ...opacities };
   const at = /^at (.+)$/.exec(first);
   const position = at ? normalizePosition(at[1] as string) : null;
-  return position ? { type: "radial", at: position, from, to } : null;
+  return position ? { type: "radial", at: position, from, to, ...opacities } : null;
 }
 
 /** `to right top` as the list names it (`to top right`); null for anything else. */
@@ -210,9 +252,9 @@ function normalizePosition(text: string): Position | null {
   return [vertical, horizontal].filter(Boolean).join(" ") as Position;
 }
 
-/** The fade's stops: opaque at `from`, clear at `to` (none: the gradient's own ends). */
-function stops(from: string, to: string): string {
-  return `black${from ? ` ${from}` : ""}, transparent${to ? ` ${to}` : ""}`;
+/** The fade's stops: opaque at `from`, clear at `to` (none: the gradient's own ends), or as opaque as each says. */
+function stops(from: string, to: string, { fromOpacity, toOpacity }: StopOpacities = {}): string {
+  return `${stopColor(fromOpacity, "black")}${from ? ` ${from}` : ""}, ${stopColor(toOpacity, "transparent")}${to ? ` ${to}` : ""}`;
 }
 
 /** A mask's CSS: one layer, or two for both edges of an axis (as Tailwind's mask-x). */
@@ -221,9 +263,9 @@ export function maskLayers(mask: Mask): string[] {
   if (mask.type === "image") return [urlText(mask.url)];
   if (mask.type === "custom") return mask.text.trim() ? [mask.text.trim()] : [];
   if (mask.type === "radial") {
-    return [`radial-gradient(${mask.at === "center" ? "" : `at ${mask.at}, `}${stops(mask.from, mask.to)})`];
+    return [`radial-gradient(${mask.at === "center" ? "" : `at ${mask.at}, `}${stops(mask.from, mask.to, mask)})`];
   }
-  const fade = (direction: string) => `linear-gradient(${direction}, ${stops(mask.from, mask.to)})`;
+  const fade = (direction: string) => `linear-gradient(${direction}, ${stops(mask.from, mask.to, mask)})`;
   if (mask.direction === "left and right") return [fade("to right"), fade("to left")];
   if (mask.direction === "top and bottom") return [fade("to bottom"), fade("to top")];
   if (mask.direction === "angle") return [fade(mask.angle.trim() || "180deg")];
