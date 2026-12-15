@@ -6,13 +6,13 @@
 // `background-color` is the tint (make it translucent), its border and shadow stay its own. Take `--glass`
 // away (or set it to `none`) and the element is back as it was.
 //
-// How it bends what's behind:
-// - Chromium: `backdrop-filter: url(#filter)`, the live page itself.
-// - Safari, Firefox (no SVG filters in backdrop-filter): a copy of what's behind (the nearest ancestor that
-//   paints a background, cloned), laid inside the element under its content and bent with `filter: url()`.
-//   The copy follows the page, in step: its changes, scrolls, animations, videos, canvases and form fields'
-//   values. Iframes are left out; the caret and the focus ring don't show in it.
-// Both use the same SVG filter and the same displacement map, made here for each element's size and corners.
+// How it bends what's behind, in every browser: a copy of what's behind (the nearest ancestor that paints a
+// background, cloned), laid inside the element under its content and bent with `filter: url()`, an SVG filter
+// and a displacement map made here for each element's size and corners. The copy follows the page, in step:
+// its changes, scrolls, animations, videos, canvases and form fields' values. Iframes are left out; the caret
+// and the focus ring don't show in it. Chromium could bend the live page itself (`backdrop-filter: url()`;
+// Safari and Firefox can't), but that also bends what the glass paints (its background, ring and shadow), and
+// the glass would look different per browser: kept to compare, with `?glass=live` (LIVE, below).
 
 (() => {
   if (typeof window === 'undefined' || window.liquidGlass) return;
@@ -1600,6 +1600,18 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     // a scrolled container behind the glass scrolls its copy too
     if (!LIVE) document.addEventListener('scroll', () => glasses.forEach((glass) => glass.syncScroll()), { capture: true, passive: true });
 
+    // Safari: a state the page's CSS follows changed (the pointer over an element or off it, a press, focus).
+    // Its copies have no transitions, and match the new state at once: a hover's light behind the glass jumped
+    // to where the hover puts it, and back on leaving, for the few frames until the page's animations were read
+    // again (every 100ms). They're read in this frame instead (`tick`), the transition found and its first value
+    // written on the copy before Safari paints (a hover's lift blinked, 2026-12-15).
+    let statesChanged = false;
+    if (WEBKIT && !LIVE) {
+      for (const type of ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'focusin', 'focusout']) {
+        document.addEventListener(type, () => (statesChanged = true), { capture: true, passive: true });
+      }
+    }
+
     // videos and canvases into the copies: the probe (prepare) changes width every frame there's something to draw
     let flip = false;
 
@@ -1625,6 +1637,11 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         plans.forEach(([glass, next]) => glass.markOver(next));
       }
       glasses.forEach((glass) => glass.update(now));
+      if (statesChanged) {
+        statesChanged = false;
+        animationsReadAt = -Infinity;
+        glasses.forEach((glass) => (glass.animationsDue = true));
+      }
       const due = [...glasses.values()].filter((glass) => glass.animationsDue);
       if (due.length) {
         due.forEach((glass) => (glass.animationsDue = false));
