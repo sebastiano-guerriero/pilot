@@ -115,6 +115,10 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
 
   const mapCanvas = document.createElement('canvas');
   const MAX_MAP = 1024;
+  /** The map's pixels per px of the glass, at most: a screen's 2, times a zoom. */
+  const MAX_DENSITY = 8;
+  /** The screen's pixels per px, up to 2: a phone's 3 cost more than it showed. */
+  const screenDensity = () => Math.min(2, window.devicePixelRatio || 1);
   const INDEX = 1.5;
   const SAMPLES = 128;
   // The rim's surface: its height at a point across it (0 at the edge, 1 where the flat middle starts).
@@ -193,7 +197,10 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
    * slower: it draws the image again every frame, and that was the whole region instead of the glass.)
    */
   function makeMap(width, height, o) {
-    const density = Math.min(2, window.devicePixelRatio || 1);
+    // as many map pixels as the screen shows of the glass: its own px times the screen's density and the
+    // page's scale (Pilot's zoom). Drawn for the page at 100%, a glass zoomed in showed each as a block, and a
+    // steep rim broke into grain
+    const density = Math.min(MAX_DENSITY, screenDensity() * (o.scale || 1));
     const fit = Math.min(density, MAX_MAP / Math.max(width, height));
     const mw = Math.max(2, Math.round(width * fit));
     const mh = Math.max(2, Math.round(height * fit));
@@ -337,9 +344,13 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       `<feImage href="${map}" x="${place.lens.x}" y="${place.lens.y}" width="${place.lens.width}" height="${place.lens.height}" preserveAspectRatio="none" result="lens"/>`,
       `<feComposite in="lens" in2="neutral" operator="over" result="full"/>`,
       `<feColorMatrix in="full" type="matrix" values="${ax} 0 0 0 ${0.5 * (1 - ax)}  0 ${ay} 0 0 ${0.5 * (1 - ay)}  0 0 1 0 0  0 0 0 1 0" result="map"/>`,
-      // how far each point is moved, as an alpha: 0 where nothing moves, 1 soon after
+      // whether a point is moved, as an alpha: 0 where nothing moves (the map's 128, or 127 rounded the other
+      // way: a step of 1/255 from the middle each), 1 from about 3 steps, a fraction of a px. Every moved point
+      // is taken from the softened copy: Chrome and Firefox pick the nearest pixel of what's behind, never a
+      // blend, and over a steep gradient (a light's soft edge) a point moved by a little broke into grain.
+      // Safari blends them: there, as before, only what's moved by a quarter of the most (6% faster)
       `<feComponentTransfer in="full" result="away"><feFuncR type="table" tableValues="1 0 1"/><feFuncG type="table" tableValues="1 0 1"/></feComponentTransfer>`,
-      `<feColorMatrix in="away" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4 4 0 0 0" result="rim"/>`,
+      `<feColorMatrix in="away" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${WEBKIT ? '4 4 0 0 0' : '40 40 0 0 -0.32'}" result="rim"/>`,
       displace(sharp, scale, 'still'),
     );
     if (o.dispersion > 0) {
@@ -357,7 +368,11 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       parts.push(displace('soft', scale, 'flowing'));
     }
     parts.push(
-      `<feComposite in="flowing" in2="rim" operator="in" result="edge"/>`,
+      // and smoothed after the bend, by half a px: the spots it picks jump by a px from one point to the next
+      // (smoothing the copy before the bend, even by 5px, left it).
+      // Not in Safari, which blends them already (and filters on the processor: the lab ran 5% slower)
+      ...(WEBKIT ? [] : [`<feGaussianBlur in="flowing" stdDeviation="${fx(0.5)} ${fy(0.5)}" result="smoothed"/>`]),
+      `<feComposite in="${WEBKIT ? 'flowing' : 'smoothed'}" in2="rim" operator="in" result="edge"/>`,
       // the rim over the middle: the same as rim plus what the rim leaves of the middle, in one step less
       `<feComposite in="edge" in2="still" operator="over" result="bent"/>`,
     );
@@ -1236,6 +1251,9 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // Copy: the window around the glass is filtered, the copy in it placed where the original is; the lens
       // is the glass's spot in the window. A move only moves the copy in it.
       let lens = { x: 0, y: 0, width, height };
+      // how much the page is scaled at the glass (Pilot's zoom): what's measured on screen is divided by it, and
+      // the map is drawn that much finer
+      let scale = LIVE ? scaleOf(this.element, own) : 1;
       if (!LIVE) {
         const frame = [reach, width, height].join('|');
         if (frame !== this.frame) {
@@ -1243,7 +1261,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
           Object.assign(this.window.style, { left: `${-reach}px`, top: `${-reach}px`, width: `${width + 2 * reach}px`, height: `${height + 2 * reach}px` });
         }
         // measured on screen, placed in the glass's own px: divided by how much the page is scaled there
-        const scale = scaleOf(this.layer, layerBox);
+        scale = scaleOf(this.layer, layerBox);
         const sourceBox = this.source.getBoundingClientRect();
         const left = Math.round((sourceBox.left - layerBox.left) / scale) + reach;
         const top = Math.round((sourceBox.top - layerBox.top) / scale) + reach;
@@ -1285,7 +1303,10 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // from the box's corner to past the lens, by as far as the filter reaches
       const region = { width: lens.x + width + reach, height: lens.y + height + reach };
 
-      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow].join('|');
+      // the map's density in steps (a zoom's steps, a screen's): redrawn when it changes by a quarter, not on every
+      // frame of a zoom gesture
+      const density = Math.round(Math.min(MAX_DENSITY, screenDensity() * scale) * 4) / 4;
+      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, density].join('|');
       // The map again (a setting it holds changed: a field dragged, a transition): every frame while it's cheap
       // (a button, a card: an angle or a stroke transitioned glides), else at most every MAP_EVERY ms (a large
       // panel's took a frame's worth; drawn every frame, the page stuttered). Its cost is timed each time.
@@ -1294,7 +1315,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const start = performance.now();
         this.mapKey = mapKey;
         this.mapAt = now;
-        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow });
+        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, scale: density / screenDensity() });
         this.filterKey = '';
         this.mapCost = performance.now() - start;
         mapSpent += this.mapCost;

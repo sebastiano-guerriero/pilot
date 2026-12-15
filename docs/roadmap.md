@@ -149,7 +149,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] The lab: kube.io's refraction (a squircle rim, a lip, the light on the rim), through a copy of the background kept in step with the page in every browser (its changes, scrolls, animations, videos, canvases and form fields)
   - [x] The Pilot side, first part: the glass row in Effects (the owner's design: +, a chip, a panel of the settings), Pilot's own copy of the script for the preview, the prompt asking for the `usepilot-glass` package, Pilot's page reads clear of the script's elements
   - [ ] A glass's copy of what's behind matches the page's selectors too (the copy of a card inside it is a `.card`): Pilot's selectors still come out unique (they climb past it), but what counts a rule's elements (a removal's "matches 3 elements") would count the copies; leave out what's inside the script's elements there
-  - [ ] The Pilot side, then: the package published (its name to settle), the check after a job that the project runs its own copy (not Pilot's), its stuck cases
+  - [ ] The Pilot side, then: the package published (as `usepilot-glass`: the owner's call, 2026-12-15, beside `usepilot`), the check after a job that the project runs its own copy (not Pilot's), its stuck cases
   - [ ] Iframes behind the glass (later): the copy can't show one from another site (browsers don't let a page read its pixels), so it's left out and the iframe disappears behind the glass. Planned: the real iframe through a hole in the copy, unbent (frosted and saturated with `backdrop-filter`, every browser), and bent in Chrome's live mode. Rejected: loading it a second time in the copy (not in step with it, and a second visit to its site)
   - [ ] Not shown in the copy: the caret, a selection and the focus ring (it can't take the focus), and a file field's file
   - [x] Glass in Safari over animations: the copy takes the page's animated values each frame instead of animating (Safari dropped the filter over any animation), and each glass is a layer of its own (a change anywhere on the page filtered every glass again)
@@ -162,6 +162,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [ ] A line along the rim on an Android phone, from the far side of the glass's surroundings (a lime line from the row below a glass near a list's top edge): not seen on a Mac, in Chrome's software or GPU drawing; an invisible fill around the glass didn't fix it
   - [x] A glass near a scrolling box's edge no longer makes it scroll sideways
   - [x] Glass in a scaled page (Pilot's zoom, a page scaling an ancestor): the copy measured on screen is placed and sized in the page's own px (`scaleOf()`), so it looks the same at any zoom. Placed with the screen's numbers, it landed that many times too far and too large
+  - [x] No grain where the bend moves a soft gradient (a light's edge behind a small button) in Chrome and Firefox, at 100% and zoomed in: moved points smoothed by half a pixel after the bend, and the map drawn as fine as the zoomed glass shows
 
 ## Handoff
 
