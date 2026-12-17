@@ -143,6 +143,8 @@
     padding: 12px 16px;
     line-height: 1.2;
     color: var(--plt-color-contrast-low);
+    /* No word alone on its last line, as the dialog's footer. */
+    text-wrap: pretty;
 
     &:after {
       content: '';

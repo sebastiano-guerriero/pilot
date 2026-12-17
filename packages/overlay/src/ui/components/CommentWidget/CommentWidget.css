@@ -944,6 +944,8 @@
     color: var(--plt-color-contrast-low);
     /* The property dialog footer's size: Pilot's base text (the box's own is 12px). */
     font-size: var(--plt-text-base);
+    /* As every footer: no word alone on a last line, should its text wrap. */
+    text-wrap: pretty;
   }
 
   /* A taller target than its text (8px above and below), without moving

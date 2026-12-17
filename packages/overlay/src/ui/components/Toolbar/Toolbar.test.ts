@@ -165,6 +165,50 @@ describe("Toolbar", () => {
     expect(jobs()?.textContent).toBe("1");
   });
 
+  it("a reply as the last job ends: the jobs button leaves as the comments button arrives, in place", () => {
+    vi.useFakeTimers();
+    const slotOf = (sel: string) => container.querySelector(sel)?.closest(".slot");
+    draw({ pending: 1, attention: 0 } as Partial<typeof props>);
+    draw({ pending: 0, attention: 1 } as Partial<typeof props>);
+    expect(slotOf(".jobs")?.hasAttribute("data-leaving")).toBe(true);
+    expect(slotOf('[aria-label^="Comments"]')?.hasAttribute("data-leaving")).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(jobs()).toBeNull();
+  });
+
+  it("a reply while the jobs button waits after the last job: it leaves then, not later", () => {
+    vi.useFakeTimers();
+    draw({ pending: 1, attention: 0 } as Partial<typeof props>);
+    draw({ pending: 0, attention: 0 } as Partial<typeof props>);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(false);
+    draw({ pending: 0, attention: 1 } as Partial<typeof props>);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(jobs()).toBeNull();
+  });
+
+  it("comments already there when the last job ends: the jobs button still waits (a job may hand over to the next)", () => {
+    vi.useFakeTimers();
+    draw({ pending: 1, attention: 1 } as Partial<typeof props>);
+    draw({ pending: 0, attention: 1 } as Partial<typeof props>);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(false);
+    draw({ pending: 1, attention: 1 } as Partial<typeof props>);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(jobs()?.textContent).toBe("1");
+  });
+
   it("there when the toolbar opens with jobs running (a reload): no arrival; one arriving later grows in", () => {
     vi.useFakeTimers();
     draw({ pending: 1 });

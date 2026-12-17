@@ -130,12 +130,23 @@ export function Toolbar({
   // Each button past Select comes only while there's something for it, and goes with an exit animation, showing
   // what it last showed (usePresence); the toolbar's width follows (Toolbar.css, .slot). Jobs leave once none has run
   // for IDLE_MS: one job handing over to the next (a follow-up, a comment queued after edits) can leave none for a moment.
-  const comments = usePresence(attention > 0 || alerts.comment ? { count: attention, alert: alerts.comment } : null);
+  const commentsWanted = attention > 0 || !!alerts.comment;
+  const comments = usePresence(commentsWanted ? { count: attention, alert: alerts.comment } : null);
+  // The render the comments button arrives in: a job's reply shows as its loader goes (the element's comment icon
+  // waits for it, cornerMarks), so the comments button comes as the last job ends.
+  const hadComments = useRef(commentsWanted);
+  const commentsArrive = commentsWanted && !hadComments.current;
+  useEffect(() => {
+    hadComments.current = commentsWanted;
+  });
   // Sent, Send leaves at once, in the frame the jobs button arrives: one shrinks as the other grows, in place, the
   // toolbar's width unchanged (the owner's call, 2026-12-17: before, Send stayed, disabled, for its "Sent", and left
   // 1.5s later, two changes of width for one send). It stays only with something left to send, or an alert.
   const send = usePresence(canSend || sendCount > 0 || alerts.send ? { count: canSend ? sendCount : 0 } : null);
-  const jobs = usePresence(pending > 0 ? pending : null, IDLE_MS);
+  // Then the jobs button doesn't linger: it leaves in that render, one shrinking as the other grows, in place, the
+  // toolbar's width unchanged (the owner's call, 2026-12-17: the comments button came, then the jobs button went
+  // IDLE_MS later, two changes of width for one reply).
+  const jobs = usePresence(pending > 0 ? pending : null, IDLE_MS, commentsArrive);
   // Where "Sent" (or what the send said) shows for a moment: on Send if it stays, else on the jobs button.
   const doneOn = !done ? null : send && !send.leaving ? "send" : jobs && !jobs.leaving ? "jobs" : null;
 
@@ -400,10 +411,11 @@ function ariaShortcut(shortcut: string): string {
 
 /**
  * A toolbar button that comes and goes: `value` while there's something for it, null when not. It stays through its
- * exit animation (LEAVE_MS), showing its last value, after `linger` ms with nothing (the jobs button: IDLE_MS).
+ * exit animation (LEAVE_MS), showing its last value, after `linger` ms with nothing (the jobs button: IDLE_MS), or
+ * at once in a render with `leaveNow` (another button arriving: they swap in place).
  * There when the toolbar opens (`still`: after a reload, which the agent's edit can cause), it doesn't arrive again.
  */
-function usePresence<T>(value: T | null, linger = 0): { value: T; leaving: boolean; still?: boolean } | null {
+function usePresence<T>(value: T | null, linger = 0, leaveNow = false): { value: T; leaving: boolean; still?: boolean } | null {
   const [shown, setShown] = useState<{ value: T; leaving: boolean; still?: boolean } | null>(value === null ? null : { value, leaving: false, still: true });
   const present = value !== null;
   useEffect(() => {
@@ -412,13 +424,19 @@ function usePresence<T>(value: T | null, linger = 0): { value: T; leaving: boole
       return;
     }
     if (!shown) return;
+    const gone = () => setTimeout(() => setShown(null), LEAVE_MS);
+    // Already leaving (this runs again as `leaveNow` goes back off): only its removal, which the rerun cleared.
+    if (shown.leaving) {
+      const timer = gone();
+      return () => clearTimeout(timer);
+    }
     const leave = () => {
       setShown((current) => current && { ...current, leaving: true, still: false });
-      return setTimeout(() => setShown(null), LEAVE_MS);
+      return gone();
     };
     // With no linger, it starts leaving in the same render as what arrives meanwhile (a send: Send out, jobs in).
-    let timer = linger ? setTimeout(() => (timer = leave()), linger) : leave();
+    let timer = linger && !leaveNow ? setTimeout(() => (timer = leave()), linger) : leave();
     return () => clearTimeout(timer);
-  }, [present, value === null ? null : JSON.stringify(value)]);
+  }, [present, value === null ? null : JSON.stringify(value), leaveNow]);
   return shown;
 }
