@@ -18,7 +18,7 @@ import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
 import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { focusablesIn } from "../../focusable.ts";
-import { draggedSpot, forgetDragged, rememberDragged, rememberHeight, resizedHeight } from "../../panelSpot.ts";
+import { draggedSpot, forgetDragged, keptSpot, rememberDragged, rememberHeight, rememberLifted, resizedHeight } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { px } from "../../px.ts";
 import { type Box, panelRoom, toolbarBox } from "../../toolbarSpot.ts";
@@ -160,8 +160,13 @@ export interface WidthPick {
 export const GAP = 8;
 /** How long a change (↑/↓, Enter, a pick) is looked at with the page's highlights hidden, when its editor clears the view (clearsView()), in ms. */
 export const CHANGE_SHOWN_MS = 1000;
-/** The shortest the dialog can be resized to: the search, a few rows and the footer. */
-export const MIN_HEIGHT = 200;
+/**
+ * The panel's least height, on both tabs: what it needs below its top, or it opens higher (dialogPosition), and the
+ * shortest it can be resized to. One for Design and Chat, whatever each shows, so switching between them never moves
+ * the panel (the owner's rule, 2026-12-17: Chat, needing more room than the search alone, opened higher than Design).
+ * Chat's writing area and some of its thread, a chip in it: about 300px.
+ */
+export const MIN_HEIGHT = 300;
 
 /**
  * The dialog next to the selected element. It starts with only the search
@@ -447,12 +452,9 @@ export function PropertyDialog({
     searchRef.current?.focus();
     searchRef.current?.select();
   };
-  // Esc closed a panel: on to an empty search, for the next property, so a second Esc closes the dialog (the
-  // owner's call, 2026-12-08: popover, then the dialog; two presses, not three).
-  const exitPanel = () => {
-    setQuery("");
-    returnToSearch();
-  };
+  // Esc closed a panel: on to the search, its text kept and selected, to type over or to step back from (the owner's
+  // call, 2026-12-17: emptied, it was strange; before, 2026-12-08, it was emptied so a second Esc closed the dialog).
+  const exitPanel = returnToSearch;
 
   const onSearchKeyDown = (e: KeyboardEvent) => {
     const into = (e.key === "Tab" && !e.shiftKey) || e.key === "Enter";
@@ -537,7 +539,7 @@ export function PropertyDialog({
     if (spot || !ref.current) return;
     // Dragged there with the other tool's panel (the comment box): the same spot (panelSpot.ts).
     const box = beside.isConnected ? toScreen(shownRect(beside), zoom) : anchor;
-    setSpot(draggedSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
+    setSpot(keptSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
   });
   useEffect(() => {
     const repick = () => {
@@ -547,7 +549,7 @@ export function PropertyDialog({
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const kept = spot ?? draggedSpot(beside);
+  const kept = spot ?? keptSpot(beside);
   // Still on screen while the page is zoomed by Pilot, as if dragged where it is (useStillThroughZoom).
   const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
   const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, width, vw, scroll);
@@ -566,7 +568,11 @@ export function PropertyDialog({
     if (!spot) return;
     const shown = magnified(spot, zoom);
     const raised = raisedSpot(shown, { width, height }, { width: vw, height: vh }, scroll, toolbar);
-    if (raised !== shown) setSpot(unmagnified(raised, zoom));
+    if (raised === shown) return;
+    const next = unmagnified(raised, zoom);
+    setSpot(next);
+    // The comment box opens there too (panelSpot.ts).
+    rememberLifted(beside, next);
   }, [height]);
 
   // Dragging the strip along the top edge moves the dialog where the designer
@@ -942,7 +948,7 @@ export interface PanelSize {
   least?: number;
 }
 
-const leastOf = (size: PanelSize) => size.least ?? Math.min(size.height, MIN_HEIGHT);
+const leastOf = (size: PanelSize) => size.least ?? MIN_HEIGHT;
 
 /**
  * Where the dialog is drawn from (PageAnchor): in the page while it's at its

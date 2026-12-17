@@ -12,6 +12,12 @@ interface Dragged {
 }
 
 let dragged: Dragged | null = null;
+/**
+ * Where Pilot moved the panel up to, beside `beside`, when what it shows didn't fit below its spot (raisedSpot in
+ * PropertyDialog.tsx): the other tab opens there too, never back down (the owner's rule, 2026-12-17: switching
+ * between Design and Chat never moves the panel).
+ */
+let lifted: Dragged | null = null;
 
 /** The spot a panel was dragged to beside `beside`, if it was. */
 export function draggedSpot(beside: Element): { left: number; top: number } | null {
@@ -40,7 +46,27 @@ export function rememberHeight(height: number): void {
   resized = height;
 }
 
+/** The spot Pilot moved the panel up to beside `beside`, if it did. */
+export function liftedSpot(beside: Element): { left: number; top: number } | null {
+  return lifted && lifted.beside === beside ? lifted.spot : null;
+}
+
+/**
+ * The panel moved up to `spot` beside `beside` (raisedSpot): kept for both tabs. A spot dragged by hand moves up with
+ * it, still the designer's.
+ */
+export function rememberLifted(beside: Element, spot: { left: number; top: number }): void {
+  if (draggedSpot(beside)) dragged = { beside, spot };
+  else lifted = { beside, spot };
+}
+
+/** The panel's spot for `beside`, kept for both tabs: dragged there, or moved up by Pilot; null for one beside it. */
+export function keptSpot(beside: Element): { left: number; top: number } | null {
+  return draggedSpot(beside) ?? liftedSpot(beside);
+}
+
 /** Back to a spot beside the element: another selection, or a window resize. */
 export function forgetDragged(): void {
   dragged = null;
+  lifted = null;
 }

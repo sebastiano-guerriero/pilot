@@ -42,11 +42,11 @@ function draw(onSend = vi.fn(() => "sent" as const), mentions?: () => MentionOpt
 
 describe("CommentWidget's height", () => {
   it("has a resize strip on its bottom edge, and opens as tall as a panel was resized to, on either tab", () => {
-    rememberHeight(260);
+    rememberHeight(360);
     draw();
     const box = container.querySelector(".comment-widget") as HTMLElement;
     expect(box.querySelector(":scope > .resize-handle")).not.toBeNull();
-    expect(box.style.maxHeight).toBe("260px");
+    expect(box.style.maxHeight).toBe("360px");
   });
 });
 

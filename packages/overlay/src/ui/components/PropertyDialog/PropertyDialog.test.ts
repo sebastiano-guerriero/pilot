@@ -2,12 +2,13 @@
 import type { ElementState, WidthRange } from "@pilot/protocol";
 import type { WidthChip } from "../../../edits/widths.ts";
 import { h, render } from "preact";
-import { useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EDIT_ATTRIBUTE, PREVIEW_ATTRIBUTE } from "../../../dom/preview.ts";
 import { EditHistory } from "../../../edits/history.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../../../editors/types.ts";
+import { PanelExit } from "../PropertyPanel/PropertyPanel.tsx";
 import { MIN_HEIGHT, PropertyDialog, type WidthPick, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow, roomHeight } from "./PropertyDialog.tsx";
 
 // Stub editors: render their id and the values they receive, expose onChange,
@@ -226,6 +227,30 @@ describe("PropertyDialog", () => {
       key(controls.at(-1)!, "Tab");
       // Past its last: on to the next editor (or the search, with none after it).
       expect(ids.length > 1 ? focusedEditors.at(-1) : document.activeElement).toBe(ids.length > 1 ? `${ids[1]}@first` : search());
+    });
+
+    it("a panel closed with Esc (PanelExit): on to the search, its text kept and selected", () => {
+      const opener: PropertyEditor = {
+        id: "shadow",
+        label: "box-shadow",
+        properties: ["box-shadow"],
+        // What a panel does when Esc closes it: the dialog's exit.
+        component: () => {
+          const exit = useContext(PanelExit);
+          return h("button", { class: "stub", onClick: () => exit?.() }, "close");
+        },
+      };
+      act(() => render(h(PropertyDialog, { element, anchor: element.getBoundingClientRect(), editors: [opener], listAll: false, onClose: () => closed++ }), container));
+      type("sha");
+      act(() => (container.querySelector(".stub") as HTMLButtonElement).click());
+      expect(document.activeElement).toBe(search());
+      expect(search().value).toBe("sha");
+      expect([search().selectionStart, search().selectionEnd]).toEqual([0, 3]);
+      // Then as from the search: Esc empties it, the next closes the dialog.
+      key(search(), "Escape");
+      expect(search().value).toBe("");
+      key(search(), "Escape");
+      expect(closed).toBe(1);
     });
 
     it("Esc steps back: editor → search → clear search → close", () => {
@@ -840,14 +865,15 @@ describe("placement", () => {
     expect(dialogPosition(spot, { width: 280, height: 900, least: 900 }, viewport, noScroll).top).toBe(8);
   });
 
-  it("with less than MIN_HEIGHT below, it moves up for that much, and the spot with it: shrinking keeps the top", () => {
+  it("with less than MIN_HEIGHT below, however short it is, it moves up for that much, and the spot with it: shrinking keeps the top", () => {
     const spot = { left: 208, top: 700 };
-    // 500px tall at 700: 92px below, so up to 800 - 8 - 200; the spot moves there.
+    // 500px tall at 700: 92px below, so up to 800 - 8 - MIN_HEIGHT; the spot moves there.
     const raised = raisedSpot(spot, { width: 260, height: 500 }, viewport, noScroll);
     expect(raised).toEqual({ left: 208, top: 800 - 8 - MIN_HEIGHT });
     expect(dialogPosition(spot, { width: 260, height: 500 }, viewport, noScroll).top).toBe(800 - 8 - MIN_HEIGHT);
-    // Shorter than MIN_HEIGHT: only as far up as its own height.
-    expect(dialogPosition(spot, { width: 260, height: 150 }, viewport, noScroll).top).toBe(800 - 8 - 150);
+    // Shorter than MIN_HEIGHT (the search alone): as far up all the same, the panel's least on both tabs, so switching
+    // to Chat (which needs that room) doesn't move it.
+    expect(dialogPosition(spot, { width: 260, height: 50 }, viewport, noScroll).top).toBe(800 - 8 - MIN_HEIGHT);
     // Shrunk to 100px (the / menu): drawn at the raised spot.
     expect(dialogPosition(raised, { width: 260, height: 100 }, viewport, noScroll).top).toBe(800 - 8 - MIN_HEIGHT);
     // Room enough below, however tall: the spot stays.

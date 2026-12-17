@@ -21,7 +21,7 @@ import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 import { GAP, MIN_HEIGHT, type PanelSize, dialogAnchor, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
-import { draggedSpot, forgetDragged, rememberDragged, rememberHeight, resizedHeight } from "../../panelSpot.ts";
+import { draggedSpot, forgetDragged, keptSpot, rememberDragged, rememberHeight, rememberLifted, resizedHeight } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
 import { type ChangeCounts, changesLabel, sentChangesLabel } from "../../changesLabel.ts";
@@ -369,7 +369,8 @@ export function CommentWidget({
     const thread = box.querySelector<HTMLElement>(".messages-frame")?.offsetHeight ?? 0;
     const shortest = Math.min(THREAD_MIN, box.querySelector(".messages")?.scrollHeight ?? 0);
     if (shortest !== threadMin) setThreadMin(shortest);
-    const least = Math.max(Math.min(height, MIN_HEIGHT), height - thread + shortest);
+    // The panel's least height (MIN_HEIGHT, Design's too), or more for what's being written.
+    const least = Math.max(MIN_HEIGHT, height - thread + shortest);
     if (width !== size.width || height !== size.height || least !== size.least) setSize({ width, height, least });
   });
   // Pinch-zoomed (dom/zoom.ts): the screen's size, the scroll in the magnified page; the spot is kept in page px.
@@ -387,7 +388,7 @@ export function CommentWidget({
     if (spot || !ref.current) return;
     // Dragged there with the other tool's panel (the property dialog): the same spot (panelSpot.ts).
     const box = beside.isConnected ? toScreen(shownRect(beside), zoom) : anchor;
-    setSpot(draggedSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
+    setSpot(keptSpot(beside) ?? unmagnified(dialogSpot(box, ref.current.offsetWidth, vw, scroll), zoom));
   });
   useEffect(() => {
     const repick = () => {
@@ -397,7 +398,7 @@ export function CommentWidget({
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const kept = spot ?? draggedSpot(beside);
+  const kept = spot ?? keptSpot(beside);
   // Still on screen while the page is zoomed by Pilot, as if dragged where it is (useStillThroughZoom).
   const { zoomed } = useStillThroughZoom(kept, beside, setSpot);
   const spotNow = kept ? magnified(kept, zoom) : dialogSpot(anchor, size.width, vw, scroll);
@@ -410,7 +411,11 @@ export function CommentWidget({
     if (!spot) return;
     const shown = magnified(spot, zoom);
     const raised = raisedSpot(shown, size, { width: vw, height: vh }, scroll, toolbar);
-    if (raised !== shown) setSpot(unmagnified(raised, zoom));
+    if (raised === shown) return;
+    const next = unmagnified(raised, zoom);
+    setSpot(next);
+    // The dialog opens there too (panelSpot.ts).
+    rememberLifted(beside, next);
   }, [size.height]);
 
   const drag = useRef<{
