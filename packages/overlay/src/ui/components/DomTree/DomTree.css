@@ -12,7 +12,8 @@
   :scope {
     position: fixed;
     z-index: var(--plt-z-ui);
-    width: 260px;
+    /* As wide as the side panels and the Design panel's body (PanelFrame.css): 260px until 2026-12-17 (the owner's call). */
+    width: 276px;
     /* Room below the list, so the horizontal scroll thumb sits clear of the
        panel's rounded bottom edge (7px up: these 4px and its own 3px). */
     padding-bottom: 4px;

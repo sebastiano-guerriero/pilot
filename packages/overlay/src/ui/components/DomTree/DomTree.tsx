@@ -38,7 +38,7 @@ interface DomTreeProps {
 }
 
 /** The panel's width and its distance from the window's edges, in px (DomTree.css). */
-const WIDTH = 260;
+const WIDTH = 276;
 const EDGE = 8;
 /** The shortest the panel can be resized to: the header and a few rows. */
 export const MIN_HEIGHT = 120;

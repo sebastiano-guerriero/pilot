@@ -133,7 +133,7 @@ describe("panelPosition", () => {
     expect(panelPosition({ left: 200, top: 100 }, 300, viewport)).toEqual({ left: 200, top: 100 });
   });
   it("moves up, and in from the edges, to stay on screen", () => {
-    expect(panelPosition({ left: 900, top: 600 }, 300, viewport)).toEqual({ left: 1000 - 260 - 8, top: 800 - 300 - 8 });
+    expect(panelPosition({ left: 900, top: 600 }, 300, viewport)).toEqual({ left: 1000 - 276 - 8, top: 800 - 300 - 8 });
     expect(panelPosition({ left: -50, top: -20 }, 300, viewport)).toEqual({ left: 8, top: 8 });
   });
 });

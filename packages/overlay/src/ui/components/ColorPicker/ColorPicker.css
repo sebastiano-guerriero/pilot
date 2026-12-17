@@ -36,7 +36,10 @@
     pointer-events: none;
   }
 
-  .color-handle {
+  /* Over the area's ring; and the hue's over the rows' top fade (PropertyPanel.css), which starts right under the
+     strip, where the handle hangs 2px past it: under the fade, its bottom was cut. */
+  .color-handle,
+  .hue-handle {
     z-index: 1;
   }
 
