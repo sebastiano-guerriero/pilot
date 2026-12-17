@@ -70,6 +70,24 @@ describe("PropertySelect", () => {
     expect(trigger().textContent).toBe("flex");
   });
 
+  it("a press anywhere else closes the menu (the panel's drag strip, which takes no focus); on it or its trigger, not", () => {
+    mount();
+    const press = (el: Element) =>
+      act(() => {
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, cancelable: true }));
+      });
+    act(() => trigger().click());
+    press(options()[2] as HTMLElement);
+    press(trigger());
+    expect(menu()).not.toBeNull();
+    const strip = document.createElement("div");
+    document.body.append(strip);
+    press(strip);
+    expect(menu()).toBeNull();
+    expect(changes).toEqual([]);
+    strip.remove();
+  });
+
   it("the current value is checked, and highlighted when the menu opens", () => {
     mount("flex");
     key("Enter");

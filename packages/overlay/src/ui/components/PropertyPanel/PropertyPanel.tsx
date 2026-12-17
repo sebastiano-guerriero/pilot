@@ -42,8 +42,8 @@ interface PropertyPanelProps {
  */
 const OVERLAP = 3 + 4 + 2;
 const EDGE = 8;
-/** As wide as the property dialog (PropertyDialog.css). */
-const WIDTH = 260;
+/** As wide as the Design panel's body (PanelFrame.css; PropertyPanel.css). */
+const WIDTH = 276;
 
 /** An open panel, and the one it was opened from (a shadow's color picker: the shadow's panel). */
 interface OpenPanel {

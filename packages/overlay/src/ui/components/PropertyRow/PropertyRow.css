@@ -1,6 +1,7 @@
-/* Editor row: the label on the left, a 128px value area on the right. Fields
-   in the value area share it equally, 6px apart: one is 128px, two are 61px
-   each. The owner's spacing: 6px between every part of a row. */
+/* Editor row: the label on the left, a 140px value area on the right, in the
+   Design panel and the panels beside it alike. Fields in the value area share
+   it equally, 6px apart: one is 140px, two are 67px each. The owner's
+   spacing: 6px between every part of a row. */
 @scope (.property-row) {
   :scope {
     display: flex;
@@ -13,7 +14,7 @@
      after padding, so a padded input would come out wider than a select). */
   .values {
     flex: none;
-    width: 128px;
+    width: 140px;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
@@ -25,7 +26,7 @@
      Its own value area only: a panel opened from the row (the border's color
      picker) has rows of its own inside it. */
   :scope[data-action] > .values {
-    width: 98px;
+    width: 110px;
     /* Next to the action, not centered between it and the label. */
     margin-inline-start: auto;
   }

@@ -27,8 +27,8 @@ interface EasingGraphProps {
   grid?: number;
 }
 
-/** The drawing's size: a square as wide as a row's value area (the owner's, 2026-11-27). */
-const SIZE = 128;
+/** The drawing's size: a square as wide as a row's value area (the owner's, 2026-11-27; PropertyRow.css). */
+const SIZE = 140;
 /** Room around what's drawn, the same on every side: for the handles' dots. */
 const PAD = 12;
 

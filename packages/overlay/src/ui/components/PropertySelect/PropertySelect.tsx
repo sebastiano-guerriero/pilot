@@ -160,6 +160,21 @@ export function PropertySelect({
     if (open) scrollWithin(menu.current, menu.current?.querySelector(`[data-index="${active}"]`));
   }, [open, active]);
 
+  // A press anywhere but the menu and its trigger closes it, as a native select: the panel's drag strip (pressed, the
+  // focus stays where it is, so the trigger's blur never came and the menu stayed open while the panel moved, the
+  // owner's report, 2026-12-17), anything else of Pilot's, the page.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      const path = e.composedPath();
+      const box = menu.current?.parentElement;
+      if ((trigger.current && path.includes(trigger.current)) || (box && path.includes(box))) return;
+      close();
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [open]);
+
   // The page moved under the menu: close it rather than leave it floating.
   useEffect(() => {
     if (!open) return;

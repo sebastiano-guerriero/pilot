@@ -7,7 +7,8 @@
   :scope {
     position: fixed;
     z-index: var(--plt-z-ui);
-    width: 260px;
+    /* As wide as the Design panel's body (PanelFrame.css), whose look it has: its rows the same, 140px fields. */
+    width: 276px;
     max-height: calc(100vh - 16px);
     display: flex;
     flex-direction: column;

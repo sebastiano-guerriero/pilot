@@ -218,7 +218,7 @@ describe("transition: the panels' transitions and the rows, two separate things"
     expect(field("opacity duration").value).toBe("500ms");
     // Its graph: a square, the same at any bounce.
     const viewBox = () => container.querySelector(".property-panel .easing-graph svg")?.getAttribute("viewBox");
-    expect(viewBox()).toBe("0 0 128 128");
+    expect(viewBox()).toBe("0 0 140 140");
     // No dashed frame: dashed lines across at its start (0) and rest (1).
     expect(container.querySelector(".property-panel .easing-graph rect.frame")).toBeNull();
     expect(container.querySelectorAll(".property-panel .easing-graph line.guide").length).toBe(2);
@@ -229,7 +229,7 @@ describe("transition: the panels' transitions and the rows, two separate things"
     type("opacity spring bounce", "60");
     expect(changes.at(-1)).toEqual(["transition", `opacity ${Math.round(500 * settleFactor(60))}ms ${springEasing(60)}`]);
     expect(field("opacity duration").value).toBe("500ms");
-    expect(viewBox()).toBe("0 0 128 128");
+    expect(viewBox()).toBe("0 0 140 140");
     // At most 80%.
     type("opacity spring bounce", "95");
     expect(field("opacity spring bounce").value).toBe("80%");
@@ -250,12 +250,12 @@ describe("transition: the panels' transitions and the rows, two separate things"
       const [one, zero] = [...svg().querySelectorAll("line.guide")].map((l) => Number(l.getAttribute("y1"))).sort((a, b) => a - b);
       return (zero as number) - (one as number);
     };
-    expect(svg().getAttribute("viewBox")).toBe("0 0 128 128");
+    expect(svg().getAttribute("viewBox")).toBe("0 0 140 140");
     expect(svg().querySelector("rect")).toBeNull();
     const before = gap();
     type("opacity easing curve numbers", "0.3, -1, 0.7, 2");
     expect(changes.at(-1)).toEqual(["transition", "opacity 500ms cubic-bezier(0.3, -1, 0.7, 2)"]);
-    expect(svg().getAttribute("viewBox")).toBe("0 0 128 128");
+    expect(svg().getAttribute("viewBox")).toBe("0 0 140 140");
     expect(gap()).toBeLessThan(before);
   });
 

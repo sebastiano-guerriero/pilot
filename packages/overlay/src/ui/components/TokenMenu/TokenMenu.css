@@ -3,7 +3,8 @@
 @scope (.token-menu) {
   :scope {
     position: fixed;
-    z-index: 2;
+    /* Over the panel body's ring (10), as the select's menu (PropertySelect.css). */
+    z-index: 11;
     width: max-content;
     max-width: 280px;
     overflow: hidden;

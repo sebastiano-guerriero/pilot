@@ -70,9 +70,11 @@
      (.menu-list), with Pilot's scroll thumb over its right edge. */
   .menu {
     position: fixed;
-    /* Above what the dialog and panels layer in themselves (their drag
-       strips at 1, the panel's × at 2): it's drawn inside them. */
-    z-index: 10;
+    /* Above what the dialog and panels layer in themselves (the panel's ×
+       at 2, the panel body's ring at 10, which crossed it where it reached
+       past the body): it's drawn inside them. Over the frame's strips, the
+       body lifts itself while it's open (PanelFrame.css). */
+    z-index: 11;
     width: max-content;
     max-width: 240px;
     overflow: hidden;

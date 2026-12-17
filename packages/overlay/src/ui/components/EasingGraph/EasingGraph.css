@@ -2,7 +2,7 @@
    background (LayerList's .layer-add: the darkest, a 1px ring at 20%); the curve and its handles in contrast-high, their lines in contrast-lower. */
 @scope (.easing-graph) {
   :scope {
-    width: 128px;
+    width: 140px;
     margin-inline-start: auto;
     border-radius: 6px;
     background: var(--plt-color-background-dark);

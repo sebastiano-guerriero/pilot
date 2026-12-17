@@ -5,8 +5,8 @@ type PropertyRowProps = Omit<HTMLAttributes<HTMLDivElement>, "label"> & {
   /** The property name, on the left. */
   label: ComponentChildren;
   /**
-   * The value fields, on the right, in a 128px area. One field fills it; two
-   * share it with a 6px gap (61px each).
+   * The value fields, on the right, in a 140px area. One field fills it; two
+   * share it with a 6px gap (67px each).
    */
   children: ComponentChildren;
   /**

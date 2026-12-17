@@ -65,6 +65,15 @@
     isolation: isolate;
   }
 
+  /* A list open inside it (a select's, the variables', a property name's menu): over the frame's drag and resize
+     strips (z-index 1, beside it), which drew over the list where it reached past the body (the grip, at the top;
+     the resize strip, unseen, took the clicks along the bottom edge). The body keeps its own stack (isolation, for
+     its ring), so the list's own z-index can't. Only while one is open: then a click away closes it, and nothing is
+     dragged or resized. */
+  .panel-body:has(.menu, .token-menu, .context-menu) {
+    z-index: 2;
+  }
+
   /* Its ring, drawn over what it holds: an inset shadow is painted under the children, and a fade (whose corners
      square off where the ring curves), a line or a squeezed thread covered it (the owner saw it, 2026-12-17). */
   .panel-body::after {

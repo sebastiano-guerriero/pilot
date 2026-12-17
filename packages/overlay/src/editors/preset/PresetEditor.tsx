@@ -70,7 +70,7 @@ const round2 = (n: number) => String(Math.round(n * 100) / 100);
 /**
  * A select with the presets and `custom`, which adds a field next to it for
  * any other value (what every Pilot field accepts for the property, see
- * css/values.ts). With the field, the two share the value area (61px each),
+ * css/values.ts). With the field, the two share the value area (67px each),
  * like grid-columns.
  * - A value set some other way that means a preset shows as that option;
  *   anything else shows as custom, with its value in the field.
