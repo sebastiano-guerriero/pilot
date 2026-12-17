@@ -43,6 +43,27 @@ describe("useElementPicker", () => {
     expect(picks).toEqual([button]);
   });
 
+  it("a click whose press started in Pilot (a panel resized, moved) isn't a pick, even landing on the page", () => {
+    const button = document.createElement("button");
+    root.append(button);
+    const inPilot = document.createElement("div");
+    host.append(inPilot);
+    // Pressed on Pilot's resize strip, let go over the page's button: the browser's click lands there.
+    press(inPilot, ["pointerdown"]);
+    const click = new MouseEvent("click", { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 });
+    button.dispatchEvent(click);
+    expect(picks).toEqual([]);
+    expect(click.defaultPrevented).toBe(true);
+    // The next press on the page picks as usual.
+    press(button, ["pointerdown", "pointerup"]);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 }));
+    expect(picks).toEqual([button]);
+    // A click from Pilot that came back to Pilot leaves nothing pending: a key's click on the page still picks.
+    press(inPilot, ["pointerdown", "pointerup", "click"]);
+    press(button, ["click"]);
+    expect(picks).toEqual([button, button]);
+  });
+
   it("a disabled button, which gets no click, is picked on pointerup; once, if a click follows anyway", () => {
     const button = document.createElement("button");
     button.disabled = true;

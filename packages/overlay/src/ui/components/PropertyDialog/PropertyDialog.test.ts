@@ -816,6 +816,7 @@ describe("placement", () => {
     expect(dialogSpot({ left: 0, right: 1000, top: 0 }, 260, 1000, noScroll)).toEqual({ left: 732, top: 32 });
   });
 
+
   it("the spot is in page coordinates: scrolling moves the dialog with the page", () => {
     const spot = dialogSpot({ left: 100, right: 200, top: 300 }, 260, 1000, { x: 0, y: 100 });
     expect(spot).toEqual({ left: 208, top: 400 });
@@ -828,6 +829,15 @@ describe("placement", () => {
     // 500px tall at 400: it doesn't move (the owner's call, 2026-12-14), drawn down to 8px from the bottom.
     expect(dialogPosition(spot, { width: 260, height: 500 }, viewport, noScroll).top).toBe(400);
     expect(roomBelow(400, { top: 0, bottom: 800 })).toBe(392);
+  });
+
+  it("a panel whose rows can't scroll (the comment box but its thread) moves up for all of its least height", () => {
+    const spot = { left: 208, top: 700 };
+    // 380px it needs, its thread none: all of it shows, not just MIN_HEIGHT.
+    expect(dialogPosition(spot, { width: 280, height: 380, least: 380 }, viewport, noScroll).top).toBe(800 - 8 - 380);
+    expect(raisedSpot(spot, { width: 280, height: 380, least: 380 }, viewport, noScroll)).toEqual({ left: 208, top: 800 - 8 - 380 });
+    // Taller than the window: from its top, the rest below (its inner panel scrolls nothing then; the window is the limit).
+    expect(dialogPosition(spot, { width: 280, height: 900, least: 900 }, viewport, noScroll).top).toBe(8);
   });
 
   it("with less than MIN_HEIGHT below, it moves up for that much, and the spot with it: shrinking keeps the top", () => {

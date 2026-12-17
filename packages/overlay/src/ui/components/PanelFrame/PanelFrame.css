@@ -1,0 +1,98 @@
+/* PanelFrame.tsx: the panels' frame, 280px, background-dark, with a 1px white ring inside, a 1px ring of its color outside and the shadows; 2px of it around the panel (the
+   body, 276px, 10px corners, its 1px ring inside), and the tabs' 36px header above it. The tabs' text sits 18px from
+   the frame's left, in line with the panel's rows (16px inside it); 12px between them. Each tab's target reaches 4px
+   past its text, its padding taken back by a negative margin, so the bigger target moves nothing. */
+@scope (.panel-frame) {
+  :scope {
+    width: 280px;
+    padding: 0 2px 2px;
+    border-radius: 12px;
+    background: var(--plt-color-background-dark);
+    /* A 1px white ring inside it (as the panel's), a 1px ring outside it in its own color, then the shadows. */
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.15), 0 0 0 1px var(--plt-color-background-dark), var(--plt-shadow-lg);
+  }
+
+  /* No tabs: the panel with 2px all around. */
+  :scope:not(:has(> .panel-tabs)) {
+    padding-top: 2px;
+  }
+
+  .panel-tabs {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 36px;
+    padding-inline: 16px;
+  }
+
+  .panel-tab {
+    all: unset;
+    padding: 4px;
+    margin: -4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--plt-color-contrast-low);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--plt-color-contrast-high);
+    }
+
+    &[aria-selected="true"] {
+      color: var(--plt-color-contrast-high);
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 1px solid var(--plt-color-accent);
+      border-radius: 4px;
+    }
+  }
+
+  /* The panel as it was before the tabs, less its outer shadows (the frame's now). It's the column the panel's rows
+     sit in: what scrolls scrolls inside it. */
+  .panel-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    background: var(--plt-color-background);
+    overflow: hidden;
+    /* Its own stack, for the ring over what it holds (::after). */
+    isolation: isolate;
+  }
+
+  /* Its ring, drawn over what it holds: an inset shadow is painted under the children, and a fade (whose corners
+     square off where the ring curves), a line or a squeezed thread covered it (the owner saw it, 2026-12-17). */
+  .panel-body::after {
+    content: "";
+    position: absolute;
+    z-index: 10;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.15);
+    pointer-events: none;
+  }
+
+  /* The resize strip: 6px along the bottom edge (it adds no height), on both panels. No visual beyond the cursor, as
+     the DOM tree's. */
+  .resize-handle {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 6px;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+
+  :scope[data-dragging="resize"],
+  :scope[data-dragging="resize"] .resize-handle {
+    cursor: ns-resize;
+    user-select: none;
+  }
+}

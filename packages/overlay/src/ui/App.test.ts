@@ -26,6 +26,12 @@ afterEach(() => {
 const cursor = () => host.querySelector('[aria-label="Select element"]') as HTMLButtonElement;
 const selecting = () => cursor().getAttribute("aria-pressed") === "true";
 const dialogOpen = () => host.querySelector(".property-dialog") !== null;
+// Chat on, as Option+C does (the toolbar's Comment tool is gone: Select opens the panel used last).
+const chatOn = () =>
+  act(() => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ç", code: "KeyC", altKey: true, bubbles: true, cancelable: true, composed: true }));
+  });
+const tab = (name: string) => [...host.querySelectorAll(".panel-tabs [role=tab]")].find((t) => t.textContent === name) as HTMLButtonElement | undefined;
 const esc = (target: EventTarget = document.body) =>
   act(() => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, composed: true }));
@@ -99,14 +105,14 @@ describe("App: tool shortcuts", () => {
     return e;
   };
 
-  it("Option+V in the comment box switches to Select, typing nothing", () => {
-    act(() => (host.querySelector('[aria-label="Comment"]') as HTMLButtonElement).click());
+  it("Option+V in the comment box switches to Design, typing nothing", () => {
+    chatOn();
     act(() => page.click());
     const box = host.querySelector("textarea") as HTMLTextAreaElement;
     expect(box).not.toBeNull();
     const e = altKey(box, "KeyV");
     expect(e.defaultPrevented).toBe(true);
-    expect(selecting()).toBe(true);
+    expect(dialogOpen()).toBe(true);
   });
 
   it("not in the page's own fields", () => {
@@ -192,9 +198,71 @@ describe("App: the width ruler with nothing selected", () => {
     expect(host.querySelector(".property-dialog")?.textContent).toContain(`from-${value}`);
   });
 
-  it("with Comment on, it switches to Select", () => {
-    act(() => (host.querySelector('[aria-label="Comment"]') as HTMLButtonElement).click());
+  it("with Chat on, it switches to Design", () => {
+    chatOn();
     act(() => (host.querySelector(".viewport-width button.width") as HTMLButtonElement).click());
-    expect(selecting()).toBe(true);
+    act(() => page.click());
+    expect(dialogOpen()).toBe(true);
+  });
+});
+
+describe("App: the panels' tabs", () => {
+  it("Design and Chat swap the panel, the selection kept; Select opens the one used last", () => {
+    act(() => cursor().click());
+    act(() => page.click());
+    expect(dialogOpen()).toBe(true);
+    expect(tab("Design")?.getAttribute("aria-selected")).toBe("true");
+    act(() => tab("Chat")?.click());
+    expect(dialogOpen()).toBe(false);
+    expect(host.querySelector(".comment-widget")).not.toBeNull();
+    expect(tab("Chat")?.getAttribute("aria-selected")).toBe("true");
+    act(() => tab("Design")?.click());
+    expect(dialogOpen()).toBe(true);
+    // Chat used last: Select, turned off and on, opens Chat.
+    act(() => tab("Chat")?.click());
+    esc(); // the selection
+    esc(); // Select off
+    expect(selecting()).toBe(false);
+    act(() => cursor().click());
+    act(() => page.click());
+    expect(host.querySelector(".comment-widget")).not.toBeNull();
+  });
+});
+
+describe("App: the panels' tabs, a draft", () => {
+  it("what's written in Chat is there again after Design", () => {
+    act(() => cursor().click());
+    act(() => page.click());
+    act(() => tab("Chat")?.click());
+    const box = () => host.querySelector("textarea") as HTMLTextAreaElement;
+    act(() => {
+      box().value = "make it warmer";
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => tab("Design")?.click());
+    act(() => tab("Chat")?.click());
+    expect(box().value).toBe("make it warmer");
+  });
+
+  it("and the files attached, kept for that selection only", () => {
+    act(() => cursor().click());
+    act(() => page.click());
+    act(() => tab("Chat")?.click());
+    const input = host.querySelector('.comment-widget input[type="file"]') as HTMLInputElement;
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const attached = () => host.querySelectorAll(".comment-widget .attachment").length;
+    expect(attached()).toBe(1);
+    act(() => tab("Design")?.click());
+    act(() => tab("Chat")?.click());
+    expect(attached()).toBe(1);
+    esc(); // the selection goes, and what was in the box with it
+    act(() => cursor().click());
+    act(() => page.click());
+    expect(host.querySelector(".comment-widget")).not.toBeNull();
+    expect(attached()).toBe(0);
   });
 });

@@ -18,7 +18,7 @@ import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
 import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { focusablesIn } from "../../focusable.ts";
-import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { draggedSpot, forgetDragged, rememberDragged, rememberHeight, resizedHeight } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { px } from "../../px.ts";
 import { type Box, panelRoom, toolbarBox } from "../../toolbarSpot.ts";
@@ -33,12 +33,15 @@ import { ContextMenu } from "../ContextMenu/ContextMenu.tsx";
 import { copiedProperties, copyProperties, cssText, rowEntries } from "../../propertyClipboard.ts";
 import { copyText } from "../../../edits/changeSet.ts";
 import { PropertySearch } from "../PropertySearch/PropertySearch.tsx";
+import { PanelFrame, type PanelTab } from "../PanelFrame/PanelFrame.tsx";
 import { PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
 import { magnified, pointerOnScreen, toScreen, unmagnified, windowSize, zoomOf } from "../../../dom/zoom.ts";
 
 interface PropertyDialogProps {
   /** The selected element (the first one, when several are). */
   element: EditableElement;
+  /** Its frame's tabs (PanelFrame): Chat swaps the dialog for the comment box, the selection kept. None: no header. */
+  onTab?(tab: PanelTab): void;
   /**
    * The other selected elements (Shift+click, or the DOM tree), none for
    * one: every change goes to all of them, as one undo step, and a field
@@ -153,17 +156,12 @@ export interface WidthPick {
   shift: boolean;
 }
 
-const GAP = 8;
+/** The room Pilot keeps between a panel and the window's edges, in px. */
+export const GAP = 8;
 /** How long a change (↑/↓, Enter, a pick) is looked at with the page's highlights hidden, when its editor clears the view (clearsView()), in ms. */
 export const CHANGE_SHOWN_MS = 1000;
 /** The shortest the dialog can be resized to: the search, a few rows and the footer. */
 export const MIN_HEIGHT = 200;
-/**
- * The height the dialog was resized to (null: not resized, as tall as its
- * rows, up to the window's), kept while the page is open: every selection's
- * dialog opens that tall at most.
- */
-const remembered: { maxHeight: number | null } = { maxHeight: null };
 
 /**
  * The dialog next to the selected element. It starts with only the search
@@ -178,6 +176,7 @@ const remembered: { maxHeight: number | null } = { maxHeight: null };
  */
 export function PropertyDialog({
   element,
+  onTab,
   others = [],
   anchor,
   placeBy,
@@ -611,9 +610,9 @@ export function PropertyDialog({
   };
   // Dragging the bottom edge sets how tall it gets (the DOM tree's way): its rows scroll beyond that. Its top stays
   // where it is. Down to MIN_HEIGHT, and down to the window's bottom edge (less GAP); as tall as its rows still, when
-  // they're fewer. Kept for the next selections (`remembered`).
+  // they're fewer. Kept for the next selections, and the comment box (resizedHeight, panelSpot.ts).
   const resize = useRef<{ y: number; from: number } | null>(null);
-  const [maxHeight, setMaxHeight] = useState<number | null>(remembered.maxHeight);
+  const [maxHeight, setMaxHeight] = useState<number | null>(resizedHeight);
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
@@ -621,7 +620,10 @@ export function PropertyDialog({
     // Where and as tall as it's drawn until the pointer moves: let go of the height a move held, it grew to the
     // last resize's for a frame, and placed by hand (the toolbar no longer counting), Pilot's spot clear of the
     // toolbar dropped back down (the owner saw it jump, 2026-12-15).
-    setSpot(unmagnified({ left: left + scroll.x, top: top + scroll.y }, zoom));
+    const placed = unmagnified({ left: left + scroll.x, top: top + scroll.y }, zoom);
+    setSpot(placed);
+    // Placed by hand: the comment box opens there too (panelSpot.ts), as after a move.
+    rememberDragged(beside, placed);
     setMaxHeight(height);
     setHeld(null);
     setResized(true);
@@ -632,7 +634,9 @@ export function PropertyDialog({
     if (!r) return;
     // Down to the window's bottom, over the toolbar too: resized by hand.
     const below = vh - GAP - top;
-    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)))));
+    const next = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
+    rememberHeight(next);
+    setMaxHeight(next);
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -645,7 +649,7 @@ export function PropertyDialog({
     <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
-        class="property-dialog surface"
+        class="property-dialog panel-frame"
         // Never past the room's bottom (the window's, or the toolbar's top, panelRoom): it grows down, its rows
         // scrolling (roomBelow), nor taller than it was resized to, nor than it was when moved (`held`).
         style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
@@ -671,100 +675,102 @@ export function PropertyDialog({
         >
           <Icon name="grip" />
         </div>
-        <PropertySearch
-          value={query}
-          onChange={setQuery}
-          onKeyDown={onSearchKeyDown}
-          inputRef={searchRef}
-          widths={pillWidths}
-          onWidthsChange={onWidthsChange}
-          states={pillStates}
-          onStatesChange={onStatesChange}
-          defaultState={defaultState}
-          onDefaultStateChange={onDefaultStateChange}
-          used={isModifierQuery(query) || finishingWidth ? usedModifiers(element, history, others) : undefined}
-          viewportWidth={viewportWidth}
-          autoFocus={autoFocus}
-          element={element}
-          others={others}
-          condition={pillCondition}
-          onConditionChange={onConditionChange}
-          history={history}
-        />
-        {matches.length > 0 && (
-          // Wrapper for the property editors shown below the search. Only
-          // rendered when something matches, so the empty dialog is just the search.
-          <>
-            {/* The list scrolls inside the frame; the frame draws the line under the
-                search and the fades at the list's top and bottom edges. */}
-            <div class="properties-frame">
-              <div class="properties" ref={listRef} onKeyDown={tabWithin}>
-                {/* Editors own everything inside `.editor` (see the @scope boundary in the CSS). */}
-                {(() => {
-                  const liveId = live.current && performance.now() - live.current.at < LIVE_MS ? live.current.id : null;
-                  // Pilot's changes, read once for every row's signature (EditorRow).
-                  const changes = history.changes();
-                  return matches.map((match, index) => {
-                  // With nothing typed, the list is grouped (LIST_ORDER): each group
-                  // starts with its label, after a dotted line between groups.
-                  // Searching shows the matches alone, without labels.
-                  const group = empty ? groupOf(match.id) : undefined;
-                  const previous = matches[index - 1];
-                  const startsGroup = !!group && (!previous || groupOf(previous.id) !== group);
-                  return (
-                    <Fragment key={match.id}>
-                      {startsGroup && previous && <div class="group-divider" aria-hidden="true" />}
-                      {startsGroup && <div class="group-label">{group}</div>}
-                      <div class="editor" data-editor={match.id}>
-                        <EditorRow
-                          quiet={!!liveId && liveId !== match.id}
-                          changes={changes}
-                          index={index}
-                          count={matches.length}
-                          editor={match}
-                          element={element}
-                          others={others}
-                          history={history}
-                          widths={widths}
-                          width={windowWidth}
-                          states={states}
-                          condition={condition}
-                          query={query}
-                          focusRequest={focus?.index === index ? focus.request : undefined}
-                          onReturnToSearch={returnToSearch}
-                          onTabOut={(direction) => tabOut(index, direction)}
-                          onHint={setEditorHint}
-                          onInspect={inspectFor(match.id)}
-                          onChanged={() => {
-                            live.current = { id: match.id, at: performance.now() };
-                            changedBy(match.id);
-                          }}
-                          onResized={(properties) => flashRow(match, properties)}
-                        />
-                      </div>
-                    </Fragment>
-                  );
-                  });
-                })()}
+        <PanelFrame active="design" onTab={onTab}>
+          <PropertySearch
+            value={query}
+            onChange={setQuery}
+            onKeyDown={onSearchKeyDown}
+            inputRef={searchRef}
+            widths={pillWidths}
+            onWidthsChange={onWidthsChange}
+            states={pillStates}
+            onStatesChange={onStatesChange}
+            defaultState={defaultState}
+            onDefaultStateChange={onDefaultStateChange}
+            used={isModifierQuery(query) || finishingWidth ? usedModifiers(element, history, others) : undefined}
+            viewportWidth={viewportWidth}
+            autoFocus={autoFocus}
+            element={element}
+            others={others}
+            condition={pillCondition}
+            onConditionChange={onConditionChange}
+            history={history}
+          />
+          {matches.length > 0 && (
+            // Wrapper for the property editors shown below the search. Only
+            // rendered when something matches, so the empty dialog is just the search.
+            <>
+              {/* The list scrolls inside the frame; the frame draws the line under the
+                  search and the fades at the list's top and bottom edges. */}
+              <div class="properties-frame">
+                <div class="properties" ref={listRef} onKeyDown={tabWithin}>
+                  {/* Editors own everything inside `.editor` (see the @scope boundary in the CSS). */}
+                  {(() => {
+                    const liveId = live.current && performance.now() - live.current.at < LIVE_MS ? live.current.id : null;
+                    // Pilot's changes, read once for every row's signature (EditorRow).
+                    const changes = history.changes();
+                    return matches.map((match, index) => {
+                    // With nothing typed, the list is grouped (LIST_ORDER): each group
+                    // starts with its label, after a dotted line between groups.
+                    // Searching shows the matches alone, without labels.
+                    const group = empty ? groupOf(match.id) : undefined;
+                    const previous = matches[index - 1];
+                    const startsGroup = !!group && (!previous || groupOf(previous.id) !== group);
+                    return (
+                      <Fragment key={match.id}>
+                        {startsGroup && previous && <div class="group-divider" aria-hidden="true" />}
+                        {startsGroup && <div class="group-label">{group}</div>}
+                        <div class="editor" data-editor={match.id}>
+                          <EditorRow
+                            quiet={!!liveId && liveId !== match.id}
+                            changes={changes}
+                            index={index}
+                            count={matches.length}
+                            editor={match}
+                            element={element}
+                            others={others}
+                            history={history}
+                            widths={widths}
+                            width={windowWidth}
+                            states={states}
+                            condition={condition}
+                            query={query}
+                            focusRequest={focus?.index === index ? focus.request : undefined}
+                            onReturnToSearch={returnToSearch}
+                            onTabOut={(direction) => tabOut(index, direction)}
+                            onHint={setEditorHint}
+                            onInspect={inspectFor(match.id)}
+                            onChanged={() => {
+                              live.current = { id: match.id, at: performance.now() };
+                              changedBy(match.id);
+                            }}
+                            onResized={(properties) => flashRow(match, properties)}
+                          />
+                        </div>
+                      </Fragment>
+                    );
+                    });
+                  })()}
+                </div>
+                <div class="fade" data-edge="top" aria-hidden="true" />
+                <div class="fade" data-edge="bottom" aria-hidden="true" />
+                <ScrollThumb target={listRef} />
               </div>
-              <div class="fade" data-edge="top" aria-hidden="true" />
-              <div class="fade" data-edge="bottom" aria-hidden="true" />
-              <ScrollThumb target={listRef} />
+              <footer class="footer" data-area={editorHint ? "editor-hint" : focusArea} aria-live="polite">
+                {editorHint ?? (forced ? <ForcedHint /> : mixed ? <MixedReachHint places={mixed} /> : <Hint area={focusArea} />)}
+              </footer>
+            </>
+          )}
+          {/* Something typed that no property matches (not the `/` modifiers, which have their own menu): say so, rather than nothing. */}
+          {!empty && !matches.length && !isModifierQuery(query) && !finishingWidth && (
+            <div class="properties-frame">
+              <p class="no-match" role="status">
+                No property matches “{query.trim()}”
+              </p>
             </div>
-            <footer class="footer" data-area={editorHint ? "editor-hint" : focusArea} aria-live="polite">
-              {editorHint ?? (forced ? <ForcedHint /> : mixed ? <MixedReachHint places={mixed} /> : <Hint area={focusArea} />)}
-            </footer>
-          </>
-        )}
-        {/* Something typed that no property matches (not the `/` modifiers, which have their own menu): say so, rather than nothing. */}
-        {!empty && !matches.length && !isModifierQuery(query) && !finishingWidth && (
-          <div class="properties-frame">
-            <p class="no-match" role="status">
-              No property matches “{query.trim()}”
-            </p>
-          </div>
-        )}
-        {variants && onVariant && <VariantSwitch names={variants.names} on={variants.on} onShow={onVariant} />}
+          )}
+          {variants && onVariant && <VariantSwitch names={variants.names} on={variants.on} onShow={onVariant} />}
+        </PanelFrame>
         {/* The resize strip: 6px along the bottom edge (it adds no height). */}
         <div
           class="resize-handle"
@@ -860,7 +866,8 @@ export function needsContent(element: Element, states: readonly ElementState[] |
 /**
  * The dialog's spot beside the element, in page coordinates (viewport +
  * scroll), picked when it opens: the element's right side, else its left;
- * for an element too wide for either, overlapping its right edge. Level
+ * for an element too wide for either, overlapping its right edge. The comment box is as wide
+ * (PanelFrame), so the other tab opens at the same spot. Level
  * with the element's top; overlapping it at the top of the window (the page
  * itself, a full-width header), below the selection's actions, which are
  * inside its corner then (actionsBox), so it doesn't cover them.
@@ -913,7 +920,7 @@ export function roomHeight(room: { top: number; bottom: number }): number {
  */
 export function dialogPosition(
   spot: { left: number; top: number },
-  size: { width: number; height: number },
+  size: PanelSize,
   viewport: { width: number; height: number },
   scroll: { x: number; y: number },
   toolbar?: Box | null,
@@ -921,8 +928,21 @@ export function dialogPosition(
   const clamp = (v: number, min: number, max: number) => Math.round(Math.min(Math.max(min, v), Math.max(min, max)));
   const left = clamp(spot.left - scroll.x, GAP, viewport.width - GAP - size.width);
   const room = panelRoom(left, size.width, viewport, toolbar);
-  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - Math.min(size.height, MIN_HEIGHT)) };
+  return { left, top: clamp(spot.top - scroll.y, room.top + GAP, room.bottom - GAP - leastOf(size)) };
 }
+
+/**
+ * A panel's size for placing it: `height` is what its content needs, `least` how much of it must show, by default
+ * MIN_HEIGHT (its rows scroll in the rest). The comment box's is all but its thread, which alone scrolls: what's
+ * being written, its chips and lists never go below the window's edge.
+ */
+export interface PanelSize {
+  width: number;
+  height: number;
+  least?: number;
+}
+
+const leastOf = (size: PanelSize) => size.least ?? Math.min(size.height, MIN_HEIGHT);
 
 /**
  * Where the dialog is drawn from (PageAnchor): in the page while it's at its
@@ -940,21 +960,21 @@ export function dialogAnchor(
 
 /**
  * The spot moved up to where the dialog is drawn, when its height (not the
- * scroll) pushed it above the spot: with less than MIN_HEIGHT below it
- * (dialogPosition); the same spot otherwise.
+ * scroll) pushed it above the spot: with less than its least height below it
+ * (MIN_HEIGHT, dialogPosition); the same spot otherwise.
  * Scrolling still only shifts the drawn dialog: a spot pushed up by a
  * scroll would stay up after scrolling back.
  */
 export function raisedSpot(
   spot: { left: number; top: number },
-  size: { width: number; height: number },
+  size: PanelSize,
   viewport: { width: number; height: number },
   scroll: { x: number; y: number },
   toolbar?: Box | null,
 ): { left: number; top: number } {
   const { left } = dialogPosition(spot, size, viewport, scroll, toolbar);
   const room = panelRoom(left, size.width, viewport, toolbar);
-  const top = room.bottom - GAP - Math.min(size.height, MIN_HEIGHT) + scroll.y;
+  const top = room.bottom - GAP - leastOf(size) + scroll.y;
   return top < spot.top ? { left: spot.left, top: Math.max(top, room.top + GAP + scroll.y) } : spot;
 }
 

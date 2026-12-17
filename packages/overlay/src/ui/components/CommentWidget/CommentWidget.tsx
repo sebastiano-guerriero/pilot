@@ -20,11 +20,11 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
-import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { GAP, MIN_HEIGHT, type PanelSize, dialogAnchor, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
+import { draggedSpot, forgetDragged, rememberDragged, rememberHeight, resizedHeight } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
-import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
+import { type ChangeCounts, changesLabel, sentChangesLabel } from "../../changesLabel.ts";
 import { PropsList } from "../PropsList/PropsList.tsx";
 import { VariantList } from "../VariantList/VariantList.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
@@ -33,6 +33,7 @@ import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { actionAt, actionCommand, actionName, matchActions, matchSkills, withoutQuery } from "./actions.ts";
 import { renderMarkdown } from "./markdown.tsx";
 import { propsInText } from "./propLines.ts";
+import { PanelFrame, type PanelTab } from "../PanelFrame/PanelFrame.tsx";
 import { insertMention, matchMentions, type MentionOption, mentionAt, mentionsIn, projectOptions, splitMentions } from "./mentions.ts";
 import { magnified, pointerOnScreen, screenRect, toScreen, unmagnified, windowSize, zoomOf } from "../../../dom/zoom.ts";
 
@@ -48,6 +49,8 @@ export interface CommentError {
 
 interface CommentWidgetProps {
   element: Element;
+  /** Its frame's tabs (PanelFrame): Design swaps the comment box for the property dialog, the selection kept. None: no header. */
+  onTab?(tab: PanelTab): void;
   /** The element's box (viewport px), to open beside it. */
   anchor: PlacedRect;
   /**
@@ -136,6 +139,10 @@ interface CommentWidgetProps {
   initialText?: string;
   /** What's written, as it changes: App keeps it through a reload. */
   onTextChange?(text: string): void;
+  /** What else is in the box, when it opens again for the same selection (back from the Design tab: App keeps it). */
+  initialComposer?: Composer;
+  /** What else is in the box, as it changes. */
+  onComposerChange?(composer: Composer): void;
   /** Take focus when it opens (not when the selection came from the DOM tree, which keeps it). */
   autoFocus?: boolean;
   /** pilot-variants: the version of a `variants` job the page shows (null: the original). */
@@ -146,6 +153,19 @@ interface CommentWidgetProps {
 
 /** Resolve's shortcut, as the keyboard names it. */
 const RESOLVE_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌥ + Enter" : "Alt + Enter";
+
+/**
+ * What's in the box besides its text: the files attached, the action or skill picked, the mentions, whether the
+ * edits chip is on. Kept in memory while the selection stays (the Design tab and back), not through a reload. Files,
+ * not their previews: those are freed when the box closes, and made again from the files.
+ */
+export interface Composer {
+  files: File[];
+  action: CommentAction | null;
+  skill: string | null;
+  picked: MentionOption[];
+  withEdits: boolean;
+}
 
 /** A file attached to the comment being written: an image (with its preview's object URL), a text file or a PDF. */
 interface Attachment {
@@ -216,7 +236,9 @@ function CopyAllow({ text }: { text: string }) {
 const SKILLS_SHOWN = 6;
 
 /** The longest the field grows to before it scrolls, in px. */
-const FIELD_MAX = 120;
+/** The least of its thread the comment box shows (all of it, when it's shorter), in px. */
+const THREAD_MIN = 120;
+const FIELD_MAX = 112;
 
 /**
  * The Comment tool's panel, beside the selected element where the property
@@ -242,6 +264,7 @@ export function sticks(was: boolean, lastTop: number, top: number, below: boolea
 
 export function CommentWidget({
   element,
+  onTab,
   anchor,
   placeBy,
   veiled = false,
@@ -265,6 +288,8 @@ export function CommentWidget({
   currentProps,
   initialText,
   onTextChange,
+  initialComposer,
+  onComposerChange,
   onStop,
   variantOn,
   onVariant,
@@ -282,7 +307,7 @@ export function CommentWidget({
   const shownError = failed ?? error;
   // Files attached to the comment being written (images, text files, PDFs), previewed above the field.
   const fileRef = useRef<HTMLInputElement>(null);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>(() => initialComposer?.files.map(toAttachment) ?? []);
   const attach = (files: FileList | null) => {
     const taken = [...(files ?? [])].filter((f) => attachmentType(f.name, f.type));
     if (taken.length) setAttachments((all) => [...all, ...taken.map(toAttachment)]);
@@ -327,12 +352,25 @@ export function CommentWidget({
   shown.current = attachments;
   useEffect(() => () => shown.current.forEach((a) => a.url && URL.revokeObjectURL(a.url)), []);
 
-  // Placement: as the property dialog's (see dialogSpot / dialogPosition).
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  // Placement: as the property dialog's (see dialogSpot / dialogPosition). Its height is what its content needs,
+  // measured past a cap (its inner panel's overflow: drawn shorter for lack of room, it still asks for it), and all
+  // of it but the thread must show (`least`): placed lower, it moves up for what's being written, as the dialog does
+  // for its search. The thread alone scrolls.
+  // The thread shows THREAD_MIN of itself at least (all of it, when it's shorter): squeezed by a short room or a
+  // resize, it was a sliver (the owner saw it, 2026-12-17). Placed lower, the box moves up for it.
+  const [size, setSize] = useState<PanelSize>({ width: 0, height: 0, least: 0 });
+  const [threadMin, setThreadMin] = useState(0);
   useLayoutEffect(() => {
-    const width = ref.current?.offsetWidth ?? 0;
-    const height = ref.current?.offsetHeight ?? 0;
-    if (width !== size.width || height !== size.height) setSize({ width, height });
+    const box = ref.current;
+    if (!box) return;
+    const body = box.querySelector(".panel-body");
+    const width = box.offsetWidth;
+    const height = box.offsetHeight + Math.max(0, body ? body.scrollHeight - body.clientHeight : 0);
+    const thread = box.querySelector<HTMLElement>(".messages-frame")?.offsetHeight ?? 0;
+    const shortest = Math.min(THREAD_MIN, box.querySelector(".messages")?.scrollHeight ?? 0);
+    if (shortest !== threadMin) setThreadMin(shortest);
+    const least = Math.max(Math.min(height, MIN_HEIGHT), height - thread + shortest);
+    if (width !== size.width || height !== size.height || least !== size.least) setSize({ width, height, least });
   });
   // Pinch-zoomed (dom/zoom.ts): the screen's size, the scroll in the magnified page; the spot is kept in page px.
   const zoom = zoomOf();
@@ -381,8 +419,10 @@ export function CommentWidget({
     from: { left: number; top: number };
     height: number;
   } | null>(null);
-  const [dragging, setDragging] = useState(false);
-  // Moved, it keeps its height, as the dialog does (movedWhole), until its thread changes.
+  const [dragging, setDragging] = useState<"move" | "resize" | null>(null);
+  // Moved, its thread keeps its height, as the dialog does (movedWhole), until the thread changes: the rest (what's
+  // being written, its chips, attachments and lists) grows as it needs. Held on the whole box, typing after a move
+  // (or a click on the strip) got cut off at the bottom (the owner saw it, 2026-12-17).
   const [held, setHeld] = useState<number | null>(null);
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
@@ -394,9 +434,9 @@ export function CommentWidget({
       from: { left: left + scroll.x, top: top + scroll.y },
       height: size.height,
     };
-    setHeld(size.height);
+    setHeld(ref.current?.querySelector<HTMLElement>(".messages-frame")?.offsetHeight ?? null);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    setDragging(true);
+    setDragging("move");
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
@@ -417,9 +457,38 @@ export function CommentWidget({
     // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
   };
+  // Dragging the bottom edge sets how tall it gets, as the dialog's does, for both panels (resizedHeight, panelSpot.ts):
+  // its thread scrolls beyond that. Its top stays where it is. Down to MIN_HEIGHT, and to the window's bottom (less
+  // GAP); never shorter than what it must show (`least`: what's being written and THREAD_MIN of the thread).
+  const resize = useRef<{ y: number; from: number } | null>(null);
+  const [resizedTo, setResizedTo] = useState<number | null>(resizedHeight);
+  const onResizeStart = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    const height = ref.current?.offsetHeight ?? size.height;
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height };
+    // Where and as tall as it's drawn: placed by hand (the dialog opens there too), its thread's held height let go.
+    const placed = unmagnified({ left: left + scroll.x, top: top + scroll.y }, zoom);
+    setSpot(placed);
+    rememberDragged(beside, placed);
+    setResizedTo(height);
+    setHeld(null);
+    setDragging("resize");
+  };
+  const onResizeMove = (e: PointerEvent) => {
+    const r = resize.current;
+    if (!r) return;
+    const below = vh - GAP - top;
+    // Kept as tall as it stops (`least`), so the dialog opens as tall as it was.
+    const next = Math.round(Math.max(MIN_HEIGHT, size.least ?? 0, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
+    rememberHeight(next);
+    setResizedTo(next);
+  };
   const onDragEnd = () => {
     drag.current = null;
-    setDragging(false);
+    resize.current = null;
+    setDragging(null);
   };
 
   // Focused, a draft reopens with the caret at its end, read as typed: the
@@ -467,12 +536,24 @@ export function CommentWidget({
   }, [count, status, !!shownError]);
   useLayoutEffect(() => setHeld(null), [count, status, !!shownError]);
 
-  // The field grows with its text, up to FIELD_MAX.
+  // The field grows with its text, up to FIELD_MAX, then scrolls, with fades where there's more (as the thread's).
+  const [fieldMore, setFieldMore] = useState({ above: false, below: false });
+  const measureField = () => {
+    const field = fieldRef.current;
+    if (!field) return;
+    const above = field.scrollTop > 0;
+    const below = field.scrollHeight - field.scrollTop - field.clientHeight > 1;
+    setFieldMore((m) => (m.above === above && m.below === below ? m : { above, below }));
+  };
   const fit = () => {
     const field = fieldRef.current;
     if (!field) return;
     field.style.height = "auto";
     field.style.height = px(Math.min(field.scrollHeight, FIELD_MAX));
+    // Typing at the end: all the way down, its padding too. The browser shows only the caret's line, which left the
+    // bottom fade over what's being typed.
+    if (field.selectionEnd === field.value.length) field.scrollTop = field.scrollHeight;
+    measureField();
   };
   useLayoutEffect(fit, [text]);
 
@@ -499,8 +580,8 @@ export function CommentWidget({
   // Make responsive): a skill picked is a chip too, and the comment goes as
   // usual, for the agent to use that skill. Asked for when the box opens (so Enter right after `/x`
   // finds them) and again each time the list opens (a skill installed meanwhile).
-  const [action, setAction] = useState<CommentAction | null>(null);
-  const [skill, setSkill] = useState<string | null>(null);
+  const [action, setAction] = useState<CommentAction | null>(initialComposer?.action ?? null);
+  const [skill, setSkill] = useState<string | null>(initialComposer?.skill ?? null);
   const slash = action || skill ? null : actionAt(text, caret);
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
   useEffect(() => {
@@ -602,7 +683,7 @@ export function CommentWidget({
     if (!mention) setDismissed(null);
   }, [mention?.start]);
   const mentionMatches = mentionOpen && pool && mention ? matchMentions(pool, mention.query) : [];
-  const [picked, setPicked] = useState<MentionOption[]>([]);
+  const [picked, setPicked] = useState<MentionOption[]>(initialComposer?.picked ?? []);
   const pickMention = (index: number) => {
     const chosen = mentionMatches[index];
     if (!chosen || !mention) return;
@@ -620,7 +701,11 @@ export function CommentWidget({
   // pilot-variants: how close the versions stay to the design system, as set last on this site.
   const [level, setLevel] = useState<SystemLevel>(variantLevel);
   // The edits chip: on until the designer takes it off, for this message.
-  const [withEdits, setWithEdits] = useState(true);
+  const [withEdits, setWithEdits] = useState(initialComposer?.withEdits ?? true);
+  useEffect(
+    () => onComposerChange?.({ files: attachments.map((a) => a.file), action, skill, picked, withEdits }),
+    [attachments, action, skill, picked, withEdits],
+  );
   const editsCount = edits.styles + edits.texts + (edits.images ?? 0);
   const editsGo = editsCount > 0 && withEdits;
 
@@ -673,6 +758,7 @@ export function CommentWidget({
     setAttachments([]);
     // The draft goes now: the box closes before its text change would reach App (onTextChange runs after the render).
     onTextChange?.("");
+    onComposerChange?.({ files: [], action: null, skill: null, picked: [], withEdits: true });
     // Sent: the box closes; the element's loader says it's with the agent, and its reply comes back to the thread.
     onClose();
   };
@@ -761,9 +847,10 @@ export function CommentWidget({
     <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)}>
       <div
         ref={ref}
-        class="comment-widget"
+        class="comment-widget panel-frame"
         // Down to the room's bottom (the window's, or the toolbar's top, panelRoom): its thread scrolls.
-        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
+        // Nor taller than it was resized to (never below `least`).
+        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(Math.max(resizedTo ?? Number.POSITIVE_INFINITY, size.least ?? 0), roomBelow(top, room))) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
@@ -775,12 +862,6 @@ export function CommentWidget({
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        {dropping && (
-          <div class="drop-overlay" aria-hidden="true">
-            <Icon name="attach-add" />
-            <span>Drop to attach</span>
-          </div>
-        )}
         <div
           class="drag-handle"
           aria-hidden="true"
@@ -791,393 +872,414 @@ export function CommentWidget({
         >
           <Icon name="grip" />
         </div>
-        {(count > 0 || status || shownError) && (
-          // The thread scrolls inside its frame (up to 400px, less in a short
-          // window), with fades at its edges and Pilot's scroll thumb.
-          <div class="messages-frame">
-            <div class="messages" ref={listRef} onScroll={measure}>
-              {thread?.messages.map((m, i) =>
-                m.from === "designer" ? (
-                  <div key={m.at + m.from} class="message">
-                    {m.attachments?.length ? (
-                      <ul class="sent-images" aria-label="Attachments">
-                        {m.attachments.map((file) => (
-                          <li key={file.id} class="attachment" title={file.name}>
-                            {file.thumb ? (
-                              <img src={file.thumb} alt={file.name ?? "Image"} draggable={false} />
-                            ) : (
-                              <FileTile name={file.name ?? file.id} />
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {/* Chips are for writing: sent, an action or a skill reads as typed (`/responsive`, `/better-ui`), and the edits that went with it as words, in green. */}
-                    {(m.text || m.action || m.skill || m.edits) && (
-                      <p>
-                        {/* In the order they went: the edits first, then the action or skill. */}
-                        {/* A version of the agent's: by its letter and name (pilot-variants). */}
-                        {m.edits ? <span class="mention">{m.version ?? changesLabel(m.edits)}</span> : null}
-                        {m.edits && (m.action || m.skill) ? " " : null}
-                        {m.action && <span class="mention">/{actionCommand(m.action)}</span>}
-                        {!m.action && m.skill && <span class="mention">/{m.skill}</span>}
-                        {(m.action || m.skill || m.edits) && m.text ? " " : null}
-                        {splitMentions(m.text, m.references).map((part, j) =>
-                          part.mention ? (
-                            <span key={j} class="mention">
-                              {part.text}
-                            </span>
-                          ) : (
-                            part.text
-                          ),
-                        )}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div key={m.at + m.from} class="agent-reply">
-                    <div class="message" data-from="agent" aria-label={`${agentName ?? "Agent"}: ${m.text}`}>
-                      {renderMarkdown(m.text)}
-                      {/* The agent's reply to /props: a line per prop in its words' style, its value on the page, and how to change one. */}
-                      {m.propList?.length ? <PropsList props={m.propList} current={pageProps} /> : null}
-                      {/* pilot-variants: the versions, shown on the page from here, with Pilot's checks of each. */}
-                      {m.variants && m.replyTo
-                        ? (() => {
-                            const jobId = m.replyTo;
-                            return (
-                              <>
-                                {/* Versions only: a change in the code was never asked for, so it's said. */}
-                                {m.restyled ? <p class="variant-warning">The agent changed your code too, though versions were asked for.</p> : null}
-                                <VariantList
-                                  reply={m.variants}
-                                  on={variantOn?.(jobId) ?? null}
-                                  onShow={(index) => onVariant?.(jobId, index)}
-                                />
-                              </>
-                            );
-                          })()
-                        : null}
-                      {/* The agent's question, not answered yet: its one-click answers (or write one), the agent's suggestion first. */}
-                      {m.choices?.length && i === count - 1 ? (
-                        <div class="choices" role="group" aria-label="Answers">
-                          {m.choices.map((choice) => (
-                            <button
-                              key={choice}
-                              type="button"
-                              class="choice"
-                              disabled={!agentOn || sending}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => void answer(choice)}
-                            >
-                              {choice}
-                            </button>
+        <PanelFrame active="chat" onTab={onTab}>
+            {dropping && (
+              <div class="drop-overlay" aria-hidden="true">
+                <Icon name="attach-add" />
+                <span>Drop to attach</span>
+              </div>
+            )}
+          {(count > 0 || status || shownError) && (
+            // The thread scrolls inside its frame (up to 400px, less in a short
+            // window), with fades at its edges and Pilot's scroll thumb.
+            <div class="messages-frame" style={{ minHeight: px(threadMin), ...(held === null ? {} : { maxHeight: px(held) }) }}>
+              <div class="messages" ref={listRef} onScroll={measure}>
+                {thread?.messages.map((m, i) =>
+                  m.from === "designer" ? (
+                    <div key={m.at + m.from} class="message">
+                      {m.attachments?.length ? (
+                        <ul class="sent-images" aria-label="Attachments">
+                          {m.attachments.map((file) => (
+                            <li key={file.id} class="attachment" title={file.name}>
+                              {file.thumb ? (
+                                <img src={file.thumb} alt={file.name ?? "Image"} draggable={false} />
+                              ) : (
+                                <FileTile name={file.name ?? file.id} />
+                              )}
+                            </li>
                           ))}
-                        </div>
+                        </ul>
                       ) : null}
-                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). A reply whose run was refused something the designer can allow has only the request for their agent, copied, never shown: allowing it and asking again is the next step, not tweaking a run that couldn't do it all. The same reply, once its job added elements: show them, selected, in the DOM tree. */}
-                      {(() => {
-                        const latestDone = i === count - 1 && !m.allow && !m.choices?.length && !m.propList && !m.variants && !m.early && !m.stopped;
-                        const adjust = onAdjust && latestDone && m.restyled;
-                        const added = onShowAdded && latestDone && m.added?.length ? m.added : null;
-                        return adjust || added || m.allow ? (
-                          <div class="choices">
-                            {added && (
-                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onShowAdded?.(added)}>
-                                Show in DOM
+                      {/* Chips are for writing: sent, an action or a skill reads as typed (`/responsive`, `/better-ui`), and the edits that went with it as words, in green. */}
+                      {(m.text || m.action || m.skill || m.edits) && (
+                        <p>
+                          {/* In the order they went: the edits first, on a line of their own, then the action or skill. */}
+                          {/* A version of the agent's: by its letter and name (pilot-variants). */}
+                          {m.edits ? <span class="mention">{m.version ?? sentChangesLabel(m.edits)}</span> : null}
+                          {m.edits && (m.action || m.skill || m.text) ? <br /> : null}
+                          {m.action && <span class="mention">/{actionCommand(m.action)}</span>}
+                          {!m.action && m.skill && <span class="mention">/{m.skill}</span>}
+                          {(m.action || m.skill) && m.text ? " " : null}
+                          {splitMentions(m.text, m.references).map((part, j) =>
+                            part.mention ? (
+                              <span key={j} class="mention">
+                                {part.text}
+                              </span>
+                            ) : (
+                              part.text
+                            ),
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div key={m.at + m.from} class="agent-reply">
+                      <div class="message" data-from="agent" aria-label={`${agentName ?? "Agent"}: ${m.text}`}>
+                        {renderMarkdown(m.text)}
+                        {/* The agent's reply to /props: a line per prop in its words' style, its value on the page, and how to change one. */}
+                        {m.propList?.length ? <PropsList props={m.propList} current={pageProps} /> : null}
+                        {/* pilot-variants: the versions, shown on the page from here, with Pilot's checks of each. */}
+                        {m.variants && m.replyTo
+                          ? (() => {
+                              const jobId = m.replyTo;
+                              return (
+                                <>
+                                  {/* Versions only: a change in the code was never asked for, so it's said. */}
+                                  {m.restyled ? <p class="variant-warning">The agent changed your code too, though versions were asked for.</p> : null}
+                                  <VariantList
+                                    reply={m.variants}
+                                    on={variantOn?.(jobId) ?? null}
+                                    onShow={(index) => onVariant?.(jobId, index)}
+                                  />
+                                </>
+                              );
+                            })()
+                          : null}
+                        {/* The agent's question, not answered yet: its one-click answers (or write one), the agent's suggestion first. */}
+                        {m.choices?.length && i === count - 1 ? (
+                          <div class="choices" role="group" aria-label="Answers">
+                            {m.choices.map((choice) => (
+                              <button
+                                key={choice}
+                                type="button"
+                                class="choice"
+                                disabled={!agentOn || sending}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => void answer(choice)}
+                              >
+                                {choice}
                               </button>
-                            )}
-                            {adjust && (
-                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onAdjust?.(m.allCopies)}>
-                                Edit manually
-                              </button>
-                            )}
-                            {m.allow && <CopyAllow text={m.allow} />}
+                            ))}
                           </div>
-                        ) : null;
-                      })()}
-                    </div>
-                  </div>
-                ),
-              )}
-              {/* Where the latest comment stands, as the reply to come, until the agent's real reply replaces it. */}
-              {/* What's wrong (stuck, or a send that failed) in a red reply; else where the latest comment stands. */}
-              {shownError ? (
-                <p class="message" data-from="agent" data-error role="alert">
-                  {shownError.title}. {shownError.detail}.
-                </p>
-              ) : (
-                status && (
-                  <p class="message" data-from="agent" data-pending role="status">
-                    {status}…
-                  </p>
-                )
-              )}
-            </div>
-            <div class="fade" data-edge="top" data-on={more.above || undefined} aria-hidden="true" />
-            <div class="fade" data-edge="bottom" data-on={more.below || undefined} aria-hidden="true" />
-            <ScrollThumb target={listRef} />
-          </div>
-        )}
-        <div class="composer">
-          {(action || skill || (editsCount > 0 && withEdits)) && (
-            <div class="action-chip-row">
-              {action && (
-                <span class="action-chip">
-                  <span class="action-chip-label">{actionName(action)}</span>
-                  <button
-                    type="button"
-                    class="action-remove"
-                    aria-label={`Remove ${actionName(action)}`}
-                    onClick={() => {
-                      setAction(null);
-                      fieldRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close-small" />
-                  </button>
-                </span>
-              )}
-              {/* A skill of the agent's, picked from the `/` list: its name, as the agent calls it, in an action's chip. */}
-              {skill && (
-                <span class="action-chip" data-kind="skill" title={skill}>
-                  <span class="action-chip-label">{skill}</span>
-                  <button
-                    type="button"
-                    class="action-remove"
-                    aria-label={`Remove ${skill}`}
-                    onClick={() => {
-                      setSkill(null);
-                      fieldRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close-small" />
-                  </button>
-                </span>
-              )}
-              {/* The editor's changes on the selection go with the comment; with an action or a skill, sent first, as a job of
-                  their own. Their chip comes after the action's and the skill's (the owner's call, 2026-12-14): what's asked
-                  first, and pilot-variants' chip right above its levels, whose bracket joins them. */}
-              {editsCount > 0 && withEdits && (
-                <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
-                  {changesLabel(edits)}
-                  <button
-                    type="button"
-                    class="action-remove"
-                    aria-label={`Don't send the ${changesLabel(edits)} with the comment`}
-                    onClick={() => {
-                      setWithEdits(false);
-                      fieldRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close-small" />
-                  </button>
-                </span>
-              )}
-            </div>
-          )}
-          {/* pilot-variants: how close to the design system, radios on a row of their own under its chip (the owner's call, 2026-12-10). */}
-          {action === "variants" && (
-            <div class="variant-level" role="radiogroup" aria-label="How close to your design system">
-              {SYSTEM_LEVELS.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  role="radio"
-                  aria-checked={level === l}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setLevel(l);
-                    setVariantLevel(l);
-                  }}
-                >
-                  <span class="level-radio" aria-hidden="true" />
-                  {LEVEL_NAMES[l]}
-                </button>
-              ))}
-            </div>
-          )}
-          {attachments.length > 0 && (
-            <ul class="attachments" aria-label="Attachments">
-              {attachments.map((a) => (
-                <li key={a.id} class="attachment" title={a.file.name}>
-                  {a.url ? <img src={a.url} alt={a.file.name} draggable={false} /> : <FileTile name={a.file.name} />}
-                  <button type="button" class="detach" aria-label={`Remove ${a.file.name}`} onClick={() => detach(a)}>
-                    <Icon name="close" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {/* The field and Pilot's scroll thumb over the box's edge, once it's past its 120px. */}
-          <div class="field-frame">
-            <textarea
-              ref={fieldRef}
-              class="field"
-              data-reply={count > 0 || undefined}
-              rows={1}
-              value={text}
-              placeholder={placeholder(!!action || !!skill, count > 0, !!mentions, when)}
-              aria-label="Comment"
-              onInput={(e) => {
-                const field = e.currentTarget as HTMLTextAreaElement;
-                setText(field.value);
-                setCaret(field.selectionStart ?? field.value.length);
-              }}
-              onKeyUp={(e) => {
-                if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") readCaret();
-              }}
-              onClick={readCaret}
-              aria-controls={menuOpen ? "pilot-actions" : mentionOpen ? "pilot-mentions" : undefined}
-              aria-activedescendant={
-                menuOpen && options[active]
-                  ? `pilot-action-${options[active].id}`
-                  : menuOpen && skillOptions[active - options.length]
-                    ? `pilot-skill-${active - options.length}`
-                    : mentionOpen && mentionMatches[active]
-                    ? `pilot-mention-${active}`
-                    : undefined
-              }
-            />
-            <ScrollThumb target={fieldRef} />
-          </div>
-          {mentionOpen && pool && (
-            <div class="menu-frame">
-            <div ref={menuRef} class="actions-menu" id="pilot-mentions" role="listbox" aria-label="Mention" onScroll={readMenuMore}>
-              {mentionMatches.length ? (
-                mentionMatches.map((o, i) => (
-                  <Fragment key={o.group + o.label}>
-                    {o.group !== mentionMatches[i - 1]?.group && (
-                      <div class="mention-group" role="presentation">
-                        {o.group}
+                        ) : null}
+                        {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). A reply whose run was refused something the designer can allow has only the request for their agent, copied, never shown: allowing it and asking again is the next step, not tweaking a run that couldn't do it all. The same reply, once its job added elements: show them, selected, in the DOM tree. */}
+                        {(() => {
+                          const latestDone = i === count - 1 && !m.allow && !m.choices?.length && !m.propList && !m.variants && !m.early && !m.stopped;
+                          const adjust = onAdjust && latestDone && m.restyled;
+                          const added = onShowAdded && latestDone && m.added?.length ? m.added : null;
+                          return adjust || added || m.allow ? (
+                            <div class="choices">
+                              {added && (
+                                <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onShowAdded?.(added)}>
+                                  Show in DOM
+                                </button>
+                              )}
+                              {adjust && (
+                                <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onAdjust?.(m.allCopies)}>
+                                  Edit manually
+                                </button>
+                              )}
+                              {m.allow && <CopyAllow text={m.allow} />}
+                            </div>
+                          ) : null;
+                        })()}
                       </div>
-                    )}
-                    <div
-                      id={`pilot-mention-${i}`}
-                      class="action-option mention-option"
-                      role="option"
-                      aria-selected={i === active}
-                      data-active={i === active || undefined}
-                      onPointerEnter={() => setActive(i)}
-                      // Keep focus in the field.
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => pickMention(i)}
-                    >
-                      {o.swatch && <span class="mention-swatch color-preview" style={{ "--_color": o.swatch }} aria-hidden="true" />}
-                      <span class="action-name">{o.label}</span>
-                      {o.detail && <span class="action-description">{o.detail}</span>}
                     </div>
-                  </Fragment>
-                ))
-              ) : (
-                <div class="action-none">{pool.length ? "Nothing matches" : "Nothing to mention on this page"}</div>
-              )}
-            </div>
-            {fades}
-            </div>
-          )}
-          {menuOpen && (
-            <div class="menu-frame">
-            <div ref={menuRef} class="actions-menu" id="pilot-actions" role="listbox" aria-label="Skills" onScroll={readMenuMore}>
-              {options.map((a, i) => (
-                <div
-                  key={a.id}
-                  id={`pilot-action-${a.id}`}
-                  class="action-option"
-                  role="option"
-                  aria-selected={i === active}
-                  data-active={i === active || undefined}
-                  onPointerEnter={() => setActive(i)}
-                  // Keep focus in the field.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(i)}
-                >
-                  <span class="action-head">
-                    <span class="action-name">{a.name}</span>
-                    {a.author && <span class="action-author">{a.author}</span>}
-                  </span>
-                  <span class="action-description">{a.description}</span>
-                </div>
-              ))}
-              {/* The designer's skills, after Pilot's two: the same rows, each with its author in the corner when it says one. */}
-              {skillOptions.map((s, i) => (
-                <div
-                  key={`skill-${s.name}`}
-                  id={`pilot-skill-${i}`}
-                  class="action-option"
-                  data-kind="skill"
-                  role="option"
-                  aria-selected={options.length + i === active}
-                  data-active={options.length + i === active || undefined}
-                  onPointerEnter={() => setActive(options.length + i)}
-                  // Keep focus in the field.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(options.length + i)}
-                >
-                  <span class="action-head">
-                    <span class="action-name">{s.name}</span>
-                    {s.author && <span class="action-author">{s.author}</span>}
-                  </span>
-                  {s.description && <span class="action-description">{s.description}</span>}
-                </div>
-              ))}
-            </div>
-            {fades}
+                  ),
+                )}
+                {/* Where the latest comment stands, as the reply to come, until the agent's real reply replaces it. */}
+                {/* What's wrong (stuck, or a send that failed) in a red reply; else where the latest comment stands. */}
+                {shownError ? (
+                  <p class="message" data-from="agent" data-error role="alert">
+                    {shownError.title}. {shownError.detail}.
+                  </p>
+                ) : (
+                  status && (
+                    <p class="message" data-from="agent" data-pending role="status">
+                      {status}…
+                    </p>
+                  )
+                )}
+              </div>
+              <div class="fade" data-edge="top" data-on={more.above || undefined} aria-hidden="true" />
+              <div class="fade" data-edge="bottom" data-on={more.below || undefined} aria-hidden="true" />
+              <ScrollThumb target={listRef} />
             </div>
           )}
-          {/* While a list is open (`/`, `@`), only it and the field show: picking is the next step, not sending or attaching. */}
-          <div class="buttons" hidden={menuOpen || (mentionOpen && !!pool)}>
-            <Tooltip text="Attach files" align="start">
-              <button type="button" class="attach" aria-label="Attach files" onClick={() => fileRef.current?.click()}>
-                <Icon name="attach" />
-              </button>
-            </Tooltip>
-            <input
-              ref={fileRef}
-              type="file"
-              accept={ATTACHMENT_ACCEPT}
-              multiple
-              hidden
-              onChange={(e) => {
-                const input = e.currentTarget as HTMLInputElement;
-                attach(input.files);
-                // So picking the same file again still counts as a change.
-                input.value = "";
-              }}
-            />
-            <div class="send-group">
-              {/* The thread's job, while it can be taken back: stop it (as the loader's × does). */}
-              {onStop && (
-                <Tooltip text="Stop job" align="end">
+          <div class="composer">
+            {(action || skill || (editsCount > 0 && withEdits)) && (
+              <div class="action-chip-row">
+                {action && (
+                  <span class="action-chip">
+                    <span class="action-chip-label">{actionName(action)}</span>
+                    <button
+                      type="button"
+                      class="action-remove"
+                      aria-label={`Remove ${actionName(action)}`}
+                      onClick={() => {
+                        setAction(null);
+                        fieldRef.current?.focus();
+                      }}
+                    >
+                      <Icon name="close-small" />
+                    </button>
+                  </span>
+                )}
+                {/* A skill of the agent's, picked from the `/` list: its name, as the agent calls it, in an action's chip. */}
+                {skill && (
+                  <span class="action-chip" data-kind="skill" title={skill}>
+                    <span class="action-chip-label">{skill}</span>
+                    <button
+                      type="button"
+                      class="action-remove"
+                      aria-label={`Remove ${skill}`}
+                      onClick={() => {
+                        setSkill(null);
+                        fieldRef.current?.focus();
+                      }}
+                    >
+                      <Icon name="close-small" />
+                    </button>
+                  </span>
+                )}
+                {/* The editor's changes on the selection go with the comment; with an action or a skill, sent first, as a job of
+                    their own. Their chip comes after the action's and the skill's (the owner's call, 2026-12-14): what's asked
+                    first, and pilot-variants' chip right above its levels, whose bracket joins them. */}
+                {editsCount > 0 && withEdits && (
+                  <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
+                    {changesLabel(edits)}
+                    <button
+                      type="button"
+                      class="action-remove"
+                      aria-label={`Don't send the ${changesLabel(edits)} with the comment`}
+                      onClick={() => {
+                        setWithEdits(false);
+                        fieldRef.current?.focus();
+                      }}
+                    >
+                      <Icon name="close-small" />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
+            {/* pilot-variants: how close to the design system, radios on a row of their own under its chip (the owner's call, 2026-12-10). */}
+            {action === "variants" && (
+              <div class="variant-level" role="radiogroup" aria-label="How close to your design system">
+                {SYSTEM_LEVELS.map((l) => (
                   <button
+                    key={l}
                     type="button"
-                    class="attach stop"
-                    aria-label="Stop job"
+                    role="radio"
+                    aria-checked={level === l}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={onStop}
+                    onClick={() => {
+                      setLevel(l);
+                      setVariantLevel(l);
+                    }}
                   >
-                    <Icon name="stop" />
+                    <span class="level-radio" aria-hidden="true" />
+                    {LEVEL_NAMES[l]}
                   </button>
-                </Tooltip>
-              )}
-              {agentOn ? (
-                sendButton
-              ) : (
-                <Tooltip text="Pilot isn't running for this site" detail="Restart your dev server if Pilot starts with it, or run npx usepilot in your project's folder" align="end">
-                  {sendButton}
-                </Tooltip>
-              )}
+                ))}
+              </div>
+            )}
+            {attachments.length > 0 && (
+              <ul class="attachments" aria-label="Attachments">
+                {attachments.map((a) => (
+                  <li key={a.id} class="attachment" title={a.file.name}>
+                    {a.url ? <img src={a.url} alt={a.file.name} draggable={false} /> : <FileTile name={a.file.name} />}
+                    <button type="button" class="detach" aria-label={`Remove ${a.file.name}`} onClick={() => detach(a)}>
+                      <Icon name="close" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* The field and Pilot's scroll thumb over the box's edge, once it's past its 120px (with the frame's 4px above
+                and below, which the text never scrolls into), and fades where there's more. */}
+            <div class="field-frame">
+              <textarea
+                ref={fieldRef}
+                class="field"
+                data-reply={count > 0 || undefined}
+                rows={1}
+                value={text}
+                placeholder={placeholder(!!action || !!skill, count > 0, !!mentions, when)}
+                aria-label="Comment"
+                onInput={(e) => {
+                  const field = e.currentTarget as HTMLTextAreaElement;
+                  setText(field.value);
+                  setCaret(field.selectionStart ?? field.value.length);
+                }}
+                onKeyUp={(e) => {
+                  if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") readCaret();
+                }}
+                onClick={readCaret}
+                onScroll={measureField}
+                aria-controls={menuOpen ? "pilot-actions" : mentionOpen ? "pilot-mentions" : undefined}
+                aria-activedescendant={
+                  menuOpen && options[active]
+                    ? `pilot-action-${options[active].id}`
+                    : menuOpen && skillOptions[active - options.length]
+                      ? `pilot-skill-${active - options.length}`
+                      : mentionOpen && mentionMatches[active]
+                      ? `pilot-mention-${active}`
+                      : undefined
+                }
+              />
+              <div class="field-fade" data-edge="top" data-shown={fieldMore.above || undefined} aria-hidden="true" />
+              <div class="field-fade" data-edge="bottom" data-shown={fieldMore.below || undefined} aria-hidden="true" />
+              <ScrollThumb target={fieldRef} />
+            </div>
+            {mentionOpen && pool && (
+              <div class="menu-frame">
+              <div ref={menuRef} class="actions-menu" id="pilot-mentions" role="listbox" aria-label="Mention" onScroll={readMenuMore}>
+                {mentionMatches.length ? (
+                  mentionMatches.map((o, i) => (
+                    <Fragment key={o.group + o.label}>
+                      {o.group !== mentionMatches[i - 1]?.group && (
+                        <div class="mention-group" role="presentation">
+                          {o.group}
+                        </div>
+                      )}
+                      <div
+                        id={`pilot-mention-${i}`}
+                        class="action-option mention-option"
+                        role="option"
+                        aria-selected={i === active}
+                        data-active={i === active || undefined}
+                        onPointerEnter={() => setActive(i)}
+                        // Keep focus in the field.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pickMention(i)}
+                      >
+                        {o.swatch && <span class="mention-swatch color-preview" style={{ "--_color": o.swatch }} aria-hidden="true" />}
+                        <span class="action-name">{o.label}</span>
+                        {o.detail && <span class="action-description">{o.detail}</span>}
+                      </div>
+                    </Fragment>
+                  ))
+                ) : (
+                  <div class="action-none">{pool.length ? "Nothing matches" : "Nothing to mention on this page"}</div>
+                )}
+              </div>
+              {fades}
+              </div>
+            )}
+            {menuOpen && (
+              <div class="menu-frame">
+              <div ref={menuRef} class="actions-menu" id="pilot-actions" role="listbox" aria-label="Skills" onScroll={readMenuMore}>
+                {options.map((a, i) => (
+                  <div
+                    key={a.id}
+                    id={`pilot-action-${a.id}`}
+                    class="action-option"
+                    role="option"
+                    aria-selected={i === active}
+                    data-active={i === active || undefined}
+                    onPointerEnter={() => setActive(i)}
+                    // Keep focus in the field.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pick(i)}
+                  >
+                    <span class="action-head">
+                      <span class="action-name">{a.name}</span>
+                      {a.author && <span class="action-author">{a.author}</span>}
+                    </span>
+                    <span class="action-description">{a.description}</span>
+                  </div>
+                ))}
+                {/* The designer's skills, after Pilot's two: the same rows, each with its author in the corner when it says one. */}
+                {skillOptions.map((s, i) => (
+                  <div
+                    key={`skill-${s.name}`}
+                    id={`pilot-skill-${i}`}
+                    class="action-option"
+                    data-kind="skill"
+                    role="option"
+                    aria-selected={options.length + i === active}
+                    data-active={options.length + i === active || undefined}
+                    onPointerEnter={() => setActive(options.length + i)}
+                    // Keep focus in the field.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pick(options.length + i)}
+                  >
+                    <span class="action-head">
+                      <span class="action-name">{s.name}</span>
+                      {s.author && <span class="action-author">{s.author}</span>}
+                    </span>
+                    {s.description && <span class="action-description">{s.description}</span>}
+                  </div>
+                ))}
+              </div>
+              {fades}
+              </div>
+            )}
+            {/* While a list is open (`/`, `@`), only it and the field show: picking is the next step, not sending or attaching. */}
+            <div class="buttons" hidden={menuOpen || (mentionOpen && !!pool)}>
+              <Tooltip text="Attach files" align="start">
+                <button type="button" class="attach" aria-label="Attach files" onClick={() => fileRef.current?.click()}>
+                  <Icon name="attach" />
+                </button>
+              </Tooltip>
+              <input
+                ref={fileRef}
+                type="file"
+                accept={ATTACHMENT_ACCEPT}
+                multiple
+                hidden
+                onChange={(e) => {
+                  const input = e.currentTarget as HTMLInputElement;
+                  attach(input.files);
+                  // So picking the same file again still counts as a change.
+                  input.value = "";
+                }}
+              />
+              <div class="send-group">
+                {/* The thread's job, while it can be taken back: stop it (as the loader's × does). */}
+                {onStop && (
+                  <Tooltip text="Stop job" align="end">
+                    <button
+                      type="button"
+                      class="attach stop"
+                      aria-label="Stop job"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={onStop}
+                    >
+                      <Icon name="stop" />
+                    </button>
+                  </Tooltip>
+                )}
+                {agentOn ? (
+                  sendButton
+                ) : (
+                  <Tooltip text="Pilot isn't running for this site" detail="Restart your dev server if Pilot starts with it, or run npx usepilot in your project's folder" align="end">
+                    {sendButton}
+                  </Tooltip>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-        {thread && onResolve && (
-          <div class="footer">
-            <span class="hint">{RESOLVE_KEYS} to resolve</span>
-            <button ref={resolveRef} type="button" class="resolve" onClick={resolve}>
-              <Icon name="solved" />
-              Mark as solved
-            </button>
-          </div>
-        )}
+          {thread && onResolve && (
+            <div class="footer">
+              <span class="hint">{RESOLVE_KEYS} to resolve</span>
+              <button ref={resolveRef} type="button" class="resolve" onClick={resolve}>
+                <Icon name="solved" />
+                Mark as solved
+              </button>
+            </div>
+          )}
+        </PanelFrame>
+        {/* The resize strip: 6px along the bottom edge (it adds no height), as the dialog's. */}
+        <div
+          class="resize-handle"
+          aria-hidden="true"
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+        />
       </div>
     </PageAnchor>
   );

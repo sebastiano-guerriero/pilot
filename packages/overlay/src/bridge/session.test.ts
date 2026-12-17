@@ -944,9 +944,11 @@ describe("PilotSession", () => {
       sheet.textContent = ".card { padding-top: 20px; }";
       hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent }) });
       await vi.advanceTimersByTimeAsync(3000);
-      const second = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string }; edits: unknown[] } };
+      const second = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string }; edits: unknown[]; note?: string } };
       expect(second.id).not.toBe(first.id);
       expect(second.changeSet.request.kind).toBe(action ?? "comment");
+      // No question about the edits, nothing answered: the action's prompt is as usual (its own look-alikes asked about).
+      expect(second.changeSet.note ?? "").not.toContain("Pilot's note");
       expect(second.changeSet.edits).toEqual([]);
       expect(s.threadFor(el)?.messages.at(-1)?.waiting).toBeUndefined();
       // Its job done (and checked), for the next round.
@@ -956,6 +958,41 @@ describe("PilotSession", () => {
       sheet.textContent = ".card { padding-top: 10px; }";
       history.clear();
     }
+  });
+
+  it("edits that went ahead of an action: their job's question doesn't say them again, and the action waits for its answer and follows it (asked once)", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    history.apply(el, "padding-top", "20px");
+    const { thread } = s.comment(el, "", [], "responsive", [], [], true);
+    const first = posts.at(-1)?.body as { id: string };
+    const question = { text: "Changed only this one: every card too?", choices: ["All of them", "Only this"] };
+    hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent, question }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(s.threadFor(el)?.messages.map((m) => [m.from, m.edits ?? null, m.action ?? null, m.asks ?? null])).toEqual([
+      ["designer", { styles: 1, texts: 0 }, "responsive", null],
+      ["agent", null, null, first.id],
+    ]);
+    // The action waits for the answer: asked once, it follows it.
+    const jobPosts = () => posts.filter((p) => p.url === "http://hub/jobs");
+    const before = jobPosts().length;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(jobPosts().length).toBe(before);
+    s.comment(el, "All of them");
+    hub().emit({ type: "job", job: job({ id: first.id, status: "working", agent, question, answer: "All of them" }) });
+    expect(jobPosts().length).toBe(before);
+    sheet.textContent = ".card { padding-top: 20px; }";
+    hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent, question, answer: "All of them", notes: "Every card." }) });
+    await vi.advanceTimersByTimeAsync(3_000);
+    const second = jobPosts().at(-1)?.body as { id: string; changeSet: { request: { kind: string }; note?: string } };
+    expect(second.id).not.toBe(first.id);
+    expect(second.changeSet.request.kind).toBe("responsive");
+    expect(second.changeSet.note).toContain('the designer answered "All of them"');
+    expect(second.changeSet.note).toContain("don't ask again");
+    s.resolve(thread.id);
+    sheet.textContent = ".card { padding-top: 10px; }";
+    history.clear();
   });
 
   it("without the chip, a comment leaves the edits for Send", () => {
@@ -1194,7 +1231,11 @@ describe("PilotSession", () => {
     expect(s.jobs.find((j) => j.id === sent.id)?.checked).toBeFalsy();
     expect(s.jobOn(el)).toBeNull();
     const thread = s.threadFor(el) as NonNullable<ReturnType<typeof s.threadFor>>;
-    expect(thread.messages).toMatchObject([{ from: "agent", text: question.text, asks: sent.id, choices: question.choices }]);
+    // The edits that went, in the designer's place (sent with no words), then the question.
+    expect(thread.messages).toMatchObject([
+      { from: "designer", text: "", jobId: sent.id, edits: { styles: 1, texts: 0 } },
+      { from: "agent", text: question.text, asks: sent.id, choices: question.choices },
+    ]);
     expect(s.attention.map((t) => t.id)).toEqual([thread.id]);
     expect(s.openQuestion(thread)?.id).toBe(sent.id);
     // The designer's next message in the thread is the answer: no new job.
@@ -1213,9 +1254,19 @@ describe("PilotSession", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(s.jobs.find((j) => j.id === sent.id)?.checked).toBe(true);
     expect(s.threadFor(el)?.messages.map((m) => [m.from, m.text])).toEqual([
+      ["designer", ""],
       ["agent", question.text],
       ["designer", "All of them"],
       ["agent", "Card padding is 20px now."],
+    ]);
+    // A comment after it: the thread the agent reads leaves out the message that only says which edits went.
+    s.comment(el, "Thanks, a bit more");
+    const thread2 = (posts.filter((p) => p.url === "http://hub/jobs").at(-1)?.body as { changeSet: { request?: { thread?: { from: string; text: string }[] } } }).changeSet.request?.thread;
+    expect(thread2?.map((m) => [m.from, m.text])).toEqual([
+      ["agent", question.text],
+      ["designer", "All of them"],
+      ["agent", "Card padding is 20px now."],
+      ["designer", "Thanks, a bit more"],
     ]);
   });
 
@@ -1384,7 +1435,7 @@ describe("PilotSession", () => {
     expect(s.threadFor(el)?.messages.length).toBeGreaterThan(0);
     expect(s.threadFor(el)?.messages.some((m) => m.asks === sent.id)).toBe(false);
     const thread = s.threadFor(icon) as NonNullable<ReturnType<typeof s.threadFor>>;
-    expect(thread.messages).toMatchObject([{ from: "agent", asks: sent.id }]);
+    expect(thread.messages).toMatchObject([{ from: "designer", jobId: sent.id }, { from: "agent", asks: sent.id }]);
     expect(thread.others?.map((t) => t.selector)).toEqual([expect.stringContaining("card")]);
     s.destroy();
     icon.remove();
@@ -1409,7 +1460,7 @@ describe("PilotSession", () => {
     const thread = s.threadFor(link) as NonNullable<ReturnType<typeof s.threadFor>>;
     expect(thread.target.selector).toContain("feedback");
     expect(thread.others).toBeUndefined();
-    expect(thread.messages).toMatchObject([{ from: "agent", asks: sent.id }]);
+    expect(thread.messages).toMatchObject([{ from: "designer", jobId: sent.id }, { from: "agent", asks: sent.id }]);
     link.remove();
   });
 

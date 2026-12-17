@@ -8,7 +8,7 @@ import { Toolbar } from "./Toolbar.tsx";
 let container: HTMLElement;
 const props = {
   tool: null as "select" | "comment" | null,
-  onTool: () => {},
+  onSelect: () => {},
   canSend: false,
   onSend: () => true,
   pending: 0,
@@ -31,30 +31,40 @@ afterEach(() => {
 });
 
 describe("Toolbar", () => {
-  it("comment, a divider, select, Send, a divider, quit; Send is disabled with nothing to send", () => {
-    draw();
-    expect([...container.querySelectorAll(".toolbar .button, .toolbar .divider")].map((e) => e.className)).toEqual([
-      "button",
-      "divider",
-      "button",
-      "button send",
-      "divider",
-      "button",
-    ]);
-    expect(tip(send())?.textContent).toBe("Nothing to send");
-    expect(send().disabled).toBe(true);
-    expect(send().hasAttribute("data-ready")).toBe(false);
+  const buttons = () => [...container.querySelectorAll(".toolbar .button, .toolbar .divider")].map((e) => e.getAttribute("aria-label") ?? e.className);
+
+  it("to start with: Select, a divider, Hide, Close; no Send or Discard with nothing to send", () => {
+    draw({ onHide: () => {}, onDiscard: () => {} } as Partial<typeof props>);
+    expect(buttons()).toEqual(["Select element", "divider", "Hide Pilot", "Close Pilot"]);
+    expect(send()).toBeNull();
   });
 
-  it("Discard, right after Send: disabled with nothing unsent; a click discards", () => {
+  it("Select turns it on, pressed with either panel", () => {
+    let selects = 0;
+    draw({ onSelect: () => selects++ });
+    const select = container.querySelector('[aria-label="Select element"]') as HTMLButtonElement;
+    expect(select.getAttribute("aria-pressed")).toBe("false");
+    act(() => select.click());
+    expect(selects).toBe(1);
+    draw({ tool: "comment" });
+    expect(select.getAttribute("aria-pressed")).toBe("true");
+    draw({ tool: "select" });
+    expect(select.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("with changes: Send and Discard after Select", () => {
+    draw({ canSend: true, sendCount: 2, discardCount: 2, onDiscard: () => {} } as Partial<typeof props>);
+    expect(buttons()).toEqual(["Select element", "Send to agent (2 changes)", "Discard changes (2 changes)", "divider", "Close Pilot"]);
+  });
+
+  it("Discard, right after Send: there only with something unsent; a click discards", () => {
     let discarded = 0;
     const discard = () => container.querySelector(".discard") as HTMLButtonElement;
     draw({ onDiscard: () => discarded++, discardCount: 0 } as Partial<typeof props>);
+    expect(discard()).toBeNull();
+    draw({ onDiscard: () => discarded++, discardCount: 3 } as Partial<typeof props>);
     expect(discard().previousElementSibling).toBeNull(); // its own tooltip anchor…
     expect(discard().closest(".tooltip-anchor")?.previousElementSibling?.querySelector(".send")).not.toBeNull(); // …right after Send's
-    expect(discard().disabled).toBe(true);
-    expect(tip(discard())?.textContent).toBe("Nothing to discard");
-    draw({ onDiscard: () => discarded++, discardCount: 3 } as Partial<typeof props>);
     expect(discard().disabled).toBe(false);
     expect(tip(discard())?.textContent).toBe("Discard 3 changes");
     expect(discard().getAttribute("aria-label")).toBe("Discard changes (3 changes)");
@@ -79,29 +89,31 @@ describe("Toolbar", () => {
     draw({ canSend: true, sendCount: 3 } as Partial<typeof props>);
     expect(send().querySelector(".pill")?.textContent).toBe("3");
     expect(send().getAttribute("aria-label")).toBe("Send to agent (3 changes)");
-    draw({ canSend: false, sendCount: 0 } as Partial<typeof props>);
+    // Sent, nothing left: it stays while it says so, without the pill.
+    draw({ canSend: false, sendCount: 0, discardCount: 1 } as Partial<typeof props>);
     expect(send().querySelector(".pill")).toBeNull();
   });
 
-  it("comments to review: a pill on the Comment button, with how many", () => {
-    draw({ tool: "comment" });
-    const comment = container.querySelector('[aria-keyshortcuts="Alt+C"]') as HTMLButtonElement;
-    expect(comment.querySelector(".pill")).toBeNull();
-    expect(tip(comment)?.firstChild?.textContent).toBe("Comment");
-    draw({ tool: "comment", attention: 2 } as Partial<typeof props>);
-    expect(comment.querySelector(".pill")?.textContent).toBe("2");
-    expect(tip(comment)?.firstChild?.textContent).toBe("2 comments to review");
+  it("comments to review: a button before Select only while there are some, with how many; a click goes to the next", () => {
+    let next = 0;
+    const threads = () => container.querySelector('[aria-label^="Comments"]') as HTMLButtonElement | null;
+    draw({ onNextThread: () => next++ } as Partial<typeof props>);
+    expect(threads()).toBeNull();
+    draw({ attention: 2, onNextThread: () => next++ } as Partial<typeof props>);
+    expect(buttons().slice(0, 3)).toEqual(["Comments: 2 to review, go to the next", "divider", "Select element"]);
+    expect(threads()?.querySelector(".pill")?.textContent).toBe("2");
+    expect(tip(threads())?.firstChild?.textContent).toBe("2 comments to review");
+    act(() => threads()?.click());
+    expect(next).toBe(1);
+    // A comment alert shows it too, with "!".
+    draw({ alerts: { comment: { title: "No agent", detail: "Run /pilot" } } } as Partial<typeof props>);
+    expect(threads()?.querySelector(".pill")?.textContent).toBe("!");
   });
 
-  it("the tools' tooltips show their shortcuts; with an alert, Comment's doesn't", () => {
+  it("Select's tooltip shows its shortcut", () => {
     draw();
-    const comment = container.querySelector('[aria-keyshortcuts="Alt+C"]');
     const select = container.querySelector('[aria-keyshortcuts="Alt+V"]');
-    expect(tip(comment)?.querySelector(".shortcut")?.textContent).toBe(keyLabel("alt+c"));
     expect(tip(select)?.querySelector(".shortcut")?.textContent).toBe(keyLabel("alt+v"));
-    expect(tip(send())?.querySelector(".shortcut")).toBeNull();
-    draw({ alerts: { comment: { title: "No agent", detail: "Run /pilot" } } } as Partial<typeof props>);
-    expect(tip(comment)?.querySelector(".shortcut")).toBeNull();
   });
 
   it("jobs in progress: the jobs button, with their number, after Send; it leaves once they're done", () => {

@@ -30,11 +30,12 @@ import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, typ
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
 import { DomTree } from "./components/DomTree/DomTree.tsx";
 import { actionsBox, type Busy, SelectionActions } from "./components/SelectionActions/SelectionActions.tsx";
-import { type CommentOutcome, CommentWidget } from "./components/CommentWidget/CommentWidget.tsx";
+import { type CommentOutcome, CommentWidget, type Composer } from "./components/CommentWidget/CommentWidget.tsx";
 import { type MentionOption, mentionOptions } from "./components/CommentWidget/mentions.ts";
 import { Confetti } from "./components/Confetti/Confetti.tsx";
 import { thumbnail } from "../dom/thumbnail.ts";
 import { type Tool, Toolbar } from "./components/Toolbar/Toolbar.tsx";
+import type { PanelTab } from "./components/PanelFrame/PanelFrame.tsx";
 import { ViewportWidth } from "./components/ViewportWidth/ViewportWidth.tsx";
 import { countChanges } from "./changesLabel.ts";
 import { draftFor, keepDraft } from "./drafts.ts";
@@ -98,6 +99,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const [tool, setTool] = useState<Tool>(dev ? "select" : null);
   const selecting = tool !== null;
   const commenting = tool === "comment";
+  // The panel used last (Design or Chat): what Select opens. In memory only, for now: which one a new session
+  // starts with is still the owner's to decide (2026-12-17).
+  const lastPanel = useRef<Exclude<Tool, null>>(tool ?? "select");
+  if (tool) lastPanel.current = tool;
+  const panelTab = (tab: PanelTab) => setTool(tab === "chat" ? "comment" : "select");
   // `from: "dom"`: picked in the DOM tree, which keeps focus (the dialog doesn't take it).
   const [selected, setSelected] = useState<{ element: EditableElement; key: number; from?: "dom" } | null>(() => {
     if (!dev) return null;
@@ -568,7 +574,13 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   }, [selected?.key, sendToAgent]);
 
   // What's being written comes back with the element (drafts.ts), looked up once per selection.
-  const selectedDraft = useMemo(() => (selected ? draftFor(selected.element) : undefined), [selected?.key]);
+  // Read again each time the comment box opens: back from Design, it holds what was being written.
+  // The rest of what's in the comment box (files, the action, mentions, the edits chip), for the same selection:
+  // the Design tab and back keeps it (CommentWidget's Composer).
+  // Forgotten with the selection (keys start again from 1 after one).
+  const composer = useRef<{ key: number; kept: Composer } | null>(null);
+  if (!selected) composer.current = null;
+  const selectedDraft = useMemo(() => (selected && commenting ? draftFor(selected.element) : undefined), [selected?.key, commenting]);
   const restoring = useRef(!dev);
   useEffect(() => {
     const kept = restoring.current ? loadSelection() : null;
@@ -631,14 +643,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [selected, selecting, host]);
 
-  // A tool's button (or its Option shortcut): on, switching from the other
-  // one keeps the selection (the same element, edited or commented).
-  // Clicking the one that's on doesn't turn it off (Esc does, once nothing
-  // is selected): Comment's goes to the next thread that needs the
-  // designer, Select's does nothing.
+  // A panel's Option shortcut (Option+V Design, Option+C Chat): Select on with that panel, or the other panel
+  // for the same selection (the same element, edited or commented), as its tab does.
   const onTool = (next: Exclude<Tool, null>) => {
     if (tool !== next) setTool(next);
-    else if (next === "comment") nextThread();
   };
 
   // Threads that need the designer (the agent spoke last), oldest first,
@@ -865,9 +873,12 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
             <CommentWidget
               key={selected.key}
               element={selected.element}
+              onTab={panelTab}
               when={!defaultState && condition ? conditionLabel(condition) : undefined}
               initialText={selectedDraft}
               onTextChange={(text) => keepDraft(selected.element, text)}
+              initialComposer={composer.current?.key === selected.key ? composer.current.kept : undefined}
+              onComposerChange={(kept) => (composer.current = { key: selected.key, kept })}
               anchor={selectedRect}
               placeBy={placeBy}
               veiled={measuring}
@@ -928,6 +939,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
             <PropertyDialog
               key={selected.key}
               element={selected.element}
+              onTab={panelTab}
               others={others}
               anchor={selectedRect}
               placeBy={placeBy}
@@ -1036,8 +1048,9 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       <ZoomLevel />
       <Toolbar
         tool={tool}
-        onTool={onTool}
+        onSelect={() => setTool((current) => current ?? lastPanel.current)}
         attention={session?.attention.length ?? 0}
+        onNextThread={nextThread}
         canSend={sendCount > 0}
         sendCount={sendCount}
         onSend={sendChanges}

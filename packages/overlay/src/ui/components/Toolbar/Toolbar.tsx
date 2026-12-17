@@ -19,20 +19,24 @@ const IDLE_MS = 600;
 /** Tooltips clear the toolbar: its 8px padding, then the usual 4px. */
 const TIP_GAP = 12;
 
-/** The tool that picks elements: Select (to edit them) or Comment; null when neither is on. */
+/**
+ * What a click on an element opens: the property dialog (`select`) or the comment box (`comment`), the panel's
+ * Design and Chat tabs (PanelTabs); null: the page as it is. One Select button turns it on.
+ */
 export type Tool = "select" | "comment" | null;
 
 interface ToolbarProps {
-  /** The tool on (its button is pressed). */
+  /** On (Select pressed) with either panel. */
   tool: Tool;
+  /** Select was clicked: on, with the panel used last. Clicking it while it's on does nothing (Esc turns it off). */
+  onSelect(): void;
   /**
-   * A tool's button was clicked: on (keeping the selection). Clicking the
-   * one that's on doesn't turn it off (Esc does): Comment's goes to the next
-   * thread that needs the designer (see `attention`), Select's does nothing.
+   * Comment threads that need the designer (the agent spoke last): the threads button shows while there are any,
+   * with how many in a pill (or the comment alert's "!").
    */
-  onTool(tool: Exclude<Tool, null>): void;
-  /** Comment threads that need the designer (the agent spoke last): a pill on the Comment button. */
   attention?: number;
+  /** The threads button: the next thread that needs the designer, opened (App's nextThread). */
+  onNextThread?(): void;
   /** There's something to send: the button lights up. Sent to the agent Pilot runs for this page (`npx usepilot`); without it, `alerts.send` says so. */
   canSend: boolean;
   /** How many changes Send would send: a pill on the button. */
@@ -67,11 +71,10 @@ interface ToolbarProps {
 }
 
 /**
- * The only UI visible while Pilot runs: select, Send, Discard, the jobs in progress
- * (only while there are some, with how many in a pill), a divider, quit.
- * Comment is divided from Select and Send too.
- * Send shows how many changes it would send in a pill (like the comments
- * to review), and is dimmed when there's nothing to send.
+ * The only UI visible while Pilot runs (the owner's design, 2026-12-17): Select, a divider, Hide and Close, to
+ * start with. The rest only while there's something for it: the threads to review (before Select, a divider
+ * between), Send and Discard while there are changes (or Send has an alert), the jobs in progress, each with how
+ * many in a pill. Before, Comment was a tool of its own, and Send and Discard sat there dimmed.
  */
 /** An alert on a toolbar button: what's wrong, and what to do. */
 export interface ToolbarAlert {
@@ -90,8 +93,9 @@ function AlertPill() {
 
 export function Toolbar({
   tool,
-  onTool,
+  onSelect,
   attention = 0,
+  onNextThread,
   canSend,
   sendCount = 0,
   onSend,
@@ -195,52 +199,46 @@ export function Toolbar({
       >
         <Icon name="grip" />
       </div>
-      <Tooltip
-        text={alerts.comment?.title ?? (attention ? `${attention} ${attention === 1 ? "comment" : "comments"} to review` : "Comment")}
-        detail={alerts.comment?.detail}
-        shortcut={keyLabel("alt+c")}
-        gap={TIP_GAP}
-      >
-        <button
-          type="button"
-          class="button"
-          aria-pressed={tool === "comment"}
-          aria-label={
-            alerts.comment
-              ? `Comment: ${alerts.comment.title}. ${alerts.comment.detail}`
-              : attention
-                ? `Comment: ${attention} to review, go to the next`
-                : "Comment"
-          }
-          aria-keyshortcuts="Alt+C"
-          onClick={() => onTool("comment")}
-        >
-          <Icon name="comment" />
-          {alerts.comment ? (
-            <AlertPill />
-          ) : (
-            attention > 0 && (
-              <span class="pill" aria-hidden="true">
-                {attention}
-              </span>
-            )
-          )}
-        </button>
-      </Tooltip>
-      <span class="divider" aria-hidden="true" />
+      {(attention > 0 || alerts.comment) && (
+        <>
+          <Tooltip
+            text={alerts.comment?.title ?? `${attention} ${attention === 1 ? "comment" : "comments"} to review`}
+            detail={alerts.comment?.detail}
+            gap={TIP_GAP}
+          >
+            <button
+              type="button"
+              class="button"
+              aria-label={alerts.comment ? `Comments: ${alerts.comment.title}. ${alerts.comment.detail}` : `Comments: ${attention} to review, go to the next`}
+              onClick={onNextThread}
+            >
+              <Icon name="comment" />
+              {alerts.comment ? (
+                <AlertPill />
+              ) : (
+                <span class="pill" aria-hidden="true">
+                  {attention}
+                </span>
+              )}
+            </button>
+          </Tooltip>
+          <span class="divider" aria-hidden="true" />
+        </>
+      )}
       <Tooltip text="Select element" shortcut={keyLabel("alt+v")} gap={TIP_GAP}>
         <button
           type="button"
           class="button"
-          aria-pressed={tool === "select"}
+          aria-pressed={tool !== null}
           aria-label="Select element"
           aria-keyshortcuts="Alt+V"
-          onClick={() => onTool("select")}
+          onClick={onSelect}
         >
           <Icon name="select" />
         </button>
       </Tooltip>
-      {/* After a send, its tooltip says so for a moment, hovered or not. */}
+      {/* After a send, its tooltip says so for a moment, hovered or not: kept that long with nothing left to send. */}
+      {(canSend || sendCount > 0 || discardCount > 0 || alerts.send || done) && (
       <Tooltip
         text={done ? doneText : (alerts.send?.title ?? (canSend ? action : idle))}
         detail={done ? undefined : alerts.send?.detail}
@@ -277,22 +275,19 @@ export function Toolbar({
           )}
         </button>
       </Tooltip>
+      )}
       {/* Discard, right after Send: the changes Send would send (and those waiting for a job), off the page. Undo brings them back.
           Off while Send has a warning (the owner's call, 2026-11-26): what's stuck is sorted out first, nothing thrown away meanwhile. */}
-      {onDiscard && (
+      {onDiscard && (canSend || sendCount > 0 || discardCount > 0 || alerts.send) && (
         <Tooltip
-          text={alerts.send ? "Discard is off while Send has a warning" : discardCount ? `Discard ${discardCount} ${discardCount === 1 ? "change" : "changes"}` : "Nothing to discard"}
+          text={alerts.send ? "Discard is off while Send has a warning" : `Discard ${discardCount} ${discardCount === 1 ? "change" : "changes"}`}
           gap={TIP_GAP}
         >
           <button
             type="button"
             class="button discard"
             aria-label={
-              alerts.send
-                ? "Discard is off while Send has a warning"
-                : discardCount
-                  ? `Discard changes (${discardCount} ${discardCount === 1 ? "change" : "changes"})`
-                  : "Nothing to discard"
+              alerts.send ? "Discard is off while Send has a warning" : `Discard changes (${discardCount} ${discardCount === 1 ? "change" : "changes"})`
             }
             disabled={!discardCount || !!alerts.send}
             onClick={onDiscard}

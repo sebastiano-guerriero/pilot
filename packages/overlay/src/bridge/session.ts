@@ -1,5 +1,5 @@
 import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
-import { asksToMake, attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
+import { asksToMake, attachmentType, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
@@ -194,6 +194,8 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
   takesEdits?: boolean;
   /** How many of them went with it, for the thread (a number: saved before style and text were told apart). */
   edits?: ChangeCounts | number;
+  /** The job they went in, when they went ahead of the message's action or skill (see postComment): its question shows them here already. */
+  editsJob?: string;
   /**
    * Pilot's note in the agent's place: the designer stopped the job (see
    * cancel). Not a reply to read (needsYou), and the agent reads it as
@@ -532,6 +534,10 @@ export class PilotSession {
     for (const thread of this.threads) {
       if (!thread.messages.some((m) => m.waiting)) continue;
       const element = this.threadElement(thread);
+      // Its edits went ahead (editsJob) and their job isn't finished, the designer's answer to its question
+      // included: the action follows that answer, so it's asked once (see postComment).
+      const ahead = thread.messages.flatMap((m) => (m.waiting && m.editsJob ? [m.editsJob] : []));
+      if (this.jobs.some((j) => ahead.includes(j.id) && unfinished(j))) continue;
       if (element && !this.anyBusy([element, ...this.threadOthers(thread)])) this.postComment(thread.id, element);
     }
     if (!this.held.size) return;
@@ -733,8 +739,9 @@ export class PilotSession {
 
   /** A comment job's change set: the thread so far, as the agent reads it. */
   private commentSet(element: Element, messages: ThreadMessage[], others: Element[], id?: string, session?: AgentSession): ChangeSet {
-    // Attachments go by id (the hub adds where it saved them); their previews stay here.
-    const thread = messages.map(({ from, text, at, attachments, action, skill, references, props, condition, stopped, version, newValues }) => ({
+    // Attachments go by id (the hub adds where it saved them); their previews stay here. A message that only says
+    // which edits went (before an agent's question about them, see ask) isn't said: the agent had those edits.
+    const thread = messages.filter((m) => !onlyEdits(m)).map(({ from, text, at, attachments, action, skill, references, props, condition, stopped, version, newValues }) => ({
       from,
       // Pilot's note, not the agent's words: what it means for the work.
       text: stopped ? STOPPED_FOR_AGENT : text,
@@ -830,12 +837,13 @@ export class PilotSession {
       for (const c of taken) this.held.delete(c.element);
       this.saveHeld();
       const version = this.versionOf(taken);
-      if (taken.length && this.sendChanges(only)) {
+      const sent = taken.length ? this.sendChanges(only) : null;
+      if (sent) {
         const last = unsent.at(-1);
         // Read again: sending marked the versions sent (versionsSent).
         const now = this.threads.find((t) => t.id === threadId) ?? thread;
         const messages = now.messages.map((m) =>
-          unsent.includes(m) ? { ...m, takesEdits: undefined, waiting: true, ...(m === last ? { edits: countChanges(taken), ...version } : {}) } : m,
+          unsent.includes(m) ? { ...m, takesEdits: undefined, waiting: true, ...(m === last ? { edits: countChanges(taken), editsJob: sent.id, ...version } : {}) } : m,
         );
         this.patchThread(threadId, { messages });
         return { job: null, changeSet: this.commentSet(element, messages, others) };
@@ -847,10 +855,7 @@ export class PilotSession {
     let sentTaken: RecordedChange[] = [];
     let version: Pick<ThreadMessage, "version" | "newValues"> = {};
     if (action) {
-      const note = unsent
-        .map((m) => m.text)
-        .filter(Boolean)
-        .join("\n\n");
+      const note = [...unsent.map((m) => m.text), this.answeredAhead(unsent)].filter(Boolean).join("\n\n");
       const attachments = unsent.flatMap((m) => m.attachments ?? []).map(({ id, name }) => ({ id, name }));
       const references = unsent.flatMap((m) => m.references ?? []);
       const picture = unsent.find((m) => m.picture)?.picture;
@@ -1518,7 +1523,7 @@ export class PilotSession {
     // The element it's about, when it names one of them (the prompt numbers them from 1).
     const about = question.element ? targets[question.element - 1] : undefined;
     const aboutElement = about ? findTarget(about) : null;
-    let thread = this.threads.find((t) => t.messages.some((m) => m.jobId === job.id || m.asks === job.id)) ?? null;
+    let thread = this.threads.find((t) => t.messages.some((m) => m.jobId === job.id || m.editsJob === job.id || m.asks === job.id)) ?? null;
     if (thread?.messages.some((m) => m.asks === job.id)) return;
     if (!thread) {
       const anchor = aboutElement && about ? { target: about, element: aboutElement } : this.askAnchor(targets);
@@ -1539,7 +1544,15 @@ export class PilotSession {
       asks: job.id,
       ...(question.choices?.length ? { choices: question.choices } : {}),
     };
-    this.patchThread(thread.id, { messages: [...thread.messages, message] });
+    // Edits sent with no words (Send, or the comment box with only its edits chip) have no message of the designer's
+    // here: the edits that went, in the designer's place before the question, as a comment's chip reads once sent
+    // (the owner's ask, 2026-12-17: the question alone, it wasn't clear what the designer had sent).
+    const sent: ThreadMessage[] =
+      // Not when they went ahead of a message's action (editsJob): that message shows them already.
+      !request && edits.length && !thread.messages.some((m) => m.from === "designer" && (m.jobId === job.id || m.editsJob === job.id))
+        ? [{ from: "designer", text: "", at: job.changeSet.createdAt, jobId: job.id, edits: editCounts(edits) }]
+        : [];
+    this.patchThread(thread.id, { messages: [...thread.messages, ...sent, message] });
   }
 
   /**
@@ -1613,6 +1626,19 @@ export class PilotSession {
     if (answer.trim().toLowerCase() !== SHARED_CHOICES.all.label.toLowerCase()) return elements;
     const copies = about.flatMap((a) => (a.target.lookAlikes ? similarOf(a.element as EditableElement).elements : []));
     return [...new Set([...elements, ...copies])];
+  }
+
+  /**
+   * The designer's answer to the question of the edits that went ahead of an action (editsJob), for the action's
+   * note: the look-alikes were asked about once, so the action follows that answer and doesn't ask again (the
+   * owner's find, 2026-12-17: both runs ended asking whether every card gets it too). Empty when there's none.
+   */
+  private answeredAhead(unsent: ThreadMessage[]): string {
+    const ahead = unsent.find((m) => m.editsJob)?.editsJob;
+    const answer = this.jobs.find((j) => j.id === ahead)?.answer?.trim();
+    if (!answer) return "";
+    const meaning = sharedChoiceMeaning(answer);
+    return `(Pilot's note: asked whether the look-alikes get their edits too, which went just before this job, the designer answered "${answer}". The same goes for this job's changes, so don't ask again.${meaning ? ` ${meaning}` : ""})`;
   }
 
   /** Whether a job other than `job` holds any of its elements (see holds). */
@@ -2593,3 +2619,17 @@ function shapeOf(changeSet: ChangeSet): string {
     .join("|");
 }
 
+/** How many changes a change set's edits carry, for the thread (see ask). */
+function editCounts(edits: ChangeSet["edits"]): ChangeCounts {
+  const images = edits.reduce((n, e) => n + (e.attributes?.length ?? 0), 0);
+  return {
+    styles: edits.reduce((n, e) => n + e.changes.length, 0),
+    texts: edits.reduce((n, e) => n + (e.texts?.length ?? 0), 0),
+    ...(images ? { images } : {}),
+  };
+}
+
+/** A designer's message that only says which edits went: no words, files, action, skill, props or version. */
+function onlyEdits(m: ThreadMessage): boolean {
+  return m.from === "designer" && !!m.edits && !m.text && !m.attachments?.length && !m.action && !m.skill && !m.props && !m.version;
+}

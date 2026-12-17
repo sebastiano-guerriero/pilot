@@ -16,6 +16,9 @@ const BLOCKED_EVENTS = [
   "contextmenu",
 ] as const;
 
+/** Where a press started, and where its click went (useElementPicker's `onPress`). */
+const PRESS_EVENTS = ["pointerdown", "click", "auxclick"] as const;
+
 /**
  * Select mode. While `active`:
  * - tracks the element under the pointer (returned, for the hover highlight),
@@ -89,9 +92,24 @@ export function useElementPicker(
     // picked on pointerup, when the press started on it, and a click that may still follow doesn't pick it again.
     let pressed: EditableElement | null = null;
     let pickedOnUp = false;
+    // A press that started in Pilot's own UI (a panel's edge resized, a panel moved, a field scrubbed): its click is
+    // never a pick, even when it lands on the page: let go over an element, it got selected (the owner saw it,
+    // 2026-12-17). Pointer clicks only (`detail`): a key's click (Enter on a page's button) has no press.
+    let pressedInPilot = false;
+    const onPress = (e: Event) => {
+      const inPilot = e.composedPath().includes(host);
+      if (e.type === "pointerdown") pressedInPilot = inPilot;
+      else if (inPilot) pressedInPilot = false; // its click came back to Pilot: done
+    };
     const onBlocked = (e: Event) => {
       const el = fromPage(e);
       if (!el) return;
+      if ((e.type === "click" || e.type === "auxclick" || e.type === "dblclick") && pressedInPilot && e instanceof MouseEvent && e.detail > 0) {
+        if (e.type !== "dblclick") pressedInPilot = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (editing && e.composedPath().includes(editing)) {
         e.stopImmediatePropagation();
         if (e.type === "click" || e.type === "auxclick") e.preventDefault();
@@ -117,6 +135,8 @@ export function useElementPicker(
 
     window.addEventListener("pointermove", onMove, { capture: true, passive: true });
     document.addEventListener("mouseout", onLeave, true);
+    // Before onBlocked, which stops a page's pointerdown from reaching anything after it.
+    for (const type of PRESS_EVENTS) window.addEventListener(type, onPress, true);
     for (const type of BLOCKED_EVENTS) window.addEventListener(type, onBlocked, true);
 
     // The only thing Pilot adds to the page outside its Shadow DOM, and only
@@ -136,6 +156,7 @@ export function useElementPicker(
     return () => {
       window.removeEventListener("pointermove", onMove, true);
       document.removeEventListener("mouseout", onLeave, true);
+      for (const type of PRESS_EVENTS) window.removeEventListener(type, onPress, true);
       for (const type of BLOCKED_EVENTS) window.removeEventListener(type, onBlocked, true);
       stopZoom();
       cursor.remove();

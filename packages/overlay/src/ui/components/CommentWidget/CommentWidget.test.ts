@@ -4,6 +4,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommentWidget, sticks } from "./CommentWidget.tsx";
 import type { MentionOption } from "./mentions.ts";
+import { rememberHeight } from "../../panelSpot.ts";
 
 let container: HTMLElement;
 let element: HTMLElement;
@@ -38,6 +39,16 @@ function draw(onSend = vi.fn(() => "sent" as const), mentions?: () => MentionOpt
   );
   return onSend;
 }
+
+describe("CommentWidget's height", () => {
+  it("has a resize strip on its bottom edge, and opens as tall as a panel was resized to, on either tab", () => {
+    rememberHeight(260);
+    draw();
+    const box = container.querySelector(".comment-widget") as HTMLElement;
+    expect(box.querySelector(":scope > .resize-handle")).not.toBeNull();
+    expect(box.style.maxHeight).toBe("260px");
+  });
+});
 
 describe("CommentWidget's send", () => {
   it("while the thread's job can be taken back, a stop button beside send stops it; without one, none", () => {
@@ -441,7 +452,7 @@ describe("CommentWidget's @ mentions", () => {
     expect(onSend).toHaveBeenCalledWith("see @zzz", [], undefined, [{ group: "Unlisted", label: "zzz", insert: "@zzz" }], false, []);
   });
 
-  it("in the thread, an action reads as typed, /command in green, and the edits that went with it as words; no chips", () => {
+  it("in the thread, an action reads as typed, /command in green, and the edits that went with it on a line above (+ style changes); no chips", () => {
     const thread = {
       id: "t",
       target: { selector: "button", path: "button", tag: "button" },
@@ -449,6 +460,10 @@ describe("CommentWidget's @ mentions", () => {
         { from: "designer" as const, text: "Two columns on tablet", at: "1", action: "responsive" as const },
         { from: "designer" as const, text: "", at: "2", action: "props" as const },
         { from: "designer" as const, text: "Like this", at: "3", edits: { styles: 2, texts: 0 } },
+        // Edits sent with no words, before the agent's question about them (session's ask).
+        { from: "designer" as const, text: "", at: "4", edits: { styles: 1, texts: 0 } },
+        // Edits that went ahead of an action: two lines, the edits first.
+        { from: "designer" as const, text: "On phones", at: "5", action: "responsive" as const, edits: { styles: 2, texts: 1 } },
       ],
     };
     act(() =>
@@ -460,7 +475,9 @@ describe("CommentWidget's @ mentions", () => {
     expect([...container.querySelectorAll(".message p")].map((p) => p.innerHTML)).toEqual([
       '<span class="mention">/pilot-make-responsive</span> Two columns on tablet',
       '<span class="mention">/pilot-props</span>',
-      '<span class="mention">2 style changes</span> Like this',
+      '<span class="mention">+ style changes</span><br>Like this',
+      '<span class="mention">+ style changes</span>',
+      '<span class="mention">+ style and text changes</span><br><span class="mention">/pilot-make-responsive</span> On phones',
     ]);
     expect(container.querySelector(".messages .action-chip")).toBeNull();
   });

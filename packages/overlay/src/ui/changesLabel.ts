@@ -23,6 +23,18 @@ export function changesLabel(counts: ChangeCounts | number): string {
   return parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ");
 }
 
+/**
+ * The edits that went with a message, in its thread: what kinds, no count ("+ style changes", "+ style and text
+ * changes"), on a line of its own above what was written (the owner's design, 2026-12-17: the counted chip read as
+ * one more thing to act on, and repeated what the composer had said).
+ */
+export function sentChangesLabel(counts: ChangeCounts | number): string {
+  const { styles, texts, images = 0 } = typeof counts === "number" ? { styles: counts, texts: 0 } : counts;
+  const kinds = [styles && "style", texts && "text", images && "image"].filter((k): k is string => !!k);
+  const named = kinds.length > 2 ? `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}` : kinds.join(" and ") || "style";
+  return `+ ${named} changes`;
+}
+
 /** A history change to an element's text (`text`, `text:1`: see textProperty), not to its style. */
 export function isTextChange(property: string): boolean {
   return textRunOf(property) !== null;

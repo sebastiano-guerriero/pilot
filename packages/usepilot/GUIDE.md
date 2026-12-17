@@ -54,14 +54,14 @@ How to use Pilot, task by task. This guide is for **usepilot 0.31.0**: it ships 
 
 ## The toolbar
 
-From left to right:
+It starts with **Select**, **Hide** and **Close**; the other buttons show up while there's something for them. From left to right:
 
 | Button | What it does |
 | --- | --- |
-| **Comment** (speech bubble, Option+C) | Click an element to ask the agent for a change in your own words. Its count is the threads waiting for you; clicking it while it's on goes to the next one. |
-| **Select** (cursor, Option+V) | Click an element to edit its properties. |
-| **Send** | Sends your changes not sent yet to the agent, as one job. Its count is how many it would send. |
-| **Discard** (brush) | Takes your unsent changes off the page, in one undo step. Sent ones stay. |
+| **Comments** (speech bubble) | Shows while threads are waiting for you, with how many. Clicking it opens the next one. |
+| **Select** (cursor, Option+V) | Click an element to edit it (**Design**) or ask the agent about it (**Chat**): the panel you used last opens. |
+| **Send** | Shows while you have changes not sent yet: sends them to the agent, as one job. Its count is how many it would send. |
+| **Discard** (brush) | Shows with Send: takes your unsent changes off the page, in one undo step. Sent ones stay. |
 | **Jobs** (a robot at a laptop) | Shows while jobs are running, with how many. Clicking it scrolls to the next job's elements. |
 | **Hide** (eye) | Hides Pilot in this tab, everything kept. |
 | **Close** | Closes Pilot on the whole site. |
@@ -71,7 +71,8 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 ## Selecting elements
 
 - **Select** (Option+V), then **hover** an element to see its name and size, and **click** to select it. The click doesn't reach the page, so links and buttons don't fire.
-- **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it has no height of its own. With **Comment**, that's how you ask your agent to build something on an empty page.
+- **Design and Chat:** the panel beside the selection has two tabs at its top. **Design** edits its properties; **Chat** asks the agent about it. Switching keeps the selection and what you were writing in Chat (your words, files, the action you picked, mentions), and Select opens the tab you used last. **Option+V** goes to Design and **Option+C** to Chat, with Select off too.
+- **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it has no height of its own. In **Chat**, that's how you ask your agent to build something on an empty page.
 - **Several elements:** Shift+click adds an element or takes it out. A plain click selects just one again.
 - **Select similar** (a button above the selection's corner) adds every element like the selected one: in a React or Vue app, the same part of every instance of its component (every card's title, not every heading); elsewhere, the same part of every repeated copy.
 - **Show in DOM** (`< >` on the selection's corner) opens the [DOM tree](#the-dom-tree) on it.
@@ -113,7 +114,7 @@ Select an element and its **property dialog** opens beside it.
 - **Transition:** each transition is a chip (`opacity 300ms`); click it to pick what animates (**glass** animates every glass setting, for a glass that changes on hover; **custom** for any property, **none** for no transition) and its own duration, easing and delay. **+** adds one. The **duration**, **easing** and **delay** rows under the chips apply to every transition at once, over the chips' own (like Tailwind's `duration-300 ease-out`); a chip's footer says when they do. A bare number is milliseconds. **Easing** shows its curve: drag its two handles to make your own (**Shift** snaps a handle to the top or bottom line), or pick **spring** and set its bounce (the duration is how long it feels; the footer says when it really settles), or **custom** for anything else, your project's easing variables included.
 - **Copy and paste:** right-click a property's name for **Copy CSS**, **Copy properties** and **Paste properties** (onto the selected elements).
 - **Fields show what your CSS declares**, not computed values; hover a field to see what math or a variable comes to.
-- The dialog stays where it opened while you edit; drag it by the strip along its top edge. Moving it keeps its height: near the bottom of the window it stops rather than getting shorter. Switching to Comment and back keeps it (and the comment box) where you dragged it, until you select another element. When a search lists many properties, it grows down, not up, and its list scrolls; it moves up only when there's little room left below it. It opens clear of the toolbar, above it and shorter if it has to, and so do the panels beside it; dragged or resized by hand, they can go over it. Drag its bottom edge to make it shorter (its properties scroll); it stays that height for the next elements you select.
+- The dialog stays where it opened while you edit; drag it by the strip along its top edge. Moving it keeps its height: near the bottom of the window it stops rather than getting shorter. Switching to Chat and back keeps it (and the comment box) where you dragged it, until you select another element. When a search lists many properties, it grows down, not up, and its list scrolls; it moves up only when there's little room left below it. It opens clear of the toolbar, above it and shorter if it has to, and so do the panels beside it; dragged or resized by hand, they can go over it. Drag its bottom edge to make it shorter (its properties scroll); it stays that height for the next elements you select. Design and Chat share it: resized on either tab, both stay that height, and Chat never gets so short that its thread or what you're writing doesn't show.
 
 ## Variables and tokens
 
@@ -194,15 +195,15 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 
 ## Comments
 
-- **Comment** (Option+C), click an element (Shift+click for several), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept, and comes back as you left it, an open `@` or `/` list included).
+- **Select** an element (Shift+click for several), go to the **Chat** tab (Option+C), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept, and comes back as you left it, an open `@` or `/` list included).
 - **Attach** images, text files or PDFs with the attach button, or drop them on the box.
 - **Unsent edits go along:** edits you made on those elements, or on what's inside them, show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. Send with nothing typed sends just those edits, as the toolbar's Send would, and leaves your other edits for the toolbar; a version picked from the agent's (**pilot-variants**) goes in the thread instead, named. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
 - **Pilot reviews what you ask the agent to make:** when your comment has words, Pilot looks at the result on the page. If the agent left a careless mistake (lines too long to read, a heading with one word on its last line, edges almost aligned, a heading that doesn't stand out, too many font sizes, text against its box's edge, low contrast), Pilot sends it back once to fix, before the job finishes, with a picture of the result as your page shows it. When the agent made something new and didn't look at it during its work (below), it also looks at that picture once, as a designer would, even when Pilot found nothing wrong, and Pilot checks that the new part doesn't spill out at a phone width or your site's breakpoints. Its second reply in the thread says what it fixed, or what it kept on purpose and why. Only what the agent added: your own edits are never sent back. Edits sent on their own aren't reviewed, so they stay fast.
 - **The agent looks at what it made before it finishes**, as it would checking in a browser: when your comment asks it to make or change something, it can ask Pilot for pictures of what it made as your page shows it (your data and unsent edits in), at a phone width or your site's breakpoints, hovered or focused, then fix what looks wrong and look again, up to three times. With **pilot-variants**, it looks at each version the same way; with **pilot-make-responsive**, at each width; with **pilot-make-accessible**, at its focus styles; with **pilot-break-and-fix**, with odd content put in. Pilot draws them in your tab from a copy of the page, so nothing on your screen moves. There's nothing to allow or set up. Keep the tab open while the agent works: if it's closed, the agent finishes without looking and says so.
 - Each element has a **thread**: the agent replies in it, and you can reply to follow up ("a bit more"): the agent remembers the thread.
-- A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button, while its element is on the page: a comment on an element that was removed, or isn't on the page right now, counts again once the element is back. Click the icon to open the thread; on the selected element, it opens and closes it. When a reply or a question arrives, the comment icon on its element wiggles to catch your eye; if Pilot is still checking the agent's changes, it appears once the loader is gone.
-- **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose. If you answered **All of them** to the agent's question, every look-alike on the page is selected with it, so your tweak goes to all of them. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
-- **Show in DOM**, under a reply whose job added elements to the page, selects what was added and opens the DOM tree on it, with the comment box on it (switch to Select to edit it), even when it doesn't show on the page (empty, or only in a state, like a closed menu's items). The agent says in its reply what makes it show.
+- A thread with a reply to read shows a **comment icon** on its element and counts on the toolbar's Comments button, while its element is on the page: a comment on an element that was removed, or isn't on the page right now, counts again once the element is back. Click the icon to open the thread; on the selected element, it opens and closes it. When a reply or a question arrives, the comment icon on its element wiggles to catch your eye; if Pilot is still checking the agent's changes, it appears once the loader is gone.
+- **Edit manually**, under a reply that changed the element's look, switches to Design with those elements selected, to fine-tune what the agent chose. If you answered **All of them** to the agent's question, every look-alike on the page is selected with it, so your tweak goes to all of them. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
+- **Show in DOM**, under a reply whose job added elements to the page, selects what was added and opens the DOM tree on it, with the comment box on it (switch to Design to edit it), even when it doesn't show on the page (empty, or only in a state, like a closed menu's items). The agent says in its reply what makes it show.
 - **Mark as solved** (or Option+Enter) closes the thread. Sending your own edits on its element closes it too, once the agent has replied: your change comes after the agent's, so its reply is out of date. A thread with a question for you stays until you answer it or mark it solved.
 - **Stop** (beside send) cancels the job while the agent works.
 
@@ -239,7 +240,7 @@ The list shows a few of each at first; type to narrow it, and it shows every mat
 
 ## When the agent asks you something
 
-When part of a job needs your decision, the agent asks in a thread instead of guessing. The most common question: you changed one card, or commented on it, and there are other cards like it on the page (the ones **Select similar** would add). The agent changes only yours, then asks whether the others get it too ("Changed only this one: every **card** too?"), whether they come from one component or are written out one by one. A question about several elements gets a thread of its own. Answer with a button:
+When part of a job needs your decision, the agent asks in a thread instead of guessing. If you sent only edits, with no words, the thread starts with what you sent ("+ style changes"), then the question. The most common question: you changed one card, or commented on it, and there are other cards like it on the page (the ones **Select similar** would add). The agent changes only yours, then asks whether the others get it too ("Changed only this one: every **card** too?"), whether they come from one component or are written out one by one. With edits sent along with a Pilot task or a skill (`/pilot-make-responsive`), it asks once, about your edits: the task waits for your answer and follows it. A question about several elements gets a thread of its own. Answer with a button:
 
 - **All of them** changes every one: the component itself, or, on a site without components, every copy on this page.
 - **Only this** keeps it on this one.
@@ -264,7 +265,7 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 | Keys | Does |
 | --- | --- |
 | **Option+P** (Alt+P) | Open Pilot; once open, hide and show it |
-| **Option+V** / **Option+C** | Select tool / Comment tool |
+| **Option+V** / **Option+C** | Select, with the Design tab / the Chat tab |
 | **Alt+D** | DOM tree |
 | hold **Alt** | Measure distances |
 | **Esc** | One step back: an open panel (closes, back to an empty search) → editor → search → clear search → close the dialog → turn the tool off |
