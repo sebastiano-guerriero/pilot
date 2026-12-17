@@ -2,6 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { menuOpened, menuOpen } from "../ui/openMenus.ts";
 import { useElementPicker } from "./useElementPicker.ts";
 
 describe("useElementPicker", () => {
@@ -34,6 +35,18 @@ describe("useElementPicker", () => {
   it("where the page has nothing (the pointer on <html>), picks the body: the page itself", () => {
     press(document.documentElement, ["pointerdown", "pointerup", "click"]);
     expect(picks).toEqual([document.body]);
+  });
+
+  it("a click while a right-click menu is open only closes it: nothing picked; the next click picks", () => {
+    const button = document.createElement("button");
+    root.append(button);
+    let gone = () => {};
+    gone = menuOpened(() => gone());
+    press(button, ["pointerdown", "pointerup", "click"]);
+    expect(menuOpen()).toBe(false);
+    expect(picks).toEqual([]);
+    press(button, ["pointerdown", "pointerup", "click"]);
+    expect(picks).toEqual([button]);
   });
 
   it("picks on click", () => {

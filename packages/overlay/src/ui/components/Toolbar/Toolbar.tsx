@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { keyLabel } from "../../keys.ts";
 import { px } from "../../px.ts";
 import { clampSpot, type ToolbarSpot } from "../../toolbarSpot.ts";
+import { ContextMenu, type ContextMenuItem } from "../ContextMenu/ContextMenu.tsx";
 import { Icon } from "../Icon/Icon.tsx";
-import { Tooltip } from "../Tooltip/Tooltip.tsx";
+import { Tooltip, TooltipsOff } from "../Tooltip/Tooltip.tsx";
 import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
 
 /** How long the Send button says "Sent" (or "Queued"), in ms. */
 const SENT_FOR = 1500;
-/** How long the jobs button takes to leave (its exit animation, see Toolbar.css). */
+/** How long a button takes to leave (its exit animation, see Toolbar.css). */
 const LEAVE_MS = 200;
 /**
  * How long no job runs before the jobs button leaves, in ms: one job handing
@@ -28,7 +29,7 @@ export type Tool = "select" | "comment" | null;
 interface ToolbarProps {
   /** On (Select pressed) with either panel. */
   tool: Tool;
-  /** Select was clicked: on, with the panel used last. Clicking it while it's on does nothing (Esc turns it off). */
+  /** Select was clicked: on, with the panel used last; on, off (the selection cleared). */
   onSelect(): void;
   /**
    * Comment threads that need the designer (the agent spoke last): the threads button shows while there are any,
@@ -37,15 +38,17 @@ interface ToolbarProps {
   attention?: number;
   /** The threads button: the next thread that needs the designer, opened (App's nextThread). */
   onNextThread?(): void;
+  /** The threads button's right-click menu: every thread it counts (`attention`) marked solved. None: no menu. */
+  onSolveAll?(): void;
   /** There's something to send: the button lights up. Sent to the agent Pilot runs for this page (`npx usepilot`); without it, `alerts.send` says so. */
   canSend: boolean;
   /** How many changes Send would send: a pill on the button. */
   sendCount?: number;
   /** Send; resolves to whether it worked, or to what the tooltip says instead of "Sent" ("Queued"). */
   onSend(): Promise<boolean | string> | boolean | string | void;
-  /** How many changes Discard would take off the page (the unsent ones): dimmed and disabled at 0, and while Send has an alert. */
+  /** How many changes Discard would take off the page (the unsent ones), for Send's right-click menu. */
   discardCount?: number;
-  /** Discard the changes not sent yet (one undo step). */
+  /** Send's right-click menu: the changes not sent yet taken off the page (one undo step). None: no menu. */
   onDiscard?(): void;
   /** Jobs not finished yet (waiting, an agent applying, checking): the jobs button shows while there are any. */
   pending: number;
@@ -72,9 +75,10 @@ interface ToolbarProps {
 
 /**
  * The only UI visible while Pilot runs (the owner's design, 2026-12-17): Select, a divider, Hide and Close, to
- * start with. The rest only while there's something for it: the threads to review (before Select, a divider
- * between), Send and Discard while there are changes (or Send has an alert), the jobs in progress, each with how
- * many in a pill. Before, Comment was a tool of its own, and Send and Discard sat there dimmed.
+ * start with. Between Select and Hide, only while there's something for each, in this order, a divider after them:
+ * the comments to review, Send (changes to send, or an alert), the jobs running, each with how many in a pill. The
+ * toolbar's width animates as they come and go. Before, Comment was a tool of its own, and Send and Discard sat there
+ * dimmed. Discard is off the toolbar for now (the owner has something in mind for it).
  */
 /** An alert on a toolbar button: what's wrong, and what to do. */
 export interface ToolbarAlert {
@@ -96,6 +100,7 @@ export function Toolbar({
   onSelect,
   attention = 0,
   onNextThread,
+  onSolveAll,
   canSend,
   sendCount = 0,
   onSend,
@@ -121,22 +126,57 @@ export function Toolbar({
   const action = "Send to agent";
   const idle = "Nothing to send";
 
-  // The jobs button stays through its exit animation, showing the last count;
-  // it leaves once no job has run for IDLE_MS. Already there when the toolbar
-  // opens with jobs running (`still`: after a reload, which the agent's edit
-  // can cause, it doesn't arrive again, growing the toolbar from nothing).
-  const [jobs, setJobs] = useState<{ count: number; leaving: boolean; still?: boolean } | null>(
-    pending ? { count: pending, leaving: false, still: true } : null,
-  );
-  useEffect(() => {
-    if (pending > 0) return setJobs((current) => ({ count: pending, leaving: false, still: current?.still && !current.leaving }));
-    if (!jobs) return;
-    let timer = setTimeout(() => {
-      setJobs((current) => current && { ...current, leaving: true, still: false });
-      timer = setTimeout(() => setJobs(null), LEAVE_MS);
-    }, IDLE_MS);
-    return () => clearTimeout(timer);
-  }, [pending]);
+  // Each button past Select comes only while there's something for it, and goes with an exit animation, showing
+  // what it last showed (usePresence); the toolbar's width follows (Toolbar.css, .slot). Jobs leave once none has run
+  // for IDLE_MS: one job handing over to the next (a follow-up, a comment queued after edits) can leave none for a moment.
+  const comments = usePresence(attention > 0 || alerts.comment ? { count: attention, alert: alerts.comment } : null);
+  // Sent, Send leaves at once, in the frame the jobs button arrives: one shrinks as the other grows, in place, the
+  // toolbar's width unchanged (the owner's call, 2026-12-17: before, Send stayed, disabled, for its "Sent", and left
+  // 1.5s later, two changes of width for one send). It stays only with something left to send, or an alert.
+  const send = usePresence(canSend || sendCount > 0 || alerts.send ? { count: canSend ? sendCount : 0 } : null);
+  const jobs = usePresence(pending > 0 ? pending : null, IDLE_MS);
+  // Where "Sent" (or what the send said) shows for a moment: on Send if it stays, else on the jobs button.
+  const doneOn = !done ? null : send && !send.leaving ? "send" : jobs && !jobs.leaving ? "jobs" : null;
+
+  // A right-click menu on a button (the owner's call, 2026-12-17): Send's, Discard; the comments', Mark all as solved.
+  // At the pointer, or by the button when opened with the keyboard (the menu key, Shift+F10). Drawn beside the
+  // toolbar, not in it: the toolbar is moved (`translate`), which would move what's fixed inside it.
+  const [menu, setMenu] = useState<{ of: "send" | "comments"; x: number; y: number; top: number; bottom: number } | null>(null);
+  // Centered on its button, as the tooltips (the owner's call, 2026-12-17: at the pointer, it wasn't).
+  const menuAt = (of: "send" | "comments", button: HTMLElement) => {
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    setMenu({ of, x: (left + right) / 2, y: top, top, bottom });
+  };
+  const openMenu = (of: "send" | "comments") => (e: MouseEvent) => {
+    e.preventDefault();
+    // Not focused by the press: closed, the focus would go back to it, and its tooltip open (focus-visible after Esc).
+    (e.currentTarget as HTMLElement).blur();
+    menuAt(of, e.currentTarget as HTMLElement);
+  };
+  // From the keyboard, the menu key or Shift+F10: not every browser makes a contextmenu event of them.
+  const menuKey = (of: "send" | "comments") => (e: KeyboardEvent) => {
+    if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+    e.preventDefault();
+    menuAt(of, e.currentTarget as HTMLElement);
+  };
+  const menuItems: ContextMenuItem[] =
+    menu?.of === "send"
+      ? [
+          {
+            // Off while Send has a warning (the owner's call, 2026-11-26): what's stuck is sorted out first, nothing thrown away meanwhile.
+            // No count: Send's pill has it (the owner's call, 2026-12-17).
+            label: alerts.send ? "Discard is off while Send has a warning" : "Discard changes",
+            icon: "xmark-small",
+            disabled: !discardCount || !!alerts.send,
+            onSelect: () => onDiscard?.(),
+          },
+        ]
+      : menu?.of === "comments"
+        ? [{ label: "Mark all as solved", icon: "solved", disabled: !attention, onSelect: () => onSolveAll?.() }]
+        : [];
+  // The divider after them: there while any is, leaving with the last one, still when they all are.
+  const shownExtras = [comments, send, jobs].filter((p) => p !== null);
+  const extras = shownExtras.length ? { leaving: shownExtras.every((p) => p.leaving), still: shownExtras.every((p) => p.still) } : null;
 
   // Dragging the strip along the top edge moves it, as on the property
   // dialog: by its center, so it stays centered on its spot as it widens
@@ -179,6 +219,8 @@ export function Toolbar({
   };
 
   return (
+    // Every tooltip of the toolbar suspended while a right-click menu is open (the owner's call, 2026-12-17).
+    <TooltipsOff.Provider value={!!menu}>
     <div
       ref={ref}
       class="toolbar"
@@ -199,33 +241,7 @@ export function Toolbar({
       >
         <Icon name="grip" />
       </div>
-      {(attention > 0 || alerts.comment) && (
-        <>
-          <Tooltip
-            text={alerts.comment?.title ?? `${attention} ${attention === 1 ? "comment" : "comments"} to review`}
-            detail={alerts.comment?.detail}
-            gap={TIP_GAP}
-          >
-            <button
-              type="button"
-              class="button"
-              aria-label={alerts.comment ? `Comments: ${alerts.comment.title}. ${alerts.comment.detail}` : `Comments: ${attention} to review, go to the next`}
-              onClick={onNextThread}
-            >
-              <Icon name="comment" />
-              {alerts.comment ? (
-                <AlertPill />
-              ) : (
-                <span class="pill" aria-hidden="true">
-                  {attention}
-                </span>
-              )}
-            </button>
-          </Tooltip>
-          <span class="divider" aria-hidden="true" />
-        </>
-      )}
-      <Tooltip text="Select element" shortcut={keyLabel("alt+v")} gap={TIP_GAP}>
+      <Tooltip text="Select" shortcut={keyLabel("alt+v")} gap={TIP_GAP}>
         <button
           type="button"
           class="button"
@@ -237,83 +253,101 @@ export function Toolbar({
           <Icon name="select" />
         </button>
       </Tooltip>
-      {/* After a send, its tooltip says so for a moment, hovered or not: kept that long with nothing left to send. */}
-      {(canSend || sendCount > 0 || discardCount > 0 || alerts.send || done) && (
-      <Tooltip
-        text={done ? doneText : (alerts.send?.title ?? (canSend ? action : idle))}
-        detail={done ? undefined : alerts.send?.detail}
-        gap={TIP_GAP}
-        forceOpen={!!done}
-      >
-        <button
-          type="button"
-          class="button send"
-          aria-label={
-            done
-              ? doneText
-              : `${action}${sendCount ? ` (${sendCount} ${sendCount === 1 ? "change" : "changes"})` : ""}${alerts.send ? `. ${alerts.send.title}. ${alerts.send.detail}` : ""}`
-          }
-          data-ready={canSend || undefined}
-          // With an alert it stays hoverable (its tooltip says what's stuck), only its icon dimmed when there's nothing to send.
-          data-idle={!canSend && alerts.send ? "" : undefined}
-          disabled={!canSend && !alerts.send}
-          onClick={async () => {
-            const result = await onSend();
-            if (result !== false) setDone(typeof result === "string" ? result : true);
-          }}
-        >
-          <Icon name="send" />
-          {alerts.send ? (
-            <AlertPill />
-          ) : (
-            canSend &&
-            sendCount > 0 && (
-              <span class="pill" aria-hidden="true">
-                {sendCount}
-              </span>
-            )
-          )}
-        </button>
-      </Tooltip>
-      )}
-      {/* Discard, right after Send: the changes Send would send (and those waiting for a job), off the page. Undo brings them back.
-          Off while Send has a warning (the owner's call, 2026-11-26): what's stuck is sorted out first, nothing thrown away meanwhile. */}
-      {onDiscard && (canSend || sendCount > 0 || discardCount > 0 || alerts.send) && (
-        <Tooltip
-          text={alerts.send ? "Discard is off while Send has a warning" : `Discard ${discardCount} ${discardCount === 1 ? "change" : "changes"}`}
-          gap={TIP_GAP}
-        >
-          <button
-            type="button"
-            class="button discard"
-            aria-label={
-              alerts.send ? "Discard is off while Send has a warning" : `Discard changes (${discardCount} ${discardCount === 1 ? "change" : "changes"})`
-            }
-            disabled={!discardCount || !!alerts.send}
-            onClick={onDiscard}
+      <span class="divider" aria-hidden="true" />
+      {comments && (
+        <span class="slot" data-leaving={comments.leaving || undefined} data-still={comments.still || undefined}>
+          <Tooltip
+            text={comments.value.alert?.title ?? `${comments.value.count} ${comments.value.count === 1 ? "comment" : "comments"}`}
+            detail={comments.value.alert?.detail ?? (onSolveAll && comments.value.count ? "Right-click to solve all" : undefined)}
+            gap={TIP_GAP}
+            // Clicked through, one comment after the next: its tooltip has said its piece (the owner's call, 2026-12-17).
+            hideOnClick
           >
-            <Icon name="brush" />
-          </button>
-        </Tooltip>
+            <button
+              type="button"
+              class="button"
+              aria-label={
+                comments.value.alert
+                  ? `Comments: ${comments.value.alert.title}. ${comments.value.alert.detail}`
+                  : `Comments: ${comments.value.count} to review, go to the next`
+              }
+              onClick={onNextThread}
+              onContextMenu={onSolveAll ? openMenu("comments") : undefined}
+              onKeyDown={onSolveAll ? menuKey("comments") : undefined}
+            >
+              <Icon name="comment" />
+              {comments.value.alert ? (
+                <AlertPill />
+              ) : (
+                <span class="pill" aria-hidden="true">
+                  {comments.value.count}
+                </span>
+              )}
+            </button>
+          </Tooltip>
+        </span>
+      )}
+      {/* After a send, its tooltip says so for a moment, hovered or not (or the jobs button's, Send gone: doneOn). */}
+      {send && (
+        <span class="slot" data-leaving={send.leaving || undefined} data-still={send.still || undefined}>
+          <Tooltip
+            text={doneOn === "send" ? doneText : (alerts.send?.title ?? (canSend ? action : idle))}
+            detail={doneOn === "send" ? undefined : (alerts.send?.detail ?? (onDiscard && discardCount ? "Right-click to discard" : undefined))}
+            gap={TIP_GAP}
+            forceOpen={doneOn === "send"}
+          >
+            <button
+              type="button"
+              class="button send"
+              aria-label={
+                doneOn === "send"
+                  ? doneText
+                  : `${action}${sendCount ? ` (${sendCount} ${sendCount === 1 ? "change" : "changes"})` : ""}${alerts.send ? `. ${alerts.send.title}. ${alerts.send.detail}` : ""}`
+              }
+              data-ready={canSend || undefined}
+              // With an alert it stays hoverable (its tooltip says what's stuck), only its icon dimmed when there's nothing to send.
+              data-idle={!canSend && alerts.send ? "" : undefined}
+              disabled={!canSend && !alerts.send}
+              onClick={async () => {
+                const result = await onSend();
+                if (result !== false) setDone(typeof result === "string" ? result : true);
+              }}
+              onContextMenu={onDiscard ? openMenu("send") : undefined}
+              onKeyDown={onDiscard ? menuKey("send") : undefined}
+            >
+              <Icon name="send" />
+              {alerts.send ? (
+                <AlertPill />
+              ) : (
+                send.value.count > 0 && (
+                  <span class="pill" aria-hidden="true">
+                    {send.value.count}
+                  </span>
+                )
+              )}
+            </button>
+          </Tooltip>
+        </span>
       )}
       {jobs && (
-        <span class="jobs-slot" data-leaving={jobs.leaving || undefined} data-still={jobs.still || undefined}>
-          <Tooltip text={`${jobs.count} ${jobs.count === 1 ? "job" : "jobs"} running`} gap={TIP_GAP}>
+        <span class="slot" data-leaving={jobs.leaving || undefined} data-still={jobs.still || undefined}>
+          <Tooltip text={doneOn === "jobs" ? doneText : `${jobs.value} ${jobs.value === 1 ? "job" : "jobs"} running`} gap={TIP_GAP} forceOpen={doneOn === "jobs"} hideOnClick>
             <button
               type="button"
               class="button jobs"
-              aria-label={`${jobs.count} ${jobs.count === 1 ? "job" : "jobs"} in progress: show the next`}
+              aria-label={`${jobs.value} ${jobs.value === 1 ? "job" : "jobs"} in progress: show the next`}
               onClick={onNextJob}
             >
               <Icon name="ai-developer" class="developer" />
               <span class="pill" aria-hidden="true">
-                {jobs.count}
+                {jobs.value}
               </span>
             </button>
           </Tooltip>
         </span>
       )}
-      <span class="divider" aria-hidden="true" />
+      {/* Between those and Hide: only with any of them, coming and going with them. */}
+      {extras && <span class="divider" data-slot="" data-leaving={extras.leaving || undefined} data-still={extras.still || undefined} aria-hidden="true" />}
       {onHide && (
         // Out of sight, everything kept: the page as it is, to try a hover or a focus for real. Back with the
         // shortcut.
@@ -338,6 +372,19 @@ export function Toolbar({
         </button>
       </Tooltip>
     </div>
+    {menu && (
+      <ContextMenu
+        x={menu.x}
+        y={menu.y}
+        items={menuItems}
+        centered
+        hug
+        // Above its button (below it at the window's top), as far as the tooltips are: clear of the toolbar.
+        clear={{ top: menu.top, bottom: menu.bottom, gap: TIP_GAP }}
+        onClose={() => setMenu(null)}
+      />
+    )}
+    </TooltipsOff.Provider>
   );
 }
 
@@ -348,4 +395,29 @@ function ariaShortcut(shortcut: string): string {
     .map((p) => p.trim())
     .map((p) => (p.length === 1 ? p.toUpperCase() : p[0]?.toUpperCase() + p.slice(1).toLowerCase()))
     .join("+");
+}
+
+/**
+ * A toolbar button that comes and goes: `value` while there's something for it, null when not. It stays through its
+ * exit animation (LEAVE_MS), showing its last value, after `linger` ms with nothing (the jobs button: IDLE_MS).
+ * There when the toolbar opens (`still`: after a reload, which the agent's edit can cause), it doesn't arrive again.
+ */
+function usePresence<T>(value: T | null, linger = 0): { value: T; leaving: boolean; still?: boolean } | null {
+  const [shown, setShown] = useState<{ value: T; leaving: boolean; still?: boolean } | null>(value === null ? null : { value, leaving: false, still: true });
+  const present = value !== null;
+  useEffect(() => {
+    if (value !== null) {
+      setShown((current) => ({ value, leaving: false, still: current?.still && !current.leaving }));
+      return;
+    }
+    if (!shown) return;
+    const leave = () => {
+      setShown((current) => current && { ...current, leaving: true, still: false });
+      return setTimeout(() => setShown(null), LEAVE_MS);
+    };
+    // With no linger, it starts leaving in the same render as what arrives meanwhile (a send: Send out, jobs in).
+    let timer = linger ? setTimeout(() => (timer = leave()), linger) : leave();
+    return () => clearTimeout(timer);
+  }, [present, value === null ? null : JSON.stringify(value)]);
+  return shown;
 }

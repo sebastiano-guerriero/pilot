@@ -10,6 +10,7 @@ const props = {
   tool: null as "select" | "comment" | null,
   onSelect: () => {},
   canSend: false,
+  sendCount: 0,
   onSend: () => true,
   pending: 0,
   onNextJob: () => {},
@@ -33,8 +34,8 @@ afterEach(() => {
 describe("Toolbar", () => {
   const buttons = () => [...container.querySelectorAll(".toolbar .button, .toolbar .divider")].map((e) => e.getAttribute("aria-label") ?? e.className);
 
-  it("to start with: Select, a divider, Hide, Close; no Send or Discard with nothing to send", () => {
-    draw({ onHide: () => {}, onDiscard: () => {} } as Partial<typeof props>);
+  it("to start with: Select, a divider, Hide, Close; no Send with nothing to send", () => {
+    draw({ onHide: () => {} } as Partial<typeof props>);
     expect(buttons()).toEqual(["Select element", "divider", "Hide Pilot", "Close Pilot"]);
     expect(send()).toBeNull();
   });
@@ -52,30 +53,47 @@ describe("Toolbar", () => {
     expect(select.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("with changes: Send and Discard after Select", () => {
-    draw({ canSend: true, sendCount: 2, discardCount: 2, onDiscard: () => {} } as Partial<typeof props>);
-    expect(buttons()).toEqual(["Select element", "Send to agent (2 changes)", "Discard changes (2 changes)", "divider", "Close Pilot"]);
+  it("with changes: Send after Select's divider, then a divider before Hide and Close; no Discard (off for now)", () => {
+    draw({ canSend: true, sendCount: 2 } as Partial<typeof props>);
+    expect(buttons()).toEqual(["Select element", "divider", "Send to agent (2 changes)", "divider", "Close Pilot"]);
+    expect(container.querySelector(".discard")).toBeNull();
   });
 
-  it("Discard, right after Send: there only with something unsent; a click discards", () => {
-    let discarded = 0;
-    const discard = () => container.querySelector(".discard") as HTMLButtonElement;
-    draw({ onDiscard: () => discarded++, discardCount: 0 } as Partial<typeof props>);
-    expect(discard()).toBeNull();
-    draw({ onDiscard: () => discarded++, discardCount: 3 } as Partial<typeof props>);
-    expect(discard().previousElementSibling).toBeNull(); // its own tooltip anchor…
-    expect(discard().closest(".tooltip-anchor")?.previousElementSibling?.querySelector(".send")).not.toBeNull(); // …right after Send's
-    expect(discard().disabled).toBe(false);
-    expect(tip(discard())?.textContent).toBe("Discard 3 changes");
-    expect(discard().getAttribute("aria-label")).toBe("Discard changes (3 changes)");
-    draw({ onDiscard: () => discarded++, discardCount: 1 } as Partial<typeof props>);
-    expect(tip(discard())?.textContent).toBe("Discard 1 change");
-    act(() => discard().click());
-    expect(discarded).toBe(1);
-    // Off while Send has a warning: what's stuck is sorted out first.
-    draw({ onDiscard: () => discarded++, discardCount: 3, alerts: { send: { title: "Pilot isn't running", detail: "Run npx usepilot" } } } as Partial<typeof props>);
-    expect(discard().disabled).toBe(true);
-    expect(tip(discard())?.textContent).toBe("Discard is off while Send has a warning");
+  it("all of them, in the design's order: comments, Send, jobs, between the two dividers", () => {
+    draw({ onHide: () => {}, attention: 1, canSend: true, sendCount: 3, pending: 2 } as Partial<typeof props>);
+    expect(buttons()).toEqual([
+      "Select element",
+      "divider",
+      "Comments: 1 to review, go to the next",
+      "Send to agent (3 changes)",
+      "2 jobs in progress: show the next",
+      "divider",
+      "Hide Pilot",
+      "Close Pilot",
+    ]);
+  });
+
+  it("each comes with an arrival and goes with an exit, and the divider after them with the last one", () => {
+    vi.useFakeTimers();
+    draw({ canSend: true, sendCount: 1 });
+    const slot = () => send()?.closest(".slot");
+    const divider = () => container.querySelector(".divider[data-slot]");
+    expect(slot()?.hasAttribute("data-still")).toBe(true); // there from the start: no arrival
+    draw({ canSend: false, sendCount: 0 });
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(slot()?.hasAttribute("data-leaving")).toBe(true);
+    expect(divider()?.hasAttribute("data-leaving")).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect([send(), divider()]).toEqual([null, null]);
+    expect(buttons()).toEqual(["Select element", "divider", "Close Pilot"]);
+    // Coming back: arriving, not still.
+    draw({ canSend: true, sendCount: 1 });
+    expect(slot()?.hasAttribute("data-still")).toBe(false);
+    expect(slot()?.hasAttribute("data-leaving")).toBe(false);
   });
 
   it("with something to send, Send lights up", () => {
@@ -89,20 +107,17 @@ describe("Toolbar", () => {
     draw({ canSend: true, sendCount: 3 } as Partial<typeof props>);
     expect(send().querySelector(".pill")?.textContent).toBe("3");
     expect(send().getAttribute("aria-label")).toBe("Send to agent (3 changes)");
-    // Sent, nothing left: it stays while it says so, without the pill.
-    draw({ canSend: false, sendCount: 0, discardCount: 1 } as Partial<typeof props>);
-    expect(send().querySelector(".pill")).toBeNull();
   });
 
-  it("comments to review: a button before Select only while there are some, with how many; a click goes to the next", () => {
+  it("comments to review: a button after Select only while there are some, with how many; a click goes to the next", () => {
     let next = 0;
     const threads = () => container.querySelector('[aria-label^="Comments"]') as HTMLButtonElement | null;
     draw({ onNextThread: () => next++ } as Partial<typeof props>);
     expect(threads()).toBeNull();
     draw({ attention: 2, onNextThread: () => next++ } as Partial<typeof props>);
-    expect(buttons().slice(0, 3)).toEqual(["Comments: 2 to review, go to the next", "divider", "Select element"]);
+    expect(buttons().slice(0, 4)).toEqual(["Select element", "divider", "Comments: 2 to review, go to the next", "divider"]);
     expect(threads()?.querySelector(".pill")?.textContent).toBe("2");
-    expect(tip(threads())?.firstChild?.textContent).toBe("2 comments to review");
+    expect(tip(threads())?.firstChild?.textContent).toBe("2 comments");
     act(() => threads()?.click());
     expect(next).toBe(1);
     // A comment alert shows it too, with "!".
@@ -124,11 +139,11 @@ describe("Toolbar", () => {
     expect(tip(jobs())?.textContent).toBe("2 jobs running");
     draw({ pending: 0 });
     // A moment with none running first (one job handing over to the next), then its exit animation, then gone.
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-leaving")).toBe(false);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(false);
     act(() => {
       vi.advanceTimersByTime(600);
     });
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-leaving")).toBe(true);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(true);
     act(() => {
       vi.advanceTimersByTime(250);
     });
@@ -146,27 +161,27 @@ describe("Toolbar", () => {
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-leaving")).toBe(false);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(false);
     expect(jobs()?.textContent).toBe("1");
   });
 
   it("there when the toolbar opens with jobs running (a reload): no arrival; one arriving later grows in", () => {
     vi.useFakeTimers();
     draw({ pending: 1 });
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(true);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-still")).toBe(true);
     draw({ pending: 2 });
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(true);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-still")).toBe(true);
     // Leaving, it animates out as usual.
     draw({ pending: 0 });
     act(() => {
       vi.advanceTimersByTime(600);
     });
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(false);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-still")).toBe(false);
     act(() => {
       vi.advanceTimersByTime(250);
     });
     draw({ pending: 1 });
-    expect(container.querySelector(".jobs-slot")?.hasAttribute("data-still")).toBe(false);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-still")).toBe(false);
   });
 
   it("without Pilot running, Send says so instead of sending: no other way to hand changes over", async () => {
@@ -180,6 +195,18 @@ describe("Toolbar", () => {
     });
     // The click reaches Send, which can't go: nothing says "Sent".
     expect(tip(send())?.textContent).not.toBe("Sent");
+  });
+
+  it("sent with nothing left: Send leaves in the render the jobs button arrives (in place), and Sent shows on the jobs button", async () => {
+    draw({ canSend: true, sendCount: 2 });
+    await act(async () => {
+      send().click();
+    });
+    draw({ canSend: false, sendCount: 0, pending: 1 });
+    expect(send()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(true);
+    expect(jobs()?.closest(".slot")?.hasAttribute("data-leaving")).toBe(false);
+    expect(tip(jobs())?.textContent).toBe("Sent");
+    expect(tip(jobs())?.hasAttribute("data-open")).toBe(true);
   });
 
   it("after a send, its tooltip shows Sent for a moment, hovered or not", async () => {
@@ -198,5 +225,92 @@ describe("Toolbar's Close", () => {
     draw();
     const close = container.querySelector('[aria-label="Close Pilot"]') as HTMLButtonElement;
     expect(tip(close)?.textContent).toBe("Close Pilot");
+  });
+});
+
+describe("Toolbar: right-click menus", () => {
+  const items = () => [...container.querySelectorAll(".context-menu .context-item")].map((i) => i.textContent + (i.getAttribute("aria-disabled") ? " (off)" : ""));
+  const rightClick = (button: Element) =>
+    act(() => {
+      button.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+  const comments = () => container.querySelector('[aria-label^="Comments"]') as HTMLButtonElement;
+
+  it("Send's: Discard, with how many; picked, the changes are discarded", () => {
+    const onDiscard = vi.fn();
+    draw({ canSend: true, sendCount: 2, discardCount: 3, onDiscard } as Partial<typeof props>);
+    expect(tip(send())?.textContent).toContain("Right-click to discard");
+    rightClick(send());
+    expect(items()).toEqual(["Discard changes"]);
+    act(() => (container.querySelector(".context-item") as HTMLElement).click());
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(items()).toEqual([]);
+  });
+
+  it("Discard is off while Send has a warning: what's stuck first", () => {
+    const onDiscard = vi.fn();
+    draw({ canSend: true, sendCount: 1, discardCount: 1, onDiscard, alerts: { send: { title: "Pilot isn't running" } } } as Partial<typeof props>);
+    rightClick(send());
+    expect(items()).toEqual(["Discard is off while Send has a warning (off)"]);
+    act(() => (container.querySelector(".context-item") as HTMLElement).click());
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
+  it("the comments button's: Mark all as solved, with how many", () => {
+    const onSolveAll = vi.fn();
+    draw({ attention: 1, onSolveAll } as Partial<typeof props>);
+    expect(tip(comments())?.textContent).toContain("Right-click to solve all");
+    rightClick(comments());
+    expect(items()).toEqual(["Mark all as solved"]);
+    expect(container.querySelector(".context-item svg")).not.toBeNull(); // the comment box's check
+    act(() => (container.querySelector(".context-item") as HTMLElement).click());
+    expect(onSolveAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("from the keyboard too, Shift+F10 or the menu key", () => {
+    draw({ attention: 2, onSolveAll: () => {} } as Partial<typeof props>);
+    act(() => {
+      comments().dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(items()).toEqual(["Mark all as solved"]);
+  });
+
+  it("Esc closes it wherever the focus is, and nothing else gets the key", () => {
+    draw({ attention: 1, onSolveAll: () => {} } as Partial<typeof props>);
+    rightClick(comments());
+    const other = vi.fn();
+    document.body.addEventListener("keydown", other);
+    (document.activeElement as HTMLElement | null)?.blur();
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    document.body.removeEventListener("keydown", other);
+    expect(items()).toEqual([]);
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it("while it's open, the toolbar's tooltips don't open, a forced one (Sent) included", async () => {
+    draw({ canSend: true, sendCount: 1, discardCount: 1, onDiscard: () => {} } as Partial<typeof props>);
+    await act(async () => send().click());
+    const open = () => container.querySelectorAll(".tooltip[data-open]").length;
+    expect(open()).toBe(1); // "Sent"
+    rightClick(send());
+    expect(open()).toBe(0);
+    // Gone at once, not fading out over the menu.
+    expect(tip(send())?.hasAttribute("data-instant")).toBe(true);
+    act(() => {
+      (container.querySelector(".context-menu") as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(open()).toBe(1);
+  });
+
+  it("without a handler, no menu: the browser's own", () => {
+    draw({ canSend: true, sendCount: 1 } as Partial<typeof props>);
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    act(() => {
+      send().dispatchEvent(e);
+    });
+    expect(e.defaultPrevented).toBe(false);
+    expect(items()).toEqual([]);
   });
 });

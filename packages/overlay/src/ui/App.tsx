@@ -16,15 +16,17 @@ import { type EditHistory, historyShortcut } from "../edits/history.ts";
 import { type WidthChip, clickWidth } from "../edits/widths.ts";
 import type { PilotDevOptions } from "../mount.tsx";
 import { caretAt, editText } from "../select/inlineText.ts";
+import { useClickAway } from "../select/useClickAway.ts";
 import { useElementPicker } from "../select/useElementPicker.ts";
 import { useAltHeld } from "../select/useAltHeld.ts";
 import { clearsView } from "../editors/listOrder.ts";
 import { type PlacedRect, useElementRect, useElementRects } from "../select/useElementRect.ts";
 import { DotHoles } from "./dotHoles.ts";
+import { menuOpen } from "./openMenus.ts";
 import { Measurements } from "./components/Measurements/Measurements.tsx";
 import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
 import { GridOverlay } from "./components/GridOverlay/GridOverlay.tsx";
-import { Highlight, dotCenters } from "./components/Highlight/Highlight.tsx";
+import { Highlight, dotCenters, isPage } from "./components/Highlight/Highlight.tsx";
 import { PropertyDialog, type Reach, type WidthPick } from "./components/PropertyDialog/PropertyDialog.tsx";
 import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
@@ -97,7 +99,13 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // The tool that picks elements: Select (the property dialog) or Comment
   // (the comment widget); null: the page as it is.
   const [tool, setTool] = useState<Tool>(dev ? "select" : null);
-  const selecting = tool !== null;
+  // A comment opened with Select off (its icon, the toolbar's comments button): its panel, without Select. The page
+  // stays as it is (no hover outlines), a click on it only closes the panel (useClickAway), and the toolbar's Select
+  // isn't pressed: picking is the designer's to turn on (the owner's call, 2026-12-17: before, opening a comment
+  // turned Select on, and the click meant to close it selected what was under it). Select (or its shortcut) turns it
+  // on, the panel staying.
+  const [reading, setReading] = useState(false);
+  const selecting = tool !== null && !reading;
   const commenting = tool === "comment";
   // The panel used last (Design or Chat): what Select opens. In memory only, for now: which one a new session
   // starts with is still the owner's to decide (2026-12-17).
@@ -369,6 +377,9 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // element's outline.
   // A thread's icon waits while a loader is on its element, wiggling once it goes (cornerMarks).
   const { marks, waiting: waitingNow } = liveMarks(session);
+  // The threads to review, as the page shows them: not one whose icon waits behind a loader yet (it's counted when it
+  // shows), so the toolbar's pill counts the icons there are.
+  const toReview = (session?.attention ?? []).filter((thread) => !waitingNow.has(thread.id));
   // Replied to behind a loader that's gone now: the icon shows, and wiggles.
   useEffect(() => {
     const shown = [...deferred.current].filter((id) => !waitingNow.has(id));
@@ -406,7 +417,9 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // The jobs being worked on, the stuck ones left out: with every job stuck, the jobs button (its agent at work)
   // goes. Counted by job, not by number: a run that failed (stuck, but no longer pending) once hid the button
   // of another job still running.
-  const running = stuck ? pendingJobs.filter((j) => !stuck.jobs.includes(j.id)).length : pending;
+  // The jobs the toolbar's jobs button counts, and goes to (nextJob): not a stuck one (its warning says so).
+  const runningJobs = stuck ? pendingJobs.filter((j) => !stuck.jobs.includes(j.id)) : pendingJobs;
+  const running = runningJobs.length;
   // Where the designer dragged the toolbar (null: centered at the bottom), kept through reloads.
   const [toolbarSpot, setToolbarSpot] = useState<ToolbarSpot | null>(loadSpot);
   const zoomed = usePageZoomed();
@@ -424,15 +437,18 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nextJob = () => {
     if (!session) return;
-    const open = session.openJobs.map((job) => ({ job, elements: session.elementsOf(job) })).filter((j) => j.elements.length);
+    // The jobs the button counts (runningJobs): before, every unfinished one, so a job whose question waits for the
+    // designer (no agent on it, no loader) came first, older, and the button showed elements no job was on.
+    const open = runningJobs.map((job) => ({ job, elements: session.elementsOf(job) })).filter((j) => j.elements.length);
     if (!open.length) return;
     const next = open[(open.findIndex((j) => j.job.id === lastJob.current) + 1) % open.length] as (typeof open)[number];
     lastJob.current = next.job.id;
     goTo(next.elements);
   };
-  /** Scroll to `elements` (the first one), then flash them all. */
-  const goTo = (elements: Element[]) => {
+  /** Scroll to `elements` (the first one), then flash them all; `then`, at the flash. */
+  const goTo = (elements: Element[], then?: () => void) => {
     void revealInWindow(elements[0] as Element, "center", true).then(() => {
+      then?.();
       clearTimeout(flashTimer.current);
       setFlash((prev) => ({ elements, key: (prev?.key ?? 0) + 1 }));
       flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS);
@@ -542,6 +558,13 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     setOthers([]);
     setDomOpen(false);
   };
+  // Closed, a comment opened with Select off leaves Pilot as it found it: Select off.
+  useEffect(() => {
+    if (!reading || selected) return;
+    setReading(false);
+    setTool(null);
+  }, [reading, selected]);
+  useClickAway(reading && !!selected && !hidden, host, dismiss);
   // The others too: found again, else they leave the selection.
   useEffect(() => {
     if (!others.some((e) => !e.isConnected)) return;
@@ -594,6 +617,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       const [first, ...rest] = kept.targets.map((t) => findTarget(t));
       if (isEditable(first)) {
         setTool(kept.tool);
+        setReading(!!kept.reading);
         setSelected({ element: first, key: 1 });
         setOthers(rest.filter(isEditable));
         restoring.current = false;
@@ -614,11 +638,12 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       tool && selected
         ? {
             tool,
+            ...(reading ? { reading } : {}),
             targets: elements.flatMap((e) => targets.current.get(e) ?? []),
           }
         : null,
     );
-  }, [tool, selected, others]);
+  }, [tool, reading, selected, others]);
 
   // Esc, one level at a time:
   // - something selected: clear the selection and close the DOM tree (inside
@@ -629,6 +654,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     if (!selected && !selecting) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || hiddenRef.current) return;
+      if (menuOpen()) return; // the menu's Esc closes it, nothing more (ContextMenu)
       if (editingRef.current) return; // cancels the inline text edit (select/inlineText.ts)
       if (selected) {
         if (e.composedPath().includes(host)) return;
@@ -646,6 +672,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // A panel's Option shortcut (Option+V Design, Option+C Chat): Select on with that panel, or the other panel
   // for the same selection (the same element, edited or commented), as its tab does.
   const onTool = (next: Exclude<Tool, null>) => {
+    setReading(false);
     if (tool !== next) setTool(next);
   };
 
@@ -657,6 +684,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const openThread = (element: Element) => {
     if (!isEditable(element)) return;
     onReattach?.();
+    // Select off: the comment alone (reading); on, it stays on.
+    if (tool === null) setReading(true);
     setTool("comment");
     selectOnly(element);
     const thread = session?.threadFor(element);
@@ -664,15 +693,17 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   };
   const nextThread = () => {
     if (!session) return;
-    const open = session.attention.flatMap((thread) => {
+    const open = toReview.flatMap((thread) => {
       const element = session.threadElement(thread);
       return element ? [{ thread, element }] : [];
     });
     if (!open.length) return;
     const next = open[(open.findIndex((t) => t.thread.id === lastThread.current) + 1) % open.length] as (typeof open)[number];
     lastThread.current = next.thread.id;
-    goTo([next.element]);
-    openThread(next.element);
+    // Opened with the flash, after the scroll: before, it opened at once, so an element in view was selected as it
+    // flashed (its first blink lost in the selection appearing) and one scrolled to was selected first (both blinks
+    // seen): once or twice, by where it was (the owner's report, 2026-12-17).
+    goTo([next.element], () => openThread(next.element));
   };
   const onToolRef = useRef(onTool);
   onToolRef.current = onTool;
@@ -797,8 +828,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const { width: vw, height: vh } = windowSize();
   const holes = useMemo(
     () => [
-      ...(selected && selectedRect && !measuring && (commenting || !hideSelection) ? dotCenters(selectedRect, vw, vh) : []),
-      ...(bare ? [] : othersRects.flatMap((rect) => (rect ? dotCenters(rect, vw, vh) : []))),
+      ...(selected && selectedRect && !measuring && (commenting || !hideSelection) && !isPage(selected.element) ? dotCenters(selectedRect, vw, vh) : []),
+      ...(bare ? [] : othersRects.flatMap((rect, i) => (rect && !isPage(others[i] as Element) ? dotCenters(rect, vw, vh) : []))),
     ],
     [selected, selectedRect, measuring, commenting, hideSelection, bare, othersRects, vw, vh],
   );
@@ -914,6 +945,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               onAdjust={(allCopies) => {
                 const found = (allCopies ?? []).map((t) => findTarget(t)).filter(isEditable);
                 if (found.length > 1) setOthers(found.filter((e) => e !== selected.element));
+                setReading(false);
                 setTool("select");
               }}
               // What the agent added (shown or not): all of it selected, and the DOM tree open on it. Comment stays on (the
@@ -1047,19 +1079,41 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       )}
       <ZoomLevel />
       <Toolbar
-        tool={tool}
-        onSelect={() => setTool((current) => current ?? lastPanel.current)}
-        attention={session?.attention.length ?? 0}
+        tool={reading ? null : tool}
+        onSelect={() => {
+          // A comment opened with Select off: Select comes on, the panel staying.
+          if (reading) return setReading(false);
+          // On: off, the selection and its panel closed, the page as it is (the owner's call, 2026-12-17: with one
+          // tool, a click on it again can be off; with Comment and Select, a click meant switching tools).
+          if (tool) {
+            dismiss();
+            return setTool(null);
+          }
+          setTool(lastPanel.current);
+        }}
+        attention={toReview.length}
         onNextThread={nextThread}
         canSend={sendCount > 0}
         sendCount={sendCount}
         onSend={sendChanges}
+        // Send's right-click menu: what Discard takes off the page, every unsent change (one waiting for a job too).
         discardCount={session?.unsent ?? history.changes({ unsent: true }).length}
         onDiscard={() => {
           if (session) session.discard();
           else history.discard();
           playSound("discard");
         }}
+        // The comments button's right-click menu: the threads its pill counts, solved (one waiting behind a loader
+        // stays: its reply isn't in yet). The open one among them closes.
+        onSolveAll={
+          session
+            ? () => {
+                for (const t of toReview) session.resolve(t.id);
+                if (thread && toReview.some((t) => t.id === thread.id)) dismiss();
+                playSound("solved");
+              }
+            : undefined
+        }
         pending={running}
         alerts={toolbarAlerts}
         onNextJob={nextJob}

@@ -54,20 +54,21 @@
       scale 0.1s ease-in 40ms,
       visibility 0.1s 40ms;
 
-    /* Two lines (an alert: what's wrong, then what to do): the second one dimmed. A long one
-       wraps at 240px (an agent's error can be any length); as wide as its text below that. */
+    /* A detail (an alert's what to do, a right-click's hint): on the title's line, after it,
+       dimmed, as a shortcut (the owner's call, 2026-12-17: single lines; before, a line of its
+       own). A long one wraps at 320px (an agent's error can be any length); as wide as its text
+       below that. */
     &[data-detail] {
       height: auto;
       width: max-content;
-      max-width: 240px;
+      max-width: 320px;
       white-space: normal;
-      padding: 6px 8px;
+      padding: 5px 8px;
       line-height: 14px;
       border-radius: 6px;
-      display: flex;
-      flex-direction: column;
 
       & .detail {
+        margin-left: 6px;
         color: var(--plt-color-contrast-low);
       }
     }

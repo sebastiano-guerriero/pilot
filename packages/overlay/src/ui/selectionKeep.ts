@@ -11,6 +11,8 @@ import type { Tool } from "./components/Toolbar/Toolbar.tsx";
  */
 export interface KeptSelection {
   tool: Exclude<Tool, null>;
+  /** A comment opened with Select off (App's `reading`): Select stays off. */
+  reading?: boolean;
   /** The selected elements, the first one first. */
   targets: ElementTarget[];
   /** When it was saved: an old one (the tab came back much later) isn't restored. */

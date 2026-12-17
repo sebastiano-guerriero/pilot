@@ -1,5 +1,5 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { createContext, type ComponentChildren } from "preact";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { px } from "../../px.ts";
 import { onSwitch, openDelay, switched, tooltipClosed, tooltipOpened } from "./delay.ts";
 import { isZoomed, pointToScreen, screenRect, windowBox, zoomOf } from "../../../dom/zoom.ts";
@@ -26,11 +26,22 @@ interface TooltipProps {
   forceOpen?: boolean;
   /** Fill the width it's given (a field), instead of hugging the trigger. */
   block?: boolean;
+  /**
+   * A click closes it, until the pointer leaves the trigger (and the focus): a button clicked again and again (the
+   * toolbar's comments and jobs, going from one to the next), whose tooltip has said its piece.
+   */
+  hideOnClick?: boolean;
   /** The pointer came onto the trigger: a moment to work out what to say (whether a field's text is cut), before it opens. */
   onEnter?(): void;
   /** The trigger: a button, usually. Give it an `aria-label` of its own: the tooltip is visual only. */
   children: ComponentChildren;
 }
+
+/**
+ * True: the tooltips inside don't open, a forced one ("Sent") included (the toolbar's while its right-click menu is
+ * open: the menu is what's there to read).
+ */
+export const TooltipsOff = createContext(false);
 
 /** How close a tooltip may come to the window's edges, in px: one that would go past moves along (a long stuck message on a loader near the edge). */
 const EDGE = 8;
@@ -100,6 +111,7 @@ export function Tooltip({
   gap,
   forceOpen = false,
   block = false,
+  hideOnClick = false,
   onEnter,
   children,
 }: TooltipProps) {
@@ -110,11 +122,13 @@ export function Tooltip({
   const isOpen = useRef(false);
   const hovered = useRef(false);
   const focused = useRef(false);
+  // Clicked (hideOnClick): it stays closed until the pointer and the focus have left.
+  const clicked = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const show = (delay: number, warm = false) => {
     clearTimeout(timer.current);
-    if (isOpen.current || !text) return;
+    if (isOpen.current || !text || clicked.current) return;
     const go = () => {
       isOpen.current = true;
       tooltipOpened();
@@ -125,8 +139,8 @@ export function Tooltip({
     if (delay > 0) timer.current = setTimeout(go, delay);
     else go();
   };
-  const hide = () => {
-    if (hovered.current || focused.current) return;
+  const hide = (now = false) => {
+    if (!now && (hovered.current || focused.current)) return;
     clearTimeout(timer.current);
     if (!isOpen.current) return;
     isOpen.current = false;
@@ -148,7 +162,8 @@ export function Tooltip({
   const anchor = useRef<HTMLSpanElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
-  const shown = (open || forceOpen) && !!text;
+  const off = useContext(TooltipsOff);
+  const shown = (open || forceOpen) && !!text && !off;
   // Fading out, it keeps the words it showed: what the trigger says next isn't for a tooltip on
   // its way out (Send's "Sent" ending as the button empties would flash "Nothing to send", the
   // pointer long gone). Faded, it follows the trigger again.
@@ -228,8 +243,17 @@ export function Tooltip({
       }}
       onPointerLeave={() => {
         hovered.current = false;
+        if (!focused.current) clicked.current = false;
         hide();
       }}
+      onClick={
+        hideOnClick
+          ? () => {
+              clicked.current = true;
+              hide(true);
+            }
+          : undefined
+      }
       onFocusIn={(e) => {
         if (!focusVisible(e.target as Element)) return;
         focused.current = true;
@@ -237,6 +261,7 @@ export function Tooltip({
       }}
       onFocusOut={() => {
         focused.current = false;
+        if (!hovered.current) clicked.current = false;
         hide();
       }}
     >
@@ -248,7 +273,8 @@ export function Tooltip({
         data-side={side}
         data-align={align === "center" ? undefined : align}
         data-open={shown || undefined}
-        data-instant={instant || undefined}
+        // Suspended (TooltipsOff: a right-click menu opened over it): gone at once, not fading over the menu.
+        data-instant={instant || off || undefined}
         data-detail={words.detail ? "" : undefined}
         onTransitionEnd={() => {
           if (!showing.current) said.current = null;

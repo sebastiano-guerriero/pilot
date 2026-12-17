@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { BRIDGE_VERSION, type Job, type PageEvent } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findTarget, uniqueSelector } from "../dom/target.ts";
+import { describeElement, findTarget, uniqueSelector } from "../dom/target.ts";
 import { EditHistory } from "../edits/history.ts";
 import { inlinePreview } from "../test/inlinePreview.ts";
 import { DEFAULT_BRIDGE_URL, olderHub } from "./client.ts";
@@ -789,6 +789,19 @@ describe("PilotSession", () => {
     expect(reply()?.added?.map((t) => t.tag)).toEqual(["span", "span", "span"]);
   });
 
+  it("two threads found on one element (one icon): counted once, and its icon opens the one that needs the designer", () => {
+    const target = describeElement(el);
+    const msg = (from: "designer" | "agent", text: string) => ({ from, text, at: "" });
+    const s = session();
+    s.threads = [
+      { id: "t_quiet", target, messages: [msg("designer", "Bigger"), msg("agent", "Done."), msg("designer", "Thanks")] },
+      { id: "t_reply", target: { ...target, selector: `body > ${uniqueSelector(el)}` }, messages: [msg("designer", "Bluer"), msg("agent", "Done.")] },
+      { id: "t_also", target, messages: [msg("designer", "Rounder"), msg("agent", "Done.")] },
+    ];
+    expect(s.attention.map((t) => t.id)).toEqual(["t_reply"]);
+    expect(s.threadFor(el)?.id).toBe("t_reply");
+  });
+
   it("a comment goes to the agent at once, with its thread; the agent's notes come back as its reply", async () => {
     vi.useFakeTimers();
     const s = session();
@@ -993,6 +1006,46 @@ describe("PilotSession", () => {
     s.resolve(thread.id);
     sheet.textContent = ".card { padding-top: 10px; }";
     history.clear();
+  });
+
+  it("Mark as solved never starts an agent run: an open question's job ends unchecked, what landed settles, the rest is unsent again", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const jobPosts = () => posts.filter((p) => p.url === "http://hub/jobs").length;
+    const question = { text: "Changed only this one: every card too?", choices: ["All of them", "Only this"] };
+    // A make-responsive task whose question is still open (the owner's case): solved, no check, no follow-up.
+    const { thread } = s.comment(el, "", [], "responsive");
+    const task = posts.at(-1)?.body as { id: string };
+    hub().emit({ type: "job", job: job({ id: task.id, status: "done", agent, question, notes: "Asked first." }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    let before = jobPosts();
+    s.resolve(thread.id);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(jobPosts()).toBe(before);
+    expect(s.jobs.some((j) => j.id === task.id)).toBe(false);
+    // Edits sent with Send, the agent asking before writing them: solved, they're unsent again (still on the page).
+    history.apply(el, "padding-top", "20px");
+    const sent = s.send() as { id: string };
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const asked = s.threads.find((t) => t.messages.some((m) => m.asks === sent.id)) as { id: string };
+    before = jobPosts();
+    s.resolve(asked.id);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(jobPosts()).toBe(before);
+    expect(s.jobs.some((j) => j.id === sent.id)).toBe(false);
+    expect(s.unsent).toBe(1);
+    // Written before it asked: in the code already, it settles.
+    const again = s.send() as { id: string };
+    hub().emit({ type: "job", job: job({ id: again.id, status: "done", agent, question }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    sheet.textContent = ".card { padding-top: 20px; }";
+    s.resolve((s.threads.find((t) => t.messages.some((m) => m.asks === again.id)) as { id: string }).id);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(jobPosts()).toBe(before + 1);
+    expect([s.unsent, history.changes().length]).toEqual([0, 0]);
+    sheet.textContent = ".card { padding-top: 10px; }";
   });
 
   it("without the chip, a comment leaves the edits for Send", () => {
@@ -1309,7 +1362,7 @@ describe("PilotSession", () => {
     history.apply(badge, "outline-color", "red");
     const first = s.send() as { id: string };
     sheet.textContent = ".card { padding-top: 20px; }";
-    const question = { text: "Every **Badge**, or only this one?", choices: ["Only this", "All of them"], element: 2 };
+    const question = { text: "Every **Badge**, or only this one?", choices: ["All of them", "Only this", "New variant"], element: 2 };
     hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent, question }) });
     await vi.advanceTimersByTimeAsync(0);
     expect(s.jobOn(el)).toBeNull();
@@ -1333,12 +1386,12 @@ describe("PilotSession", () => {
     // What the first job landed on the grid settled then; the badge's outline is still its, for after the answer.
     expect(history.changes({ job: first.id }).map((c) => c.property)).toEqual(["outline-color"]);
     expect(s.jobOn(el)?.id).toBe(posted.id);
-    // The answer, while the comment's job is on the badge too: it waits.
+    // The answer (one the agent acts on: Only this needs none, keepAsIs), while the comment's job is on the badge too: it waits.
     const thread = s.threadFor(badge) as NonNullable<ReturnType<typeof s.threadFor>>;
     const before = posts.length;
-    s.comment(badge, "Only this");
+    s.comment(badge, "New variant");
     expect(posts.length).toBe(before);
-    expect(s.jobs.find((j) => j.id === first.id)).toMatchObject({ status: "queued", answer: "Only this", answerWaits: true });
+    expect(s.jobs.find((j) => j.id === first.id)).toMatchObject({ status: "queued", answer: "New variant", answerWaits: true });
     expect(s.openQuestion(thread)).toBeNull();
     // The hub's copy (still asking, after a reconnect) changes nothing; nor is it posted again.
     hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent, question }) });
@@ -1347,7 +1400,7 @@ describe("PilotSession", () => {
     sheet.textContent = ".card { padding-top: 20px; margin-top: 8px; }";
     hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Added a card." }) });
     await vi.advanceTimersByTimeAsync(0);
-    expect(posts.at(-1)).toEqual({ url: `http://hub/jobs/${first.id}/answer`, body: { answer: "Only this" } });
+    expect(posts.at(-1)).toEqual({ url: `http://hub/jobs/${first.id}/answer`, body: { answer: "New variant" } });
     expect(s.jobs.find((j) => j.id === first.id)?.answerWaits).toBeUndefined();
     expect(s.jobOn(badge)?.id).toBe(first.id);
     badge.remove();
@@ -1387,32 +1440,32 @@ describe("PilotSession", () => {
     wrap.remove();
   });
 
-  it("answered Only this: the job is on the question's element, and on what hasn't landed", async () => {
+  it("answered Only this: nothing goes back to the agent (it did just that before asking); Pilot replies, and checks the job", async () => {
     vi.useFakeTimers();
-    const wrap = document.createElement("div");
-    wrap.innerHTML = `<span class="badge">A</span><span class="badge">B</span>`;
-    document.body.append(wrap);
-    const badge = wrap.querySelector(".badge") as HTMLElement;
     const s = session();
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
     history.apply(el, "padding-top", "20px");
-    history.apply(badge, "outline-color", "red");
     const sent = s.send() as { id: string };
-    const question = { text: "Every **Badge**, or only this one?", choices: ["All of them", "Only this"], element: 2 };
-    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question }) });
+    const question = { text: "Changed only this one: every **card** too?", choices: ["All of them", "Only this", "New variant"], element: 1 };
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question, notes: "Changed this card's padding." }) });
     await vi.advanceTimersByTimeAsync(0);
-    s.comment(badge, "Only this");
-    // The badge alone, and the card, whose padding hasn't landed: still the job's.
-    expect(s.busy.map((b) => b.element)).toEqual([badge, el]);
     sheet.textContent = ".card { padding-top: 20px; }";
-    // Done: Edit manually keeps the badge alone.
-    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question, answer: "Only this", notes: "This badge has the outline." }) });
-    await vi.advanceTimersByTimeAsync(0);
-    const reply = s.threadFor(badge)?.messages.find((m) => m.replyTo === sent.id);
-    expect(reply).toBeDefined();
-    expect(reply?.allCopies).toBeUndefined();
+    const before = posts.length;
+    s.comment(el, "Only this");
+    await vi.advanceTimersByTimeAsync(10_000);
+    // No answer to the hub, no job posted again, no follow-up.
+    expect(posts.slice(before).map((p) => p.url)).toEqual([]);
+    const thread = s.threadFor(el) as NonNullable<ReturnType<typeof s.threadFor>>;
+    expect(thread.messages.slice(-2).map((m) => [m.from, m.text])).toEqual([
+      ["designer", "Only this"],
+      ["agent", "OK: only this one has it, nothing else changed."],
+    ]);
+    // Checked as any other: the padding landed, it settles; the reply keeps the card alone, for Edit manually.
+    expect(s.openQuestion(thread)).toBeNull();
+    expect(history.changes().length).toBe(0);
+    expect(thread.messages.at(-1)?.allCopies).toBeUndefined();
     s.destroy();
-    wrap.remove();
+    sheet.textContent = ".card { padding-top: 10px; }";
   });
 
   it("a question about all of a job's elements: a thread of its own about them all, on one without a thread", async () => {

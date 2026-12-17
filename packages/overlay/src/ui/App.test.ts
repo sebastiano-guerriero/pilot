@@ -37,6 +37,22 @@ const esc = (target: EventTarget = document.body) =>
     target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, composed: true }));
   });
 
+describe("App: Select", () => {
+  it("clicked while on, turns off: the selection and its panel close, the page as it is", () => {
+    act(() => cursor().click());
+    act(() => cursor().click());
+    expect(selecting()).toBe(false);
+    act(() => cursor().click());
+    act(() => page.click());
+    expect(dialogOpen()).toBe(true);
+    act(() => cursor().click());
+    expect([selecting(), dialogOpen()]).toEqual([false, false]);
+    // Off, a click on the page is the page's again: nothing selected.
+    act(() => page.click());
+    expect(dialogOpen()).toBe(false);
+  });
+});
+
 describe("App: Esc", () => {
   it("turns the select tool off when nothing is selected", () => {
     act(() => cursor().click());
@@ -259,8 +275,7 @@ describe("App: the panels' tabs, a draft", () => {
     act(() => tab("Design")?.click());
     act(() => tab("Chat")?.click());
     expect(attached()).toBe(1);
-    esc(); // the selection goes, and what was in the box with it
-    act(() => cursor().click());
+    esc(); // the selection goes, and what was in the box with it; Select stays on
     act(() => page.click());
     expect(host.querySelector(".comment-widget")).not.toBeNull();
     expect(attached()).toBe(0);

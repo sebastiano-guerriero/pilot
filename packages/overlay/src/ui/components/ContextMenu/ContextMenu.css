@@ -14,11 +14,40 @@
       var(--plt-shadow-lg);
     color: var(--plt-color-contrast-high);
     outline: none;
+
+    /* The toolbar's menus (ContextMenu's hug): one item, as wide as it, in the toolbar's look
+       (Toolbar.css): its surface and rings, fully rounded, and the item is the whole menu (no
+       padding around it), 28px tall, 12px in from the left, 14px from the right (2px more: the
+       icon on the left weighs it that way). The owner's call. */
+    &[data-hug] {
+      min-width: 0;
+      padding: 0;
+      border-radius: 50em;
+      background: var(--plt-color-background);
+      box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.15), 0 0 0 1px var(--plt-color-background), var(--plt-shadow-lg);
+
+      & .context-item {
+        height: 28px;
+        padding-inline: 12px 14px;
+        gap: 6px;
+        border-radius: 50em;
+
+        /* The toolbar buttons' hover and press. */
+        &[data-active] {
+          background: hsl(from var(--plt-color-contrast-high) h s l / 0.125);
+        }
+
+        &:active:not([aria-disabled]) {
+          background: hsl(from var(--plt-color-contrast-high) h s l / 0.175);
+        }
+      }
+    }
   }
 
   .context-item {
     display: flex;
     align-items: center;
+    gap: 4px;
     height: 24px;
     padding-inline: 8px;
     border-radius: 6px;

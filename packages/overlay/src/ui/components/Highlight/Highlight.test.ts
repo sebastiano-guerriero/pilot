@@ -2,7 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { atWindowEdge, Highlight, pageSidesOnWindow, touchesWindow } from "./Highlight.tsx";
+import { atWindowEdge, Highlight, isPage, touchesWindow } from "./Highlight.tsx";
 
 let container: HTMLElement;
 let el: HTMLElement;
@@ -23,39 +23,27 @@ afterEach(() => {
 });
 
 describe("Highlight", () => {
-  it("the page selected has no line on the sides that are on the window's edges; other elements keep theirs", () => {
-    const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
-    expect(pageSidesOnWindow(document.body, box(0, 0, 800, 600), 800, 600)).toBe("top right bottom left");
-    // Taller than the window, scrolled: past the top and the bottom.
-    expect(pageSidesOnWindow(document.body, box(0, -300, 800, 1400), 800, 600)).toBe("top right bottom left");
-    // Shorter than the window: its bottom line shows.
-    expect(pageSidesOnWindow(document.body, box(0, 0, 800, 500), 800, 600)).toBe("top right left");
-    // Hovered, it doesn't: a click below it selects the body too.
-    expect(pageSidesOnWindow(document.body, box(0, 0, 800, 500), 800, 600, true)).toBe("top right bottom left");
-    expect(pageSidesOnWindow(document.documentElement, box(0, 0, 800, 600), 800, 600)).toBe("top right bottom left");
-    // A body with a margin, and any other element, on the edge or not.
-    expect(pageSidesOnWindow(document.body, box(8, 8, 792, 592), 800, 600)).toBeUndefined();
-    expect(pageSidesOnWindow(el, box(0, 0, 800, 600), 800, 600)).toBeUndefined();
-  });
-
-  it("hovered, the page has no line on the window's edges either, as when selected; other elements keep theirs", () => {
+  it("the page (the body, <html>), selected or hovered, has no line and no dots, whatever its size; its label stays", () => {
+    expect([isPage(document.body), isPage(document.documentElement), isPage(el)]).toEqual([true, true, false]);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const pageOn = (element: Element, variant: "hover" | "selected", rect: DOMRect) => {
-      act(() => render(h(Highlight, { element, rect, variant, label: false }), container));
-      return container.querySelector(".highlight")?.getAttribute("data-page-on") ?? null;
+    const draw = (element: Element, variant: "hover" | "selected" | "dots", rect: DOMRect, label = false) => {
+      act(() => render(h(Highlight, { element, rect, variant, label }), container));
+      return container.querySelector(".highlight") as HTMLElement;
     };
-    const full = new DOMRect(0, 0, vw, vh);
-    expect(pageOn(document.body, "hover", full)).toBe("top right bottom left");
-    expect(pageOn(document.body, "selected", full)).toBe("top right bottom left");
-    expect(pageOn(document.documentElement, "hover", full)).toBe("top right bottom left");
-    // A short body: its bottom line shows selected; hovered, it doesn't (a click below it selects the body too).
-    expect(pageOn(document.body, "selected", new DOMRect(0, 0, vw, vh - 100))).toBe("top right left");
-    expect(pageOn(document.body, "hover", new DOMRect(0, 0, vw, vh - 100))).toBe("top right bottom left");
-    // A body with a margin all round: every line.
-    expect(pageOn(document.body, "hover", new DOMRect(8, 8, vw - 16, vh - 16))).toBeNull();
-    // Any other element filling the window keeps its lines.
-    expect(pageOn(el, "hover", full)).toBeNull();
+    // A body shorter than the window (the owner's report: its bottom line across the page), and one filling it.
+    for (const rect of [new DOMRect(0, 0, vw, vh - 300), new DOMRect(0, 0, vw, vh), new DOMRect(8, 8, vw - 16, vh - 400)]) {
+      expect(draw(document.body, "selected", rect).hasAttribute("data-page")).toBe(true);
+      // Not its line drawn inside either (an element on the window's edges gets that).
+      expect(draw(document.body, "selected", rect).hasAttribute("data-line-inside")).toBe(false);
+      expect(draw(document.body, "dots", rect).querySelectorAll(".handle").length).toBe(0);
+    }
+    expect(draw(document.documentElement, "hover", new DOMRect(0, 0, vw, vh)).hasAttribute("data-page")).toBe(true);
+    // Hovered, its label stays.
+    expect(draw(document.body, "hover", new DOMRect(0, 0, vw, vh - 300), true).querySelector(".label")).not.toBeNull();
+    // Any other element keeps its line and dots.
+    expect(draw(el, "selected", new DOMRect(100, 100, 200, 200)).hasAttribute("data-page")).toBe(false);
+    expect(draw(el, "dots", new DOMRect(100, 100, 200, 200)).querySelectorAll(".handle").length).toBe(4);
   });
 
   it("the selection's corner dots, only when the box is big enough to tell them apart", () => {

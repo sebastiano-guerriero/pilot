@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "preact/hooks";
+import { closeMenus } from "../ui/openMenus.ts";
 import { type EditableElement, isEditable } from "../dom/target.ts";
 import { SELECT_CURSOR_STYLE_ID } from "../dom/preview.ts";
 import { TEXT_EDIT_ATTRIBUTE } from "../dom/text.ts";
@@ -96,6 +97,9 @@ export function useElementPicker(
     // never a pick, even when it lands on the page: let go over an element, it got selected (the owner saw it,
     // 2026-12-17). Pointer clicks only (`detail`): a key's click (Enter on a page's button) has no press.
     let pressedInPilot = false;
+    // A press that closed a right-click menu (openMenus.ts): all of it swallowed, nothing picked, as a click outside a
+    // native menu only closes it. The menu's own listener never hears it: onBlocked stops the page's presses first.
+    let closedMenu = false;
     const onPress = (e: Event) => {
       const inPilot = e.composedPath().includes(host);
       if (e.type === "pointerdown") pressedInPilot = inPilot;
@@ -104,6 +108,13 @@ export function useElementPicker(
     const onBlocked = (e: Event) => {
       const el = fromPage(e);
       if (!el) return;
+      if (e.type === "pointerdown") closedMenu = closeMenus();
+      if (closedMenu) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.type === "click") closedMenu = false;
+        return;
+      }
       if ((e.type === "click" || e.type === "auxclick" || e.type === "dblclick") && pressedInPilot && e instanceof MouseEvent && e.detail > 0) {
         if (e.type !== "dblclick") pressedInPilot = false;
         e.preventDefault();

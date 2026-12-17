@@ -16,7 +16,7 @@ How to use Pilot, task by task. This guide is for **usepilot 0.31.0**: it ships 
 - [Hover, focus, dark mode and other states](#hover-focus-dark-mode-and-other-states)
 - [Editing an image](#editing-an-image)
 - [Editing text](#editing-text)
-- [Undo, discard and reloads](#undo-discard-and-reloads)
+- [Undo and reloads](#undo-and-reloads)
 - [Sending changes to your agent](#sending-changes-to-your-agent)
 - [Comments](#comments)
 - [Skills and Pilot's tasks (the / list)](#skills-and-pilots-tasks-the--list)
@@ -58,15 +58,14 @@ It starts with **Select**, **Hide** and **Close**; the other buttons show up whi
 
 | Button | What it does |
 | --- | --- |
-| **Comments** (speech bubble) | Shows while threads are waiting for you, with how many. Clicking it opens the next one. |
 | **Select** (cursor, Option+V) | Click an element to edit it (**Design**) or ask the agent about it (**Chat**): the panel you used last opens. |
-| **Send** | Shows while you have changes not sent yet: sends them to the agent, as one job. Its count is how many it would send. |
-| **Discard** (brush) | Shows with Send: takes your unsent changes off the page, in one undo step. Sent ones stay. |
+| **Comments** (speech bubble) | Shows while threads are waiting for you, with how many. Clicking it opens the next one. Right-click it to **mark them all as solved**. |
+| **Send** (arrow up) | Shows while you have changes not sent yet: sends them to the agent, as one job. Its count is how many it would send. Once they're sent, it makes way for **Jobs**. Right-click it to **discard** the changes not sent yet (Cmd/Ctrl+Z brings them back). |
 | **Jobs** (a robot at a laptop) | Shows while jobs are running, with how many. Clicking it scrolls to the next job's elements. |
 | **Hide** (eye) | Hides Pilot in this tab, everything kept. |
 | **Close** | Closes Pilot on the whole site. |
 
-Drag the toolbar by the strip along its top edge; it stays where you put it.
+Drag the toolbar by the strip along its top edge; it stays where you put it. From the keyboard, the menu key or Shift+F10 opens a button's right-click menu.
 
 ## Selecting elements
 
@@ -76,7 +75,7 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 - **Several elements:** Shift+click adds an element or takes it out. A plain click selects just one again.
 - **Select similar** (a button above the selection's corner) adds every element like the selected one: in a React or Vue app, the same part of every instance of its component (every card's title, not every heading); elsewhere, the same part of every repeated copy.
 - **Show in DOM** (`< >` on the selection's corner) opens the [DOM tree](#the-dom-tree) on it.
-- **Esc** clears the selection; with nothing selected, Esc turns the tool off.
+- **Esc** clears the selection; with nothing selected, Esc turns the tool off. Clicking **Select** again turns it off at once, the selection cleared.
 - Grid containers show their grid lines and numbers; hovering an element stripes its padding, margin and gaps.
 - The selection survives your agent's reloads (hot reload and full reloads).
 - **Zoom in on a detail**, as in Figma: **Cmd/Ctrl + scroll wheel** zooms toward the pointer (a trackpad pinch too), **Cmd/Ctrl + =** and **Cmd/Ctrl + −** zoom in and out, up to 800%. The page is magnified without changing its layout, so your edits go to the same screen width and breakpoint. Pilot's toolbar and panels keep their size, and the panel stays where it is on screen while you're zoomed, as you zoom and scroll around (drag it where you want it); outlines stay on their elements, and sizes and distances are still the page's. As you zoom, how much (*200%*) shows in the top-right corner for a moment; press **Cmd/Ctrl + 0** to go back to 100%. Hiding or closing Pilot goes back to 100% too; a reload keeps the zoom. While zoomed, the page's fixed parts (a sticky header) scroll with the page; your edits and Pilot's checks aren't affected.
@@ -178,10 +177,9 @@ Select an image and its dialog starts with an **Image** section: **src**, the im
 
 With **Select** on, **double-click** a text to edit it in place. **Enter** is done, **Esc** cancels. In an element with other elements inside, you edit the run of text under the pointer. Text edits are sent and undone like any other change.
 
-## Undo, discard and reloads
+## Undo and reloads
 
 - **Cmd/Ctrl+Z** undoes, **Cmd/Ctrl+Shift+Z** (or Ctrl+Y) redoes. A whole drag is one step.
-- **Discard** takes every unsent change off the page, as one undo step.
 - Your changes survive reloads in the same browser tab, and stay previewed on the page until they're really in your code.
 
 ## Sending changes to your agent
@@ -191,7 +189,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - A new change or comment on an element with a job on it **waits** ("Queued") and goes once that job is done, so two jobs never edit the same element at once.
 - **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once, with what Pilot found wrong (where the page's value comes from, a class that doesn't exist); after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
 - The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles. It keeps the units you typed (`200px` stays px in a project written in rem), unless a token has the same value: then it uses the token.
-- **Sounds**, if you want them: ask your agent to turn Pilot's sounds on, or add `sounds: true` where your app loads Pilot yourself ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent or discarded, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play right away if they already played in that tab; otherwise, once you've clicked or typed on the page.
+- **Sounds**, if you want them: ask your agent to turn Pilot's sounds on, or add `sounds: true` where your app loads Pilot yourself ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play right away if they already played in that tab; otherwise, once you've clicked or typed on the page.
 
 ## Comments
 
@@ -201,10 +199,10 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - **Pilot reviews what you ask the agent to make:** when your comment has words, Pilot looks at the result on the page. If the agent left a careless mistake (lines too long to read, a heading with one word on its last line, edges almost aligned, a heading that doesn't stand out, too many font sizes, text against its box's edge, low contrast), Pilot sends it back once to fix, before the job finishes, with a picture of the result as your page shows it. When the agent made something new and didn't look at it during its work (below), it also looks at that picture once, as a designer would, even when Pilot found nothing wrong, and Pilot checks that the new part doesn't spill out at a phone width or your site's breakpoints. Its second reply in the thread says what it fixed, or what it kept on purpose and why. Only what the agent added: your own edits are never sent back. Edits sent on their own aren't reviewed, so they stay fast.
 - **The agent looks at what it made before it finishes**, as it would checking in a browser: when your comment asks it to make or change something, it can ask Pilot for pictures of what it made as your page shows it (your data and unsent edits in), at a phone width or your site's breakpoints, hovered or focused, then fix what looks wrong and look again, up to three times. With **pilot-variants**, it looks at each version the same way; with **pilot-make-responsive**, at each width; with **pilot-make-accessible**, at its focus styles; with **pilot-break-and-fix**, with odd content put in. Pilot draws them in your tab from a copy of the page, so nothing on your screen moves. There's nothing to allow or set up. Keep the tab open while the agent works: if it's closed, the agent finishes without looking and says so.
 - Each element has a **thread**: the agent replies in it, and you can reply to follow up ("a bit more"): the agent remembers the thread.
-- A thread with a reply to read shows a **comment icon** on its element and counts on the toolbar's Comments button, while its element is on the page: a comment on an element that was removed, or isn't on the page right now, counts again once the element is back. Click the icon to open the thread; on the selected element, it opens and closes it. When a reply or a question arrives, the comment icon on its element wiggles to catch your eye; if Pilot is still checking the agent's changes, it appears once the loader is gone.
+- A thread with a reply to read shows a **comment icon** on its element and counts on the toolbar's Comments button, while its element is on the page: a comment on an element that was removed, or isn't on the page right now, counts again once the element is back. Click the icon to open the thread; on the selected element, it opens and closes it. Opening a thread doesn't turn **Select** on: the page stays as it is, and a click anywhere on it just closes the thread (as does Esc). Press Select to pick other elements from there. When a reply or a question arrives, the comment icon on its element wiggles to catch your eye; if Pilot is still checking the agent's changes, it appears once the loader is gone.
 - **Edit manually**, under a reply that changed the element's look, switches to Design with those elements selected, to fine-tune what the agent chose. If you answered **All of them** to the agent's question, every look-alike on the page is selected with it, so your tweak goes to all of them. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
 - **Show in DOM**, under a reply whose job added elements to the page, selects what was added and opens the DOM tree on it, with the comment box on it (switch to Design to edit it), even when it doesn't show on the page (empty, or only in a state, like a closed menu's items). The agent says in its reply what makes it show.
-- **Mark as solved** (or Option+Enter) closes the thread. Sending your own edits on its element closes it too, once the agent has replied: your change comes after the agent's, so its reply is out of date. A thread with a question for you stays until you answer it or mark it solved.
+- **Mark as solved** (or Option+Enter) closes the thread; right-click the toolbar's Comments button to mark every thread waiting for you as solved at once. Sending your own edits on its element closes it too, once the agent has replied: your change comes after the agent's, so its reply is out of date. A thread with a question for you stays until you answer it or mark it solved.
 - **Stop** (beside send) cancels the job while the agent works.
 
 ## Skills and Pilot's tasks (the / list)
@@ -243,14 +241,14 @@ The list shows a few of each at first; type to narrow it, and it shows every mat
 When part of a job needs your decision, the agent asks in a thread instead of guessing. If you sent only edits, with no words, the thread starts with what you sent ("+ style changes"), then the question. The most common question: you changed one card, or commented on it, and there are other cards like it on the page (the ones **Select similar** would add). The agent changes only yours, then asks whether the others get it too ("Changed only this one: every **card** too?"), whether they come from one component or are written out one by one. With edits sent along with a Pilot task or a skill (`/pilot-make-responsive`), it asks once, about your edits: the task waits for your answer and follows it. A question about several elements gets a thread of its own. Answer with a button:
 
 - **All of them** changes every one: the component itself, or, on a site without components, every copy on this page.
-- **Only this** keeps it on this one.
+- **Only this** keeps it on this one. That's what the agent already did, so Pilot replies at once, "OK: only this one has it, nothing else changed", without running the agent again.
 - **New variant** adds a named option to the component (or a modifier class) and uses it here.
 
 Or write your own answer (only the buttons' exact words are read as "every copy" for the loaders). Selecting every instance of a component (Select similar) already says "all of them", so the agent changes the component without asking.
 
 Once you answer, the loaders show where the agent works now: on the element it asked about, and with **All of them** on every instance like it on the page. The rest of the job's elements are done.
 
-Don't want to answer? **Mark as solved**: the others stay as they are, and the question isn't asked again.
+Don't want to answer? **Mark as solved**: the others stay as they are, and the question isn't asked again. Nothing more goes to the agent: any of your changes it hadn't written yet stay on the page, counted on **Send** again.
 
 ## Measuring distances
 
@@ -329,7 +327,7 @@ mountPilot({
   launch: false,                  // true: open on load
   nameAttributes: ["data-block"], // attributes your project names elements with
   project: "my-app",              // your package.json's name: npx usepilot runs for its own project's pages
-  sounds: true,                   // sounds for sent, discarded, done, replies, stuck, solved, and dragging values. Default false
+  sounds: true,                   // sounds for sent, done, replies, stuck, solved, and dragging values. Default false
 });
 ```
 

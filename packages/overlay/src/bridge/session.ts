@@ -264,6 +264,8 @@ const TASK_SETTLE = 800;
 const REVIEW_WAIT = 3_000;
 /** What the thread says when the designer stopped its job, in the agent's place; and how the agent reads it later. */
 const STOPPED_NOTE = "Stopped. Write again to pick it up.";
+/** Pilot's reply to **Only this**, the agent having done just that before it asked (see onlyThis). */
+const ONLY_THIS_NOTE = "OK: only this one has it, nothing else changed.";
 const STOPPED_FOR_AGENT = "(The designer stopped this job before you reported it done: it may not be done.)";
 /** How long Pilot waits for set props to show on the page before it takes them back to the agent, and how often it looks meanwhile. */
 const PROPS_WAIT = 6000;
@@ -580,11 +582,6 @@ export class PilotSession {
     return [...found].map(([element, job]) => ({ element, job }));
   }
 
-  /** Jobs not finished yet (see jobOn), oldest first: the agents' queue, then what's being checked. */
-  get openJobs(): JobRecord[] {
-    return this.jobs.filter(unfinished);
-  }
-
   /** Whether a job can still be taken back: before the agent says it's done (see cancel). */
   canCancel(job: JobRecord): boolean {
     return job.status === "queued" || job.status === "working";
@@ -634,9 +631,14 @@ export class PilotSession {
 
   // Comments
 
-  /** The thread on `element`, if any (the element itself; after a reload, by its selector). */
+  /**
+   * The thread on `element`, if any (the element itself; after a reload, by its selector): the one its comment icon
+   * opens. Two can end up on one element (targets found again on the same one after a reload); the first that needs
+   * the designer then, so what the toolbar's pill counts can be opened (see attention), else the first.
+   */
   threadFor(element: Element): CommentThread | null {
-    return this.threads.find((t) => this.threadElement(t) === element) ?? null;
+    const on = this.threads.filter((t) => this.threadElement(t) === element);
+    return on.find(needsYou) ?? on[0] ?? null;
   }
 
   /** Whether a job is on any of `elements` (see jobOn). */
@@ -924,10 +926,18 @@ export class PilotSession {
    * it doesn't. In the order the threads started, oldest first. Only the
    * ones whose element is on the page: the others have no icon to open them
    * by, so the Comment button's pill counts what it can take the designer to
-   * (an element removed, or not rendered now, isn't; it's counted again when it's back).
+   * (an element removed, or not rendered now, isn't; it's counted again when it's back). One per element, as its
+   * icon is one: the thread threadFor opens (two on one element counted 6 for 5 icons, the owner's report, 2026-12-17).
    */
   get attention(): CommentThread[] {
-    return this.threads.filter((thread) => needsYou(thread) && !!this.threadElement(thread));
+    const counted = new Set<Element>();
+    return this.threads.filter((thread) => {
+      if (!needsYou(thread)) return false;
+      const element = this.threadElement(thread);
+      if (!element || counted.has(element)) return false;
+      counted.add(element);
+      return true;
+    });
   }
 
   /** Where a thread's latest comment stands: its job, while Pilot still lists it. */
@@ -937,22 +947,25 @@ export class PilotSession {
   }
 
   /**
-   * The designer is done with a thread: it goes, with its pin. A question
-   * still waiting there goes unanswered: the copies it asked about stay as
-   * they are, and the job is checked as any other (what the designer changed
-   * lands). Before, the job kept waiting, and each reload asked it again in
-   * a new thread (the shadow lab, 2026-12-03: the first card's icon asked
-   * about on every reload the agent's later jobs brought).
+   * The designer is done with a thread: it goes, with its pin. **It never starts an agent run** (the owner's call,
+   * 2026-12-17: solving a make-responsive thread whose question was still open had its job checked, and the check's
+   * follow-up ran the agent for problems the designer's own edits made). The thread's jobs the agent has finished and
+   * Pilot hasn't checked yet (a question still waiting, a check or a review under way) end here, unchecked: what of
+   * their changes is in the code already settles, the rest is unsent again, still on the page, for the designer's
+   * next Send (dismiss). A question still waiting goes unanswered: the copies it asked about stay as they are. A job
+   * the agent is still on goes on as it is. Before (2026-12-03) the job was checked as any other; before that, it
+   * kept waiting, and each reload asked it again in a new thread.
    */
   resolve(threadId: string): void {
     const thread = this.threads.find((t) => t.id === threadId);
-    const waiting = thread && this.openQuestion(thread);
     this.threads = this.threads.filter((t) => t.id !== threadId);
     this.threadElements.delete(threadId);
     this.saveThreads();
-    if (waiting) {
-      this.patch(waiting.id, { unanswered: true });
-      this.verify(this.jobs.find((j) => j.id === waiting.id) as JobRecord);
+    if (!thread) return;
+    const ids = new Set(thread.messages.flatMap((m) => [m.jobId, m.editsJob, m.asks].filter((id): id is string => !!id)));
+    for (const job of this.jobs.filter((j) => ids.has(j.id) && j.status === "done" && !j.checked)) {
+      settleLanded(this.history, job.id);
+      this.dismiss(job.id);
     }
   }
 
@@ -1588,6 +1601,7 @@ export class PilotSession {
 
   /** The designer answered a job's question: back to the agent with it (posted again when the hub doesn't have it, a new hub). */
   private answer(job: JobRecord, answer: string): void {
+    if (onlyThis(job, answer)) return this.keepAsIs(job, answer);
     // The job is on what the answer is about from now (its loaders, what waits for it): what it landed
     // elsewhere settles, so those elements are free.
     const about = this.answerElements(job, answer);
@@ -1603,6 +1617,23 @@ export class PilotSession {
     const waits = this.heldByOther(job);
     this.patch(job.id, { status: "queued", answer, notes: undefined, ...(waits ? { answerWaits: true } : {}) });
     if (!waits) this.sendAnswer(job, answer);
+  }
+
+  /**
+   * **Only this** to the look-alike question: the agent already did just that before asking (its prompt has it change
+   * only the copies the designer changed, then ask), so nothing goes back to it (the owner's call, 2026-12-17: the
+   * answer ran the agent only for it to say there was nothing more to change). Pilot replies in the thread itself, and
+   * checks the job as any other: what didn't land gets its follow-up as usual.
+   */
+  private keepAsIs(job: JobRecord, answer: string): void {
+    const thread = this.threads.find((t) => t.messages.some((m) => m.asks === job.id || m.jobId === job.id));
+    // Said once: the check's reply (the agent's notes) finds it there and adds nothing (reply()).
+    if (thread) {
+      const note: ThreadMessage = { from: "agent", text: ONLY_THIS_NOTE, at: new Date().toISOString(), replyTo: job.id, ...(job.attempt && job.attempt > 1 ? { attempt: job.attempt } : {}) };
+      this.patchThread(thread.id, { messages: [...thread.messages, note] });
+    }
+    this.patch(job.id, { answer, notes: ONLY_THIS_NOTE });
+    this.verify(this.jobs.find((j) => j.id === job.id) as JobRecord);
   }
 
   /**
@@ -2392,6 +2423,13 @@ export function inside(elements: Element[]): (change: RecordedChange) => boolean
 }
 
 /** Done, with a question for the designer not answered yet (see PilotSession.ask). */
+/** Whether `answer` is **Only this** to the look-alike question (its three shared choices), which needs no agent (keepAsIs). */
+function onlyThis(job: JobRecord, answer: string): boolean {
+  const said = (label: string) => label.toLowerCase();
+  const choices = (job.question?.choices ?? []).map(said);
+  return answer.trim().toLowerCase() === said(SHARED_CHOICES.one.label) && choices.includes(said(SHARED_CHOICES.all.label));
+}
+
 export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answer" | "checked" | "unanswered">): boolean {
   return job.status === "done" && !!job.question && !job.answer && !job.unanswered && !job.checked;
 }

@@ -5,9 +5,10 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 ## Next
 
 - [ ] **The toolbar, simpler** (the owner's design, 2026-12-17; [page.md](page.md), *The toolbar*):
-  - [x] One Select tool; the panel beside the selection has **Design** and **Chat** tabs, Select opening the one used last; the toolbar starts with Select, Hide and Close, the threads, Send and Discard showing only while there's something for them
+  - [x] One Select tool; the panel beside the selection has **Design** and **Chat** tabs, Select opening the one used last; the toolbar starts with Select, Hide and Close, the threads, Send and the jobs showing only while there's something for them, its width animating; Discard off it for now
   - [ ] Which tab a fresh page starts with (Design for now), and whether to remember it across reloads
-  - [ ] The rest of the toolbar's changes, from the owner's next designs
+  - [x] Its buttons in the owner's order (Select, then the comments, Send and the jobs only when needed, then Hide and Close), the width animating as they come and go
+  - [x] Discard back, in Send's right-click menu; Mark all as solved in the comments button's
 - [x] **One description of what Pilot is, everywhere:** "Design in the browser. Your agents code it, Pilot checks it." (2026-12-15, the owner's: "running app" didn't mean much; before, "Design on your running app", "Design in your codebase" and "in your running app", with "Your agents write the code.") in both READMEs, `usepilot help`, product.md and the loop diagram.
 - [x] **A user guide that ships with Pilot** ([GUIDE.md](../packages/usepilot/GUIDE.md)): every feature task by task, in the package and printed by `npx usepilot guide`, so a user's agent answers how-to questions from it; kept in line with each release ([development.md](development.md), *The user guide*)
 - [x] **Pilot runs the agent for each Send** (0.14.0), instead of a chat parked in `pilot_wait_for_edits` ([handoff.md](handoff.md), *Agent runs*). **Windows decided it** (it had to work there, or this was a dead end): Claude Code, Codex and Cursor pass on Windows, Linux and macOS.

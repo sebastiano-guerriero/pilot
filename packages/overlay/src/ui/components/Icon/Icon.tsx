@@ -558,6 +558,17 @@ export const ICONS = {
     size: 8,
     body: <path d="M1 4.8203L2.59198 7L7 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />,
   },
+  // Discard changes, in Send's right-click menu: an × beside `solved`'s check, at its size and stroke (8px, 1.5).
+  // Drawn here, not the owner's: 1.5 in from each side, so it reads as large as the check (wider at its ends).
+  "xmark-small": {
+    size: 8,
+    body: (
+      <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <line x1="1.5" y1="1.5" x2="6.5" y2="6.5" />
+        <line x1="6.5" y1="1.5" x2="1.5" y2="6.5" />
+      </g>
+    ),
+  },
   // The dialog's drag strip: three dots in a row (10×2).
   grip: {
     size: [10, 2],
@@ -569,29 +580,22 @@ export const ICONS = {
       </>
     ),
   },
-  // Toolbar (Nucleo UI, filled, 18px): select (square-dashed-cursor), Send
-  // (circle-arrow-up), jobs in progress (loader-4), quit (power-off).
+  // Toolbar (Nucleo UI, filled, 18px): Send (circle-arrow-up), jobs in progress (loader-4), quit (power-off).
+  // Select: the owner's (2026-12-17), a frame's top and left edges with their corner dots, and the cursor.
   select: {
     size: 18,
     body: (
-      <>
+      <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="3.25" cy="14.75" r="1.5" fill="currentColor" />
+        <circle cx="3.25" cy="3.25" r="1.5" fill="currentColor" />
+        <circle cx="14.75" cy="3.25" r="1.5" fill="currentColor" />
+        <path d="M3.25 3.75V14.25" fill="none" />
+        <path d="M14.25 3.25H4.75" fill="none" />
         <path
-          d="m6.75,2h-2c-1.5166,0-2.75,1.2334-2.75,2.75v1.5c0,.4141.3359.75.75.75s.75-.3359.75-.75v-1.5c0-.6895.5605-1.25,1.25-1.25h2c.4141,0,.75-.3359.75-.75s-.3359-.75-.75-.75Z"
+          d="M10.1842 9.77022L17.0382 12.2742C17.3272 12.3802 17.3182 12.7912 17.0262 12.8852L13.8892 13.8892L12.8852 17.0262C12.7912 17.3192 12.3802 17.3272 12.2742 17.0382L9.77022 10.1842C9.67622 9.92622 9.92622 9.67622 10.1842 9.77022Z"
           fill="currentColor"
         />
-        <path
-          d="m11.25,3.5h2c.6895,0,1.25.5605,1.25,1.25v1.5c0,.4141.3359.75.75.75s.75-.3359.75-.75v-1.5c0-1.5166-1.2334-2.75-2.75-2.75h-2c-.4141,0-.75.3359-.75.75s.3359.75.75.75Z"
-          fill="currentColor"
-        />
-        <path
-          d="m6.75,14.5h-2c-.6895,0-1.25-.5605-1.25-1.25v-1.5c0-.4141-.3359-.75-.75-.75s-.75.3359-.75.75v1.5c0,1.5166,1.2334,2.75,2.75,2.75h2c.4141,0,.75-.3359.75-.75s-.3359-.75-.75-.75Z"
-          fill="currentColor"
-        />
-        <path
-          d="m16.2959,10.5693l-6.8545-2.5039q-.001,0-.002-.0005c-.3945-.1431-.8271-.0479-1.125.25s-.3936.7295-.249,1.1265l2.5049,6.8535c.1543.4243.5576.7056,1.0068.7056.0078,0,.0146-.0005.0215-.0005.459-.0093.8604-.3086,1-.7456l.8867-2.7686,2.7715-.8867c.4355-.1406.7344-.543.7432-1.0005.0088-.458-.2734-.8711-.7041-1.0293Z"
-          fill="currentColor"
-        />
-      </>
+      </g>
     ),
   },
   // Toolbar (Nucleo UI msg-2, filled, 18px): the Comment tool.

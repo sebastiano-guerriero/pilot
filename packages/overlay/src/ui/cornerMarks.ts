@@ -42,6 +42,9 @@ export function cornerMarks({ loaders, threads, threadJob, threadElement, isStuc
       waiting.add(thread.id);
       continue;
     }
+    // One icon per element: the thread its click opens (PilotSession.threadFor), the first that needs the designer, else the first.
+    const shown = marks.get(element)?.thread;
+    if (shown && (needsYou(shown) || !needsYou(thread))) continue;
     marks.set(element, { ...marks.get(element), thread });
   }
   return { marks, waiting };

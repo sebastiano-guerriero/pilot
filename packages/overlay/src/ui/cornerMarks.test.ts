@@ -36,6 +36,14 @@ describe("cornerMarks", () => {
     expect(waiting.size).toBe(0);
   });
 
+  it("two threads on one element: one icon, the first that needs the designer (the one its click opens)", () => {
+    const quiet = { ...thread("designer"), id: "t0" } as CommentThread;
+    const reply = { ...thread("agent"), id: "t1" } as CommentThread;
+    const later = { ...thread("agent"), id: "t2" } as CommentThread;
+    const { marks } = cornerMarks({ loaders: [], threads: [quiet, reply, later], threadJob: () => null, threadElement: () => element, isStuck: () => false });
+    expect(marks.get(element)?.thread?.id).toBe("t1");
+  });
+
   it("stuck: the comment icon shows beside the warning, its thread says what to do", () => {
     const { marks } = marksFor(job({ status: "done" }), thread("agent"), true);
     expect(marks.get(element)?.thread?.id).toBe("t1");

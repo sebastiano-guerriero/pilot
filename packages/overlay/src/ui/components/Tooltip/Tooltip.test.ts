@@ -40,6 +40,41 @@ const wait = (ms: number) =>
   });
 
 describe("Tooltip", () => {
+  it("hideOnClick: a click closes it until the pointer leaves; hovered again, it opens", () => {
+    act(() => {
+      render(h(Tooltip, { text: "Next", hideOnClick: true, children: h("button", null, "n") }), container);
+    });
+    pointer(0, "pointerenter");
+    wait(OPEN_DELAY);
+    expect(isOpen(0)).toBe(true);
+    const click = () =>
+      act(() => {
+        (anchors()[0]?.querySelector("button") as HTMLButtonElement).click();
+      });
+    click();
+    expect(isOpen(0)).toBe(false);
+    wait(OPEN_DELAY * 2);
+    click(); // clicked again and again, the pointer still on it
+    wait(OPEN_DELAY * 2);
+    expect(isOpen(0)).toBe(false);
+    pointer(0, "pointerleave");
+    wait(WARM_FOR + 1);
+    pointer(0, "pointerenter");
+    wait(OPEN_DELAY);
+    expect(isOpen(0)).toBe(true);
+    pointer(0, "pointerleave");
+  });
+
+  it("without it, a click leaves it open", () => {
+    pointer(0, "pointerenter");
+    wait(OPEN_DELAY);
+    act(() => {
+      (anchors()[0]?.querySelector("button") as HTMLButtonElement).click();
+    });
+    expect(isOpen(0)).toBe(true);
+    pointer(0, "pointerleave");
+  });
+
   it("opens after a pause on the first hover", () => {
     pointer(0, "pointerenter");
     expect(isOpen(0)).toBe(false);
