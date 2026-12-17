@@ -2,6 +2,7 @@ import { useRef } from "preact/hooks";
 import type { PlacedRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
+import { Loader } from "../Loader/Loader.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { windowSize } from "../../../dom/zoom.ts";
@@ -196,7 +197,7 @@ export function SelectionActions({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={busy.onCancel}
               >
-                <Icon name={busy.stuck ? "warning" : "busy"} class="spinner" />
+                {busy.stuck ? <Icon name="warning" class="spinner" /> : <Loader size={12} class="spinner" />}
                 <Icon name="xmark" class="cancel" />
               </button>
             </Tooltip>
@@ -209,7 +210,7 @@ export function SelectionActions({
                 aria-label={busy.stuck ? `${busy.stuck.title}. ${busy.stuck.detail}` : busy.text}
                 tabIndex={0}
               >
-                <Icon name={busy.stuck ? "warning" : "busy"} class="spinner" />
+                {busy.stuck ? <Icon name="warning" class="spinner" /> : <Loader size={12} class="spinner" />}
               </span>
             </Tooltip>
           ))}

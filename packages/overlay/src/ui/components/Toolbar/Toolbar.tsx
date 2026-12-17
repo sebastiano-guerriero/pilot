@@ -4,6 +4,7 @@ import { px } from "../../px.ts";
 import { clampSpot, type ToolbarSpot } from "../../toolbarSpot.ts";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu/ContextMenu.tsx";
 import { Icon } from "../Icon/Icon.tsx";
+import { Loader } from "../Loader/Loader.tsx";
 import { Tooltip, TooltipsOff } from "../Tooltip/Tooltip.tsx";
 import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
 
@@ -338,7 +339,7 @@ export function Toolbar({
               aria-label={`${jobs.value} ${jobs.value === 1 ? "job" : "jobs"} in progress: show the next`}
               onClick={onNextJob}
             >
-              <Icon name="ai-developer" class="developer" />
+              <Loader />
               <span class="pill" aria-hidden="true">
                 {jobs.value}
               </span>

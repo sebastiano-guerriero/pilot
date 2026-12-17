@@ -61,7 +61,7 @@ It starts with **Select**, **Hide** and **Close**; the other buttons show up whi
 | **Select** (cursor, Option+V) | Click an element to edit it (**Design**) or ask the agent about it (**Chat**): the panel you used last opens. |
 | **Comments** (speech bubble) | Shows while threads are waiting for you, with how many. Clicking it opens the next one. Right-click it to **mark them all as solved**. |
 | **Send** (arrow up) | Shows while you have changes not sent yet: sends them to the agent, as one job. Its count is how many it would send. Once they're sent, it makes way for **Jobs**. Right-click it to **discard** the changes not sent yet (Cmd/Ctrl+Z brings them back). |
-| **Jobs** (a robot at a laptop) | Shows while jobs are running, with how many. Clicking it scrolls to the next job's elements. |
+| **Jobs** (a ring of dots turning) | Shows while jobs are running, with how many. Clicking it scrolls to the next job's elements. |
 | **Hide** (eye) | Hides Pilot in this tab, everything kept. |
 | **Close** | Closes Pilot on the whole site. |
 

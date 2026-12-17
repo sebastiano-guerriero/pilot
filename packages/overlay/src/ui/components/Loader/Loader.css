@@ -1,0 +1,23 @@
+/* Pilot's loader (Loader.tsx): an 18em box, the em set inline from its size, so 1em is a pixel of the 18px icon.
+   Its six dots are 4em discs at its top left, placed and shaped by their animation (motion.ts); the nearest drawn
+   over the others, inside it only. */
+@scope (.loader) {
+  :scope {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 18em;
+    height: 18em;
+    isolation: isolate;
+  }
+
+  .loader-dot {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4em;
+    height: 4em;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
