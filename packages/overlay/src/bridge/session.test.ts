@@ -801,6 +801,11 @@ describe("PilotSession", () => {
     ];
     expect(s.attention.map((t) => t.id)).toEqual(["t_reply"]);
     expect(s.threadFor(el)?.id).toBe("t_reply");
+    // Mark all as solved takes both that need the designer: none is left behind the icon.
+    expect(s.solvable.map((t) => t.id)).toEqual(["t_reply", "t_also"]);
+    for (const t of s.solvable) s.resolve(t.id);
+    expect(s.attention).toEqual([]);
+    expect(s.threads.map((t) => t.id)).toEqual(["t_quiet"]);
   });
 
   it("a comment goes to the agent at once, with its thread; the agent's notes come back as its reply", async () => {

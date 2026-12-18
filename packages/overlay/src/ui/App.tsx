@@ -1103,13 +1103,15 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           else history.discard();
           playSound("discard");
         }}
-        // The comments button's right-click menu: the threads its pill counts, solved (one waiting behind a loader
-        // stays: its reply isn't in yet). The open one among them closes.
+        // The comments button's right-click menu: the threads its pill counts, solved, and any other needing the
+        // designer on their elements (the pill counts one per element: session.solvable). One waiting behind a loader
+        // stays: its reply isn't in yet. The open one among them closes.
         onSolveAll={
           session
             ? () => {
-                for (const t of toReview) session.resolve(t.id);
-                if (thread && toReview.some((t) => t.id === thread.id)) dismiss();
+                const solving = session.solvable.filter((t) => !waitingNow.has(t.id));
+                for (const t of solving) session.resolve(t.id);
+                if (thread && solving.some((t) => t.id === thread.id)) dismiss();
                 playSound("solved");
               }
             : undefined

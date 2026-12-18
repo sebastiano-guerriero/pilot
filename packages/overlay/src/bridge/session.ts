@@ -945,14 +945,22 @@ export class PilotSession {
    * icon is one: the thread threadFor opens (two on one element counted 6 for 5 icons, the owner's report, 2026-12-17).
    */
   get attention(): CommentThread[] {
-    const counted = new Set<Element>();
-    return this.threads.filter((thread) => {
-      if (!needsYou(thread)) return false;
-      const element = this.threadElement(thread);
-      if (!element || counted.has(element)) return false;
-      counted.add(element);
+    const elements = new Set<Element>();
+    return this.solvable.filter((thread) => {
+      const element = this.threadElement(thread) as Element;
+      if (elements.has(element)) return false;
+      elements.add(element);
       return true;
     });
+  }
+
+  /**
+   * Every thread that needs the designer on an element on the page, the ones behind a counted one on the same
+   * element too (attention counts one per element): what Mark all as solved takes, so none is left behind its icon
+   * (the owner's report, 2026-12-18: solved all, one comment left).
+   */
+  get solvable(): CommentThread[] {
+    return this.threads.filter((thread) => needsYou(thread) && !!this.threadElement(thread));
   }
 
   /** Where a thread's latest comment stands: its job, while Pilot still lists it. */
