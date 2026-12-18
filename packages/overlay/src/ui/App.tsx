@@ -213,6 +213,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // (Alt+D, or the selection's Show in DOM action). Hovering a row highlights its
   // element; picking one selects it, scrolled into view.
   const [domOpen, setDomOpen] = useState(false);
+  // What focuses the selection's panel (the property search, the comment field): typing in the DOM tree goes there.
+  const typeTarget = useRef<(() => void) | null>(null);
   const [domHover, setDomHover] = useState<Element | null>(null);
   // A pseudo-element's row (::before, ::after): its own box is highlighted, where it can be told (dom/pseudoBox.ts).
   const [domPseudo, setDomPseudo] = useState<"::before" | "::after" | null>(null);
@@ -962,6 +964,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               }}
               onClose={dismiss}
               autoFocus={selected.from !== "dom"}
+              focusRef={typeTarget}
               variantOn={(jobId) => session?.variantOn(jobId) ?? null}
               onVariant={(jobId, index) => session?.showVariant(jobId, index)}
             />
@@ -994,6 +997,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               viewportWidth={viewportWidth}
               widthPick={widthPick}
               autoFocus={selected.from !== "dom"}
+              focusRef={typeTarget}
               {...(() => {
                 // pilot-variants: the selection's latest versions, switched from the dialog too.
                 const versions = session?.variantsFor(selected.element)[0];
@@ -1056,6 +1060,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           onHover={hoverInDom}
           onSelect={pickFromDom}
           onClose={() => setDomOpen(false)}
+          onType={() => typeTarget.current?.()}
           veiled={measuring}
         />
       )}

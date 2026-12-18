@@ -129,6 +129,8 @@ interface PropertyDialogProps {
    * selection came from the DOM tree, which keeps focus for its arrow keys.
    */
   autoFocus?: boolean;
+  /** Set to what focuses the search, its text selected (typed over): for the DOM tree to hand typing to it (App). */
+  focusRef?: { current: (() => void) | null };
   /** The window's width now (see ViewportWidth). */
   viewportWidth?: number;
   /**
@@ -204,6 +206,7 @@ export function PropertyDialog({
   condition: pillCondition = null,
   onConditionChange,
   autoFocus = true,
+  focusRef,
   viewportWidth,
   widthPick,
   variants,
@@ -452,6 +455,13 @@ export function PropertyDialog({
     searchRef.current?.focus();
     searchRef.current?.select();
   };
+  useEffect(() => {
+    if (!focusRef) return;
+    focusRef.current = returnToSearch;
+    return () => {
+      if (focusRef.current === returnToSearch) focusRef.current = null;
+    };
+  });
   // Esc closed a panel: on to the search, its text kept and selected, to type over or to step back from (the owner's
   // call, 2026-12-17: emptied, it was strange; before, 2026-12-08, it was emptied so a second Esc closed the dialog).
   const exitPanel = returnToSearch;

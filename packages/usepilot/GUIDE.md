@@ -259,7 +259,7 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 
 ## The DOM tree
 
-**Alt+D** (or Show in DOM) opens a tree of the page's elements, starting at `<html>` and `<body>`, to select what's hard to click: overlapping, zero-size or hidden elements, or the page itself (its background, colors and fonts). Click a row to select it, **↑/↓** to move, **→/←** to open and close. Cmd/Ctrl+click adds a row, Shift+click selects a range. In a React or Vue app, **Components** at the top switches to the tree of component instances. `::before` and `::after` are listed too: hover one to see its box on the page, click it to edit it (its element is selected with the `before:` or `after:` modifier on). Clicking the element's own row takes that modifier off.
+**Alt+D** (or Show in DOM) opens a tree of the page's elements, starting at `<html>` and `<body>`, to select what's hard to click: overlapping, zero-size or hidden elements, or the page itself (its background, colors and fonts). Click a row to select it, **↑/↓** to move, **→/←** to open and close. Start typing to go on in the panel: the first letter goes to its search (or the comment box), so pick a row and type `pad`. Cmd/Ctrl+click adds a row, Shift+click selects a range. In a React or Vue app, **Components** at the top switches to the tree of component instances. `::before` and `::after` are listed too: hover one to see its box on the page, click it to edit it (its element is selected with the `before:` or `after:` modifier on). Clicking the element's own row takes that modifier off.
 
 ## Keyboard shortcuts
 

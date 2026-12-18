@@ -2,13 +2,14 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DomTree, panelPosition } from "./DomTree.tsx";
+import { DomTree, panelPosition, typesText } from "./DomTree.tsx";
 
 let container: HTMLElement;
 let page: HTMLElement;
 let selected: Element | null;
 let hovered: Element | null;
 let closed: number;
+let typed: number;
 
 const mount = () =>
   act(() => {
@@ -21,6 +22,7 @@ const mount = () =>
           mount();
         },
         onClose: () => closed++,
+        onType: () => typed++,
       }),
       container,
     );
@@ -35,6 +37,7 @@ beforeEach(() => {
   selected = null;
   hovered = null;
   closed = 0;
+  typed = 0;
 });
 afterEach(() => {
   render(null, container);
@@ -151,5 +154,22 @@ describe("<html> and <body>, the top rows", () => {
     key("ArrowLeft");
     key("ArrowLeft");
     expect(selected).toBe(document.documentElement);
+  });
+});
+
+describe("DomTree: typing goes to the selection's panel", () => {
+  it("a character typed in the tree is handed over; its own keys, a space and shortcuts aren't", () => {
+    selected = page.querySelector("h1");
+    mount();
+    for (const k of ["p", "P", "4", "/", "-"]) key(k);
+    expect(typed).toBe(5);
+    for (const k of ["ArrowDown", "ArrowLeft", " ", "Enter", "Tab", "Backspace"]) key(k);
+    expect(typed).toBe(5);
+    const base = { key: "d", metaKey: false, ctrlKey: false, altKey: false, isComposing: false };
+    expect(typesText(base)).toBe(true);
+    expect(typesText({ ...base, metaKey: true })).toBe(false);
+    expect(typesText({ ...base, ctrlKey: true })).toBe(false);
+    expect(typesText({ ...base, altKey: true })).toBe(false);
+    expect(typesText({ ...base, isComposing: true })).toBe(false);
   });
 });

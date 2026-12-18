@@ -143,6 +143,8 @@ interface CommentWidgetProps {
   onComposerChange?(composer: Composer): void;
   /** Take focus when it opens (not when the selection came from the DOM tree, which keeps it). */
   autoFocus?: boolean;
+  /** Set to what focuses the field, the caret at its end: for the DOM tree to hand typing to it (App). */
+  focusRef?: { current: (() => void) | null };
   /** pilot-variants: the version of a `variants` job the page shows (null: the original). */
   variantOn?(jobId: string): number | null;
   /** Show a version of a `variants` job on the page (null: the original). */
@@ -283,6 +285,7 @@ export function CommentWidget({
   onShowAdded,
   onClose,
   autoFocus = true,
+  focusRef,
   agentOn = true,
   mentions,
   projectComponents,
@@ -504,14 +507,24 @@ export function CommentWidget({
   // lists open for what's right before it, so a box closed on `@` or `/`
   // (after Esc or not) reopens with its list, as when it was typed. Esc's
   // dismissal is for that moment, not for the next time the box opens.
-  useEffect(() => {
+  const focusAtEnd = () => {
     const field = fieldRef.current;
-    if (!autoFocus || !field) return;
+    if (!field) return;
     field.focus();
     const end = field.value.length;
     field.setSelectionRange(end, end);
     setCaret(end);
+  };
+  useEffect(() => {
+    if (autoFocus) focusAtEnd();
   }, []);
+  useEffect(() => {
+    if (!focusRef) return;
+    focusRef.current = focusAtEnd;
+    return () => {
+      if (focusRef.current === focusAtEnd) focusRef.current = null;
+    };
+  });
   // The latest message in view: the thread opens scrolled to the bottom, and
   // stays there while its content settles (fonts loading, a reply arriving)
   // unless the designer scrolled up. The fades show only where there's more.

@@ -31,10 +31,20 @@ interface DomTreeProps {
   onSelect(element: Element, how?: { add?: boolean; range?: readonly Element[]; pseudo?: Pseudo | null }): void;
   onClose(): void;
   /**
+   * A character was typed in the panel (a letter, a digit, `/`: none of its keys): the selection's panel takes
+   * focus before it lands, so it goes there (the property search, the comment field).
+   */
+  onType?(): void;
+  /**
    * Out of sight for a moment (the redlines, Alt held: App), still there:
    * its rows, scroll and focus stay as they are.
    */
   veiled?: boolean;
+}
+
+/** A key that types a character (not a space, nor with Cmd, Ctrl or Alt): none of the tree's keys. */
+export function typesText(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "isComposing">): boolean {
+  return e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing;
 }
 
 /** The panel's width and its distance from the window's edges, in px (DomTree.css). */
@@ -100,7 +110,7 @@ const keyOf = (el: Element, pseudo = "") => {
  *   takes the pill off. The row the pill is on is the one marked.
  * The tree updates as the page changes (a MutationObserver on the body).
  */
-export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect, onClose, veiled = false }: DomTreeProps) {
+export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect, onClose, onType, veiled = false }: DomTreeProps) {
   const root = document.body;
   // Open down to the selection from the first render, so the panel opens
   // centered on its real height (and the effect below keeps it following).
@@ -318,6 +328,11 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
       style={{ left: px(position.left), top: px(position.top), maxHeight: px(limit) }}
       data-dragging={dragging || undefined}
       data-veiled={veiled || undefined}
+      // Typing goes to the selection's panel (the owner's ask, 2026-12-18: pick a row, type `pad`): moved there
+      // on the keydown, the character lands in it. The arrows stay the tree's until then.
+      onKeyDown={(e) => {
+        if (onType && typesText(e)) onType();
+      }}
     >
       {/* The drag strip: 12px along the top edge, over the header (it adds
           no height), with the grip as the visual clue. */}
