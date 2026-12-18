@@ -351,4 +351,19 @@ describe("a condition the agent named", () => {
     expect(h.namedAs({ words: "the card is hovered" })).toEqual(named);
     el.remove();
   });
+
+  it("the unsent changes under those words are named too: an earlier value the job replaced goes when it settles", () => {
+    const h = new EditHistory({ render: () => {} });
+    const words = { words: "if the card is hovered" };
+    // -27px, then 0: only 0 is sent.
+    h.apply(el, "--pilot-translate-y", "-27px", undefined, { condition: words });
+    h.apply(el, "--pilot-translate-y", "0px", undefined, { condition: words });
+    h.send("job-1");
+    // Set while the agent works: the next job's.
+    h.apply(el, "opacity", "50%", undefined, { condition: words });
+    h.nameCondition("job-1", el, words.words, { label: "card-hover", selector: ".card:hover &" });
+    h.settle("job-1");
+    // The -27px doesn't come back; the opacity stays, under the named condition.
+    expect(h.changes().map((c) => [c.property, c.value, c.condition?.selector])).toEqual([["opacity", "50%", ".card:hover &"]]);
+  });
 });

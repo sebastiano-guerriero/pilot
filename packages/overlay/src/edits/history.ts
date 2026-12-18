@@ -609,21 +609,26 @@ export class EditHistory {
    * The agent named a condition it wrote for job `jobId` (Job.conditions): the job's changes under those words on
    * `element` (none: any of the job's) get its label and CSS, so the pill and the menu show the label, and the
    * preview, force state and the check after done use the CSS. CSS the designer typed stays; only the label is added.
+   * The unsent changes under those words on the same elements are named too: one condition, one identity, so the
+   * job's settle takes the earlier values its change replaced (left on the words, they came back once it settled and
+   * went with the next job, 2026-12-18: a hover translate set to 0 after -27px came back as -27px).
    */
   nameCondition(jobId: string, element: EditableElement | null, words: string, named: Omit<Condition, "words">): void {
     const key = wordsKey(words);
     let renamed: Condition | null = null;
+    const entries = [...this.done, ...this.undone].flatMap((step) => step.entries);
+    const under = (entry: Entry) => !!entry.condition && wordsKey(entry.condition.words) === key && (!element || entry.element === element);
+    // The elements the job has changes on under those words: the unsent changes there are named with them.
+    const elements = new Set(entries.filter((e) => e.job === jobId && under(e)).map((e) => e.element));
 
-    for (const step of [...this.done, ...this.undone]) {
-      for (const entry of step.entries) {
-        const c = entry.condition;
-        if (entry.job !== jobId || !c || wordsKey(c.words) !== key || (element && entry.element !== element)) continue;
-        const before = conditionKey(c);
-        entry.condition = hasCss(c) ? { ...c, ...(named.label ? { label: named.label } : {}) } : { words: c.words, ...named };
-        const forced = this.forcedKeys.get(before);
-        if (forced && this.forcedKeys.delete(before)) this.forcedKeys.set(conditionKey(entry.condition), { ...forced, condition: entry.condition });
-        renamed = entry.condition;
-      }
+    for (const entry of entries) {
+      const c = entry.condition;
+      if (!c || !under(entry) || !(entry.job === jobId || (!entry.job && elements.has(entry.element)))) continue;
+      const before = conditionKey(c);
+      entry.condition = hasCss(c) ? { ...c, ...(named.label ? { label: named.label } : {}) } : { words: c.words, ...named };
+      const forced = this.forcedKeys.get(before);
+      if (forced && this.forcedKeys.delete(before)) this.forcedKeys.set(conditionKey(entry.condition), { ...forced, condition: entry.condition });
+      if (entry.job === jobId) renamed = entry.condition;
     }
     if (!renamed) return;
     this.named.set(key, renamed);
