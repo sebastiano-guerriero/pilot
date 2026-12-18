@@ -2,6 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearsView } from "../listOrder.ts";
 import { matchEditors } from "../registry.ts";
 import { transformEditor } from "./TransformEditor.tsx";
 import { joinTransform, parseTransformText, splitTransform } from "./transform.ts";
@@ -24,6 +25,10 @@ describe("transform values", () => {
 });
 
 describe("the Transform editor", () => {
+  it("hides the page's highlights while it changes a value, as Appearance and Effects do (the owner's call, 2026-12-18)", () => {
+    for (const id of ["transform", "transform-origin", "perspective", "perspective-origin"]) expect(clearsView(id), id).toBe(true);
+  });
+
   let element: HTMLElement;
   let container: HTMLElement;
   let declared: Record<string, string>;

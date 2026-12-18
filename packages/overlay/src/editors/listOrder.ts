@@ -207,7 +207,7 @@ export function groupEntries(query: string): string[] | undefined {
  * (outline, dots, grid lines and numbers, the hover), so the element shows
  * clear, as it will be. The owner's call, per group.
  */
-const CLEAR_VIEW_GROUPS = new Set(["Appearance", "Effects"]);
+const CLEAR_VIEW_GROUPS = new Set(["Appearance", "Effects", "Transform"]);
 /** Editors that do too, outside those groups: the mask's (in Visibility, which `visibility` itself shares). */
 const CLEAR_VIEW_EDITORS = new Set(["mask-image", "mask-composite"]);
 
