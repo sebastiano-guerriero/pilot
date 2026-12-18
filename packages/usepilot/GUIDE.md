@@ -155,7 +155,7 @@ Start the search with a state, Tailwind style, or type `/` to pick one:
 - They combine with each other and with widths: `hover:from-768 `, `dark:hover:`.
 - **`before:` and `after:`** add `content: ""` with your first change when the element has no `::before` (`::after`) yet, so it's drawn; one Cmd+Z takes both back. Type its text in **content** (`Popular`, `✓`): Pilot adds the quotes.
 - **Pilot doesn't force the state on the page.** The fields show and edit what's set for that state; to see it, hide Pilot (Option+P) and hover or focus the element, or switch your system or site to dark mode.
-- **`/` at the start of the search** lists every modifier, and first the combinations this element already uses, with what each sets.
+- **`/` at the start of the search** lists every modifier, and first the combinations this element already uses, with what each sets. Picking a single one adds it to those already on (`/` Hover, then `/` Before is `hover:before`); picking a combination sets exactly that combination.
 
 ## Any other condition, in words
 

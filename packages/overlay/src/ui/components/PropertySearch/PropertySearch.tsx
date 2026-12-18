@@ -1,7 +1,7 @@
-import type { ElementState } from "@pilot/protocol";
+import { type ElementState, isPseudoElement } from "@pilot/protocol";
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { hasDefault, takeStates } from "../../../edits/states.ts";
+import { hasDefault, takeStates, withState } from "../../../edits/states.ts";
 import { type Condition, conditionFrom, conditionKey, conditionLabel, hasCss } from "../../../edits/condition.ts";
 import type { EditHistory } from "../../../edits/history.ts";
 import { pageBreakpoints } from "../../../dom/breakpoints.ts";
@@ -132,7 +132,7 @@ export function PropertySearch({
     ? []
     : widthList && typedWidth
       ? widthOptions(typedWidth, viewportWidth, used)
-      : matchModifiers(value, menuList(used));
+      : matchModifiers(value, menuList(used, states));
   // Typed after `/` and matching no modifier: Create modifier, the words as a condition (the owner's design,
   // 2026-11-28). Pilot doesn't read them: the agent names the condition when the changes are sent (CSS typed as such
   // is used as written).
@@ -176,6 +176,10 @@ export function PropertySearch({
     // One used on the element sets exactly its pills (its states, its widths or none).
     if (modifier.width) {
       onWidthsChange?.(takeWidths(`${modifier.width.end}-${modifier.width.value} `, widths).range);
+      onChange("");
+    } else if (modifier.used && aloneState(modifier, states)) {
+      // One state alone: added to the pills, as the general row it stands for.
+      onStatesChange?.(withState(states, aloneState(modifier, states) as ElementState));
       onChange("");
     } else if (modifier.used) {
       onStatesChange?.(modifier.used.states);
@@ -406,10 +410,31 @@ function createRow(words: string): Modifier {
 /**
  * The `/` menu's list: the ones used on the element first, then the general
  * ones, less a state used alone (its used row stands for it).
+ *
+ * With a pseudo-element's pill on (`before`), the box being edited is that one: the used rows are its own
+ * (`hover:before`) and the other pseudo-elements alone (to switch box), and a state used alone is one used with it.
+ * The element's own (`hover:`, its transform) set exactly their pills, so picking one dropped `before` (the owner's
+ * report, 2026-12-18: hover couldn't be added to before from the menu, while `hover:` typed could), and stood for
+ * the general Hover, which adds to the pills.
  */
-function menuList(used: readonly Modifier[]): Modifier[] {
-  const alone = new Set(used.filter((u) => u.used && !u.used.widths && !u.used.condition && u.used.states.length === 1).map((u) => u.used?.states[0]));
-  return [...used, ...MODIFIERS.filter((m) => !m.state || !alone.has(m.state))];
+export function menuList(used: readonly Modifier[], states: readonly ElementState[] = []): Modifier[] {
+  const pseudo = states.find(isPseudoElement);
+  const shown = pseudo ? used.filter((u) => !u.used || u.used.states.includes(pseudo) || isPseudoElement(aloneState(u, []) as ElementState)) : used;
+  const alone = new Set(shown.map((u) => aloneState(u, states)).filter(Boolean));
+  return [...shown, ...MODIFIERS.filter((m) => !m.state || !alone.has(m.state))];
+}
+
+/**
+ * The one state a used row stands for, beside the pills' pseudo-element (`hover`, or `hover:before` with `before`
+ * on), with no width or condition: picked, it's added to the pills, as the general row it stands for is (`/` Hover,
+ * then `/` Before: `hover:before`; the owner's report, 2026-12-18: Before replaced hover). Null: a combination, which
+ * sets exactly its pills.
+ */
+export function aloneState(row: Modifier, states: readonly ElementState[]): ElementState | null {
+  if (!row.used || row.used.widths || row.used.condition) return null;
+  const pseudo = states.find(isPseudoElement);
+  const own = row.used.states.length === 1 ? row.used.states : row.used.states.filter((s) => s !== pseudo);
+  return own.length === 1 ? (own[0] as ElementState) : null;
 }
 
 /**

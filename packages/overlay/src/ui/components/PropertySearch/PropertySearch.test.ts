@@ -3,7 +3,9 @@ import { createRef, h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Condition } from "../../../edits/condition.ts";
-import { PropertySearch } from "./PropertySearch.tsx";
+import { aloneState, menuList, PropertySearch } from "./PropertySearch.tsx";
+import type { ElementState } from "@pilot/protocol";
+import type { Modifier } from "../../../search/modifiers.ts";
 
 describe("Create modifier: words after / that match no modifier", () => {
   let container: HTMLElement;
@@ -105,5 +107,34 @@ describe("a condition's force state checkbox", () => {
     expect(history.forced(open)).toBe(false);
     render(null, container);
     document.body.innerHTML = "";
+  });
+});
+
+describe("the / menu with a pseudo-element: hover and before combine, in either order", () => {
+  const row = (states: ElementState[], widths?: { min: number }): Modifier => ({
+    id: `used:${states.join(":")}`,
+    name: states.join(" + "),
+    description: "",
+    syntax: "",
+    insert: "",
+    used: { states, ...(widths && { widths }) },
+  });
+  const used = [row(["hover"]), row(["before"]), row(["after"]), row(["hover", "before"]), row(["hover"], { min: 768 })];
+
+  it("a state used alone is added to the pills; a combination sets exactly its own", () => {
+    expect(aloneState(row(["before"]), ["hover"])).toBe("before");
+    expect(aloneState(row(["hover"]), ["before"])).toBe("hover");
+    expect(aloneState(row(["hover", "before"]), ["before"])).toBe("hover");
+    expect(aloneState(row(["hover", "focus"]), [])).toBe(null);
+    expect(aloneState(row(["hover"], { min: 768 }), [])).toBe(null);
+  });
+
+  it("with before on: that box's rows and the other pseudo-elements, not the element's own hover", () => {
+    const names = menuList(used, ["before"]).map((m) => m.id);
+    expect(names.slice(0, 3)).toEqual(["used:before", "used:after", "used:hover:before"]);
+    expect(names).not.toContain("used:hover");
+    // hover:before stands for Hover there.
+    expect(names.filter((n) => n === "hover")).toEqual([]);
+    expect(menuList(used, []).map((m) => m.id).slice(0, 5)).toEqual(used.map((u) => u.id));
   });
 });
