@@ -312,10 +312,10 @@ describe("changes under a condition", () => {
     const h = recording();
     h.apply(el, "color", "blue", undefined, { condition: open });
     expect(shown).toEqual([{ property: "color", value: "blue", condition: open }]);
-    h.force(open, true);
+    h.force({ condition: open }, true);
     expect(shown).toEqual([{ property: "color", value: "blue", condition: open, forced: true }]);
-    expect(h.forced(open)).toBe(true);
-    h.force(open, false);
+    expect(h.forced({ condition: open })).toBe(true);
+    h.force({ condition: open }, false);
     expect(shown).toEqual([{ property: "color", value: "blue", condition: open }]);
     // Never recorded: the change is the same.
     expect(h.changes()[0]?.condition).toEqual(open);
@@ -328,8 +328,45 @@ describe("changes under a condition", () => {
     h.apply(el, "color", "blue", undefined, { condition: { words: "on sale" } });
     expect(shown).toEqual([]);
     expect(h.valueOf(el, "color", "base", undefined, loggedIn)).toBe("red");
-    h.force(loggedIn, true);
+    h.force({ condition: loggedIn }, true);
     expect(shown).toEqual([{ property: "color", value: "red", condition: loggedIn, forced: true }]);
+  });
+});
+
+describe("force state for a pill's states", () => {
+  const open = { words: "it has data-open", selector: "&[data-open]" };
+  it("the element's changes under the forced states hold (others stay); only on the elements forced; a pill with nothing to force does nothing", () => {
+    const other = document.createElement("div");
+    let shown: Array<{ el: Element; property: string; forced?: boolean; forcedStates?: string[] }> = [];
+    const h = new EditHistory({
+      render: (rules) => {
+        shown = rules.map((r) => ({ el: r.element, property: r.property, ...(r.forced ? { forced: true } : {}), ...(r.forcedStates ? { forcedStates: r.forcedStates } : {}) }));
+      },
+    });
+    h.apply(el, "color", "red", undefined, { states: ["hover"] });
+    h.apply(el, "padding", "4px", undefined, { states: ["hover", "focus"] });
+    h.apply(el, "margin", "2px", undefined, { states: ["focus"] });
+    h.apply(other, "color", "blue", undefined, { states: ["hover"] });
+    h.force({ states: ["hover"] }, true, [el]);
+    expect(h.forced({ states: ["hover"] })).toBe(true);
+    expect(shown).toEqual([
+      { el, property: "color", forcedStates: ["hover"] },
+      { el, property: "padding", forcedStates: ["hover"] },
+      { el, property: "margin" },
+      { el: other, property: "color" },
+    ]);
+    h.force({ states: ["hover"] }, false);
+    expect(shown.every((r) => !r.forcedStates)).toBe(true);
+    // before, after, the scheme: nothing to force.
+    h.force({ states: ["before", "dark"] }, true, [el]);
+    expect(h.forced({ states: ["before", "dark"] })).toBe(false);
+    // One checkbox for the pill: hover and a condition hold together, a change under either alone too.
+    h.apply(el, "opacity", "0.5", undefined, { condition: open });
+    h.force({ states: ["hover", "before"], condition: open }, true, [el]);
+    expect(h.forced({ states: ["hover"], condition: open })).toBe(true);
+    expect(h.conditionForced(open)).toBe(true);
+    expect(shown.find((r) => r.property === "opacity")).toEqual({ el, property: "opacity", forced: true });
+    expect(shown.find((r) => r.property === "color" && r.el === el)).toEqual({ el, property: "color", forcedStates: ["hover"] });
   });
 });
 

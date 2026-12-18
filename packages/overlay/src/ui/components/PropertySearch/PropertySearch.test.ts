@@ -99,17 +99,53 @@ describe("a condition's force state checkbox", () => {
     expect(box().checked).toBe(false);
     act(() => box().click());
     expect(box().checked).toBe(true);
-    expect(history.forced(open)).toBe(true);
+    expect(history.forced({ condition: open })).toBe(true);
     act(() => box().click());
-    expect(history.forced(open)).toBe(false);
+    expect(history.forced({ condition: open })).toBe(false);
     // Its text too.
     act(() => (container.querySelector(".pill-force .force-label") as HTMLElement).click());
-    expect(history.forced(open)).toBe(true);
+    expect(history.forced({ condition: open })).toBe(true);
     expect(box().checked).toBe(true);
     // Checked: the select's checkmark over the box.
     expect(container.querySelector(".force-box svg")).not.toBeNull();
     act(() => (container.querySelector(".pill-force .force-label") as HTMLElement).click());
-    expect(history.forced(open)).toBe(false);
+    expect(history.forced({ condition: open })).toBe(false);
+    render(null, container);
+    document.body.innerHTML = "";
+  });
+});
+
+describe("force state for every modifier that can hold or not", () => {
+  it("a state pill has it, a pseudo-element, the scheme or a width alone doesn't; one for the whole pill; a changed pill starts unchecked", async () => {
+    const { EditHistory } = await import("../../../edits/history.ts");
+    const { inlinePreview } = await import("../../../test/inlinePreview.ts");
+    document.body.innerHTML = `<p id="title">Title</p>`;
+    const element = document.getElementById("title") as HTMLElement;
+    const container = document.createElement("div");
+    document.body.append(container);
+    const history = new EditHistory(inlinePreview());
+    const show = (states: ElementState[], widths: { min: number } | null = null, condition: Condition | null = null) =>
+      act(() => {
+        render(
+          h(PropertySearch, { value: "", onChange: () => {}, inputRef: createRef<HTMLInputElement>(), element, history, states, widths, condition, onWidthsChange: () => {}, onStatesChange: () => {}, onConditionChange: () => {} }),
+          container,
+        );
+      });
+    const boxes = () => container.querySelectorAll(".pill-force input").length;
+    for (const states of [["before"], ["dark"], ["after", "light"]] as ElementState[][]) {
+      show(states);
+      expect(boxes()).toBe(0);
+    }
+    show([], { min: 768 });
+    expect(boxes()).toBe(0);
+    show(["hover", "before"], { min: 768 }, { words: "it has data-open", selector: "&[data-open]" });
+    expect(boxes()).toBe(1);
+    act(() => (container.querySelector(".pill-force input") as HTMLInputElement).click());
+    expect(history.forced({ states: ["hover"], condition: { words: "it has data-open", selector: "&[data-open]" } })).toBe(true);
+    // The pill changed (focus added): the old one let go, the new one unchecked.
+    show(["hover", "focus"], { min: 768 }, { words: "it has data-open", selector: "&[data-open]" });
+    expect(history.forced({ states: ["hover"], condition: { words: "it has data-open", selector: "&[data-open]" } })).toBe(false);
+    expect((container.querySelector(".pill-force input") as HTMLInputElement).checked).toBe(false);
     render(null, container);
     document.body.innerHTML = "";
   });

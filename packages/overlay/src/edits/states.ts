@@ -43,6 +43,15 @@ export function sameStates(a: readonly ElementState[] | undefined, b: readonly E
 }
 
 /**
+ * The states force state can make hold (the pill's checkbox, EditHistory.force): the element's interaction states,
+ * hover, focus, focus-visible, active. Not a pseudo-element (it's which box is edited, not when) nor the color
+ * scheme (forced on one element, only it would turn dark, not the page around it: the owner's call, 2026-12-18).
+ */
+export function forceableStates(states: readonly ElementState[] | undefined): ElementState[] {
+  return (states ?? []).filter((s) => !isColorScheme(s) && !isPseudoElement(s));
+}
+
+/**
  * CSS for the states, after the element's selector: `:hover:active`, then a
  * pseudo-element last (`:hover::before`). A color scheme isn't written here:
  * it's a condition around the rule, the project's way (dom/scheme.ts schemeParts).

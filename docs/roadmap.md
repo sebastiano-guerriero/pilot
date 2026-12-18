@@ -106,6 +106,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] Several selected going to different widths: the footer says where on how many.
 - [x] Container queries checked after done: the browser asked through a probe whether one holds for the element.
 - [x] Create modifier says, in green while the words are typed, that the page follows them after Send to agent.
+- [x] Force state for the states too (hover, focus, focus-visible, active), one checkbox for the pill with its condition; not for pseudo-elements, widths or the color scheme.
 - [ ] Conditions, next: the owner's design of the pill and the force state spot
 - [ ] Conditions in words previewed for real before the job (a short run that only turns the words into CSS): weighed against its cost, its wait and a misreading shown live
 - [x] Changes for widths and states in the page's CSS too: beside the project's rule for them, else placed among its breakpoints or after the base (a state); no state forced on the element while its pill is set ([edits.md](edits.md), *The preview*)

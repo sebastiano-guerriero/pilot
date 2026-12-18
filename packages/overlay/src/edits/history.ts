@@ -2,11 +2,11 @@ import type { ElementState, ElementTarget, StyleSource, WidthRange } from "@pilo
 import { sortStates } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
 import { pickSide, sourcesOf } from "../dom/declared.ts";
-import { type ForcedCondition, type Preview, stylesheetPreview } from "../dom/preview.ts";
+import { type ForcedRequest, type Preview, stylesheetPreview } from "../dom/preview.ts";
 import { attributeOf, attributePreview } from "../dom/attributes.ts";
 import { type TextPreview, domTextPreview, textRunOf } from "../dom/text.ts";
 import { type Condition, conditionKey, hasCss, sameCondition, wordsKey } from "./condition.ts";
-import { sameStates } from "./states.ts";
+import { forceableStates, sameStates } from "./states.ts";
 import { type EditableElement, describeElement } from "../dom/target.ts";
 import { inWidths } from "./widths.ts";
 import { withoutZoom } from "../dom/pageZoom.ts";
@@ -121,6 +121,17 @@ export type Resolve = (target: ElementTarget, path: string) => EditableElement;
  * The preview is rebuilt from the changes in effect after every change, undo
  * and redo, so there's nothing to restore: undoing a change just leaves it out.
  */
+/** What force state makes hold: a pill's states (only its interaction states count) and its condition. */
+export interface ForcePill {
+  states?: readonly ElementState[];
+  condition?: Condition | null;
+}
+
+/** A forced pill's key: its interaction states, sorted, and its condition's. */
+function forceKey(states: readonly ElementState[], condition: Condition | null): string {
+  return `${sortStates([...states]).join(",")}|${condition ? conditionKey(condition) : ""}`;
+}
+
 export class EditHistory {
   private done: Step[] = [];
   private undone: Step[] = [];
@@ -386,7 +397,7 @@ export class EditHistory {
       // At 100% too: Pilot's zoom is a view, not the page (dom/pageZoom.ts).
       return withoutZoom(measure);
     } finally {
-      this.preview.render(this.previewRules(), this.forcedConditions());
+      this.preview.render(this.previewRules(), this.forcedRequests());
     }
   }
 
@@ -550,7 +561,7 @@ export class EditHistory {
       this.pending = true;
       return;
     }
-    this.preview.render(this.previewRules(), this.forcedConditions());
+    this.preview.render(this.previewRules(), this.forcedRequests());
     this.text.render(
       this.rules()
         .filter((r) => textRunOf(r.property) !== null && r.value !== "")
@@ -561,46 +572,74 @@ export class EditHistory {
 
   /**
    * The stylesheet's rules: the CSS changes (text changes are shown by the text preview; an image's `src` as the
-   * image drawn in its place, its `alt` not at all, see dom/attributes.ts). A forced condition's
-   * changes are marked so: the preview shows them as if it held, beside the project's rules for it made to hold
-   * (dom/forced.ts), where the agent's will be.
+   * image drawn in its place, its `alt` not at all, see dom/attributes.ts). A change under a forced pill is marked
+   * with what holds there: its condition (`forced`) and its states (`forcedStates`); the preview shows it as if they
+   * held, beside the project's rules for them made to hold (dom/forced.ts), where the agent's will be.
    */
   private previewRules() {
-    const forced = (r: Entry) => !!r.condition && this.forcedKeys.has(conditionKey(r.condition));
     return (
       asCss(this.rules())
-        // Words only (no CSS to show it by): shown only when forced.
-        .filter((r) => !r.condition || hasCss(r.condition) || forced(r))
-        .map((r) => (forced(r) ? { ...r, forced: true } : r))
+        .flatMap((r) => {
+          const { condition, states } = this.holding(r);
+          // Words only (no CSS to show it by): shown only when forced.
+          if (r.condition && !hasCss(r.condition) && !condition) return [];
+          return [{ ...r, ...(condition ? { forced: true } : {}), ...(states.length ? { forcedStates: states } : {}) }];
+        })
         .map((r) => (r.value === "" ? { ...r, value: "revert-layer" } : r))
     );
   }
 
   /**
-   * The conditions forced on, with CSS, for each element they were forced on (the selection then) and each element
-   * with changes under them: the project's rules for them hold there (dom/forced.ts).
+   * What the forced pills make hold for a change: its condition, and which of its states. A pill holds on the
+   * elements it was forced on (the selection then); its condition also wherever there are changes under it (one
+   * condition, one identity: its changes elsewhere show as if it held too). Everything in a pill holds at once, so a
+   * change under part of it (hover alone, with hover and a condition forced) holds too.
    */
-  private forcedConditions(): ForcedCondition[] {
-    const out: ForcedCondition[] = [];
+  private holding(r: { element: Element; condition?: Condition; states?: ElementState[] }): { condition: boolean; states: ElementState[] } {
+    let condition = false;
+    const states = new Set<ElementState>();
+    if (!this.forcedKeys.size) return { condition, states: [] };
+    const key = r.condition ? conditionKey(r.condition) : null;
+    for (const pill of this.forcedKeys.values()) {
+      const sameCondition = !!pill.condition && key === conditionKey(pill.condition);
+      if (pill.elements.has(r.element)) {
+        if (sameCondition) condition = true;
+        for (const s of pill.states) if (r.states?.includes(s)) states.add(s);
+      } else if (sameCondition) condition = true;
+    }
+    return { condition, states: [...states] };
+  }
+
+  /**
+   * The pills forced on, as what the preview makes hold for each element: the project's rules for its condition and
+   * states (dom/forced.ts). On the elements forced on (the selection then); a condition also on each element with
+   * changes under it.
+   */
+  private forcedRequests(): ForcedRequest[] {
+    const out: ForcedRequest[] = [];
     const seen = new Map<Element, Set<string>>();
-    const add = (element: Element, condition: Condition) => {
-      if (!hasCss(condition)) return;
+    const add = (element: Element, condition: Condition | null, states: ElementState[]) => {
+      const css = condition && hasCss(condition) ? condition : null;
+      if (!css && !states.length) return;
+      const key = forceKey(states, css);
       const keys = seen.get(element) ?? new Set<string>();
-      if (keys.has(conditionKey(condition))) return;
-      keys.add(conditionKey(condition));
+      if (keys.has(key)) return;
+      keys.add(key);
       seen.set(element, keys);
-      out.push({ element, condition: { selector: condition.selector, media: condition.media, container: condition.container } });
+      out.push({ element, states, ...(css ? { condition: { selector: css.selector, media: css.media, container: css.container } } : {}) });
     };
     const rules = this.forcedKeys.size ? this.rules() : [];
-    for (const [key, forced] of this.forcedKeys) {
-      for (const element of forced.elements) if (element.isConnected) add(element, forced.condition);
-      for (const r of rules) if (r.condition && conditionKey(r.condition) === key) add(r.element, r.condition);
+    for (const pill of this.forcedKeys.values()) {
+      for (const element of pill.elements) if (element.isConnected) add(element, pill.condition, pill.states);
+      if (!pill.condition) continue;
+      const key = conditionKey(pill.condition);
+      for (const r of rules) if (r.condition && conditionKey(r.condition) === key && !pill.elements.has(r.element)) add(r.element, r.condition, []);
     }
     return out;
   }
 
-  /** The conditions forced on, by key, with the elements they were forced on: the preview's only, never saved or sent (see force). */
-  private forcedKeys = new Map<string, { condition: Condition; elements: Set<Element> }>();
+  /** The pills forced on, by key (forceKey), with the elements they were forced on: the preview's only, never saved or sent (see force). */
+  private forcedKeys = new Map<string, { states: ElementState[]; condition: Condition | null; elements: Set<Element> }>();
 
   /** Conditions the agent named, by their words' key (see nameCondition): what a pill still on the words becomes. */
   private named = new Map<string, Condition>();
@@ -626,8 +665,12 @@ export class EditHistory {
       if (!c || !under(entry) || !(entry.job === jobId || (!entry.job && elements.has(entry.element)))) continue;
       const before = conditionKey(c);
       entry.condition = hasCss(c) ? { ...c, ...(named.label ? { label: named.label } : {}) } : { words: c.words, ...named };
-      const forced = this.forcedKeys.get(before);
-      if (forced && this.forcedKeys.delete(before)) this.forcedKeys.set(conditionKey(entry.condition), { ...forced, condition: entry.condition });
+      // A pill forced with those words: forced with the CSS now.
+      for (const [k, pill] of [...this.forcedKeys]) {
+        if (!pill.condition || conditionKey(pill.condition) !== before) continue;
+        this.forcedKeys.delete(k);
+        this.forcedKeys.set(forceKey(pill.states, entry.condition), { ...pill, condition: entry.condition });
+      }
       if (entry.job === jobId) renamed = entry.condition;
     }
     if (!renamed) return;
@@ -641,13 +684,17 @@ export class EditHistory {
   }
 
   /**
-   * Force a condition on (the pill's "force state", as the browser's developer tools force a state), for `elements`
-   * (the selection) and wherever it has changes: the project's rules for it, and the changes under it, show as if it
-   * held, whatever the page does (dom/forced.ts). Off, Pilot doesn't interfere. The preview only: nothing is
-   * recorded, saved or sent, and the page isn't touched.
+   * Force a pill on (its "force state", as the browser's developer tools force a state): its interaction states
+   * (forceableStates) and its condition hold for `elements` (the selection), and its condition wherever it has
+   * changes: the project's rules for them, and the changes under them, show as if they held, whatever the page does
+   * (dom/forced.ts). Off, Pilot doesn't interfere. The preview only: nothing is recorded, saved or sent, and the
+   * page isn't touched. A pill with nothing to force (a width, a pseudo-element, the scheme alone) does nothing.
    */
-  force(condition: Condition, on: boolean, elements: readonly Element[] = []): void {
-    const key = conditionKey(condition);
+  force(pill: ForcePill, on: boolean, elements: readonly Element[] = []): void {
+    const states = forceableStates(pill.states);
+    const condition = pill.condition ?? null;
+    if (!states.length && !condition) return;
+    const key = forceKey(states, condition);
     const there = this.forcedKeys.get(key);
     if (!on) {
       if (!there) return;
@@ -655,14 +702,22 @@ export class EditHistory {
     } else {
       // On for these elements too (another selection with the pill still forced).
       if (there && elements.every((e) => there.elements.has(e))) return;
-      this.forcedKeys.set(key, { condition, elements: new Set([...(there?.elements ?? []), ...elements]) });
+      this.forcedKeys.set(key, { states, condition, elements: new Set([...(there?.elements ?? []), ...elements]) });
     }
-    this.preview.render(this.previewRules(), this.forcedConditions());
+    this.preview.render(this.previewRules(), this.forcedRequests());
   }
 
-  /** Whether a condition is forced on (see force). */
-  forced(condition: Condition | null | undefined): boolean {
-    return !!condition && this.forcedKeys.has(conditionKey(condition));
+  /** Whether a pill is forced on (see force). */
+  forced(pill: ForcePill): boolean {
+    const states = forceableStates(pill.states);
+    const condition = pill.condition ?? null;
+    return (!!states.length || !!condition) && this.forcedKeys.has(forceKey(states, condition));
+  }
+
+  /** Whether a condition holds by force somewhere (a forced pill has it): the page alone doesn't say whether it holds. */
+  conditionForced(condition: Condition): boolean {
+    const key = conditionKey(condition);
+    return [...this.forcedKeys.values()].some((p) => !!p.condition && conditionKey(p.condition) === key);
   }
 
   /**

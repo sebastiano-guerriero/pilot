@@ -1,9 +1,9 @@
 import { type ElementState, isPseudoElement } from "@pilot/protocol";
 import type { RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { hasDefault, takeStates, withState } from "../../../edits/states.ts";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { forceableStates, hasDefault, takeStates, withState } from "../../../edits/states.ts";
 import { type Condition, conditionFrom, conditionKey, conditionLabel, hasCss } from "../../../edits/condition.ts";
-import type { EditHistory } from "../../../edits/history.ts";
+import type { EditHistory, ForcePill } from "../../../edits/history.ts";
 import { pageBreakpoints } from "../../../dom/breakpoints.ts";
 import { ALL_WIDTHS, type PartialWidth, type WidthChip, chipRange, inWidths, isBaseChip, takeWidths, widthSuggestion, widthToFinish } from "../../../edits/widths.ts";
 import { MODIFIERS, type Modifier, isModifierQuery, matchModifiers } from "../../../search/modifiers.ts";
@@ -169,6 +169,17 @@ export function PropertySearch({
   // highlighted row's (the window's at first, a breakpoint's once moved to).
   const suggested = widthList ? options[active]?.width?.value : viewportWidth;
   const suggestion = onWidthsChange && suggested !== undefined ? widthSuggestion(value, suggested) : null;
+  // What force state makes hold: the pill's interaction states and its condition (one checkbox for the pill, the
+  // owner's call, 2026-12-18). Changed (a state added, another condition picked, the pill removed), the old one is let
+  // go: the checkbox is the pill's, and starts unchecked for a new one, whatever the modifier.
+  const forcedStates = forceableStates(states);
+  const pill = useMemo(() => ({ states: forcedStates, condition }), [forcedStates.join(","), condition ? conditionKey(condition) : ""]);
+  const forceable = forcedStates.length > 0 || !!condition;
+  const lastPill = useRef(pill);
+  useEffect(() => {
+    if (lastPill.current !== pill) history?.force(lastPill.current, false);
+    lastPill.current = pill;
+  }, [pill]);
   const pick = (index: number) => {
     const modifier = options[index];
     if (!modifier) return;
@@ -185,7 +196,6 @@ export function PropertySearch({
       onStatesChange?.(modifier.used.states);
       onWidthsChange?.(modifier.used.widths ?? null);
       // Exactly its pills: its condition, or none.
-      if (condition && conditionKey(condition) !== conditionKey(modifier.used.condition)) history?.force(condition, false);
       onConditionChange?.(modifier.used.condition ?? null);
       onChange("");
     } else if (modifier.state) {
@@ -196,12 +206,10 @@ export function PropertySearch({
       onChange("");
     } else if (modifier.nearby) {
       // From around the element: its condition, the other pills as they are (as Create modifier).
-      if (condition && conditionKey(condition) !== conditionKey(modifier.nearby)) history?.force(condition, false);
       onConditionChange?.(modifier.nearby);
       onChange("");
     } else if (modifier.words !== undefined) {
       // Create modifier: the words, for the agent to name (or CSS typed as such, used as written).
-      if (condition) history?.force(condition, false);
       onConditionChange?.(conditionFrom(modifier.words));
       onChange("");
     } else {
@@ -244,10 +252,8 @@ export function PropertySearch({
     // Backspace at the very start removes the last pill: the condition, a state, then the width chip.
     if (e.key === "Backspace" && (condition || states.length || widths) && input.selectionStart === 0 && input.selectionEnd === 0) {
       e.preventDefault();
-      if (condition) {
-        history?.force(condition, false);
-        onConditionChange?.(null);
-      } else if (states.length) onStatesChange?.(states.slice(0, -1));
+      if (condition) onConditionChange?.(null);
+      else if (states.length) onStatesChange?.(states.slice(0, -1));
       else onWidthsChange?.(null);
       return;
     }
@@ -310,7 +316,6 @@ export function PropertySearch({
               onClick={() => {
                 onWidthsChange?.(null);
                 onStatesChange?.([]);
-                if (condition) history?.force(condition, false);
                 onConditionChange?.(null);
                 inputRef.current?.focus();
               }}
@@ -319,11 +324,11 @@ export function PropertySearch({
             </button>
           </span>
           {/* Where it lives is the owner's to decide: here for now, after the pill. */}
-          {condition && history && (
+          {forceable && history && (
             <>
               {/* A line between the pills and the checkbox (the owner's design), 6px each side: the row's gap. */}
               <span class="pill-separator" aria-hidden="true" />
-              <ForceState condition={condition} history={history} elements={element ? [element, ...others] : others} />
+              <ForceState pill={pill} history={history} elements={element ? [element, ...others] : others} />
             </>
           )}
         </div>
@@ -455,20 +460,22 @@ export function aloneState(row: Modifier, states: readonly ElementState[]): Elem
 }
 
 /**
- * A condition's "force state" checkbox (the owner's call, 2026-11-27, as the browser's developer tools force a
- * state): checked, its changes show as if it held, whatever the page does; unchecked, Pilot doesn't interfere.
- * EditHistory.force: the preview only, the page isn't touched. A reading of whether it held right now (true now,
- * false now) and forcing it false were tried first: too many states for one control.
+ * The pill's "force state" checkbox (the owner's call, 2026-11-27, as the browser's developer tools force a state;
+ * for every modifier that can hold or not, 2026-12-18: the element's states and conditions, not a pseudo-element, a
+ * width or the color scheme): checked, the changes under the pill show as if it held, whatever the page does;
+ * unchecked, Pilot doesn't interfere. EditHistory.force: the preview only, the page isn't touched. Never checked on
+ * its own. A reading of whether it held right now (true now, false now) and forcing it false were tried first: too
+ * many states for one control.
  */
-function ForceState({ condition, history, elements }: { condition: Condition; history: EditHistory; elements: readonly Element[] }) {
-  const [on, setOn] = useState(() => history.forced(condition));
-  useEffect(() => setOn(history.forced(condition)), [condition]);
+function ForceState({ pill, history, elements }: { pill: ForcePill; history: EditHistory; elements: readonly Element[] }) {
+  const [on, setOn] = useState(() => history.forced(pill));
+  useEffect(() => setOn(history.forced(pill)), [pill]);
   // Forced on, then other elements selected with the pill still on: forced on them too (as the selection it shows).
   useEffect(() => {
-    if (history.forced(condition)) history.force(condition, true, elements);
-  }, [condition, ...elements]);
+    if (history.forced(pill)) history.force(pill, true, elements);
+  }, [pill, ...elements]);
   const set = (next: boolean) => {
-    history.force(condition, next, elements);
+    history.force(pill, next, elements);
     setOn(next);
   };
   return (

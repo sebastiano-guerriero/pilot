@@ -1,7 +1,7 @@
 import type { ElementState } from "@pilot/protocol";
 import { conditionKey } from "../edits/condition.ts";
 import { stateSelector } from "../edits/states.ts";
-import { type MatchedRule, conditionalRules, specificity } from "./declared.ts";
+import { type MatchedRule, conditionalRules, matchedRules, specificity } from "./declared.ts";
 import { schemeOf, schemeParts } from "./scheme.ts";
 import { skippedProperties } from "./excluded.ts";
 import { forgetWritten, rememberWritten, withoutProperties, writtenDeclarations } from "./written.ts";
@@ -18,18 +18,25 @@ import { forgetWritten, rememberWritten, withoutProperties, writtenDeclarations 
  *     @media (hover: hover) { :where([data-pilot-edit="3"]):not(.pilot-never):not(.pilot-never) { color: … } }
  *
  * The condition's own media and container queries are left out too (it holds); its widths, the element's own
- * states and the device's capability (`hover: hover`) stay. Pilot's changes under the condition then sit beside
+ * states and the device's capability (`hover: hover`) stay. A forced state is the same (the owner's call,
+ * 2026-12-18: every pill's interaction states can be forced, not only its condition): the element's own rules for
+ * it (`.btn:hover`, `md:hover:`) get a copy without it, its other states kept (`.btn:hover:focus`, hover forced,
+ * still needs focus). Pilot's changes under the condition then sit beside
  * the copies (dom/anchored.ts), as they sit beside the project's rules when it isn't forced. Before, forced
  * changes went in Pilot's layer, `!important`, over every rule of the project's, its breakpoints too, and showed
  * nothing else of the project's under the condition. In the browser's copy of the stylesheet only (CSSOM),
  * never the project's files; a field the element clears there (dom/excluded.ts) is left out of the copy.
  */
 
-/** A condition forced on for an element (its preview id), as CSS: the project's rules for it are copied. */
+/**
+ * A pill forced on for an element (its preview id): its condition's CSS and its interaction states (hover, focus…).
+ * The project's rules for them are copied.
+ */
 export interface ForcedRequest {
   element: Element;
   id: number;
-  condition: { selector?: string; media?: string; container?: string };
+  condition?: { selector?: string; media?: string; container?: string };
+  states: readonly ElementState[];
 }
 
 interface Copy {
@@ -63,16 +70,26 @@ export function forcedElements(): Element[] {
  */
 export function renderForced(requests: ForcedRequest[], check: boolean): boolean {
   const wanted = new Map<string, { element: Element; rule: MatchedRule; states: readonly ElementState[]; text: string; remove: string[] }>();
+  const want = (request: ForcedRequest, rule: MatchedRule, ruleStates: readonly ElementState[]) => {
+    // The forced states hold: the copy keeps only the rule's other states (`.btn:hover:focus`, hover forced: `:focus`).
+    const states = ruleStates.filter((s) => !request.states.includes(s));
+    const { text, remove } = copyText(rule, request, states);
+    wanted.set(`${request.id}|${styleId(rule.style)}|${states.join(",")}`, { element: request.element, rule, states, text, remove });
+  };
   for (const request of requests) {
     if (!request.element.isConnected) continue;
-    const key = conditionKey({ words: "", ...request.condition });
-    for (const found of conditionalRules(request.element)) {
-      if (conditionKey(found.condition) !== key) continue;
-      for (const rule of found.rules) {
-        const { text, remove } = copyText(rule, request, found.states);
-        wanted.set(`${request.id}|${styleId(rule.style)}`, { element: request.element, rule, states: found.states, text, remove });
+    if (request.condition) {
+      const key = conditionKey({ words: "", ...request.condition });
+      for (const found of conditionalRules(request.element)) {
+        if (conditionKey(found.condition) !== key) continue;
+        for (const rule of found.rules) want(request, rule, found.states);
       }
     }
+    // The element's own rules for a forced state (`.btn:hover`, `md:hover:`, `hover:before:`), at any width: the copy
+    // keeps its widths.
+    if (request.states.length)
+      for (const rule of matchedRules(request.element, { states: [], mode: "any" }, { anyMedia: true }))
+        if (rule.states?.some((s) => request.states.includes(s))) want(request, rule, rule.states ?? []);
   }
   let changed = false;
   for (const [key, copy] of copies) {
@@ -124,10 +141,10 @@ function copyText(rule: MatchedRule, request: ForcedRequest, states: readonly El
   const remove = without === null ? skipped : [];
   const selector = forcedSelector(rule.selector, request.id, states);
   let text = `${selector} { ${declarations} }`;
-  const media = new Set(splitAnd(request.condition.media ?? ""));
+  const media = new Set(splitAnd(request.condition?.media ?? ""));
   for (const head of wrappersOf(rule.style)) {
     // The condition's own: it holds.
-    if (head.kind === "container" && request.condition.container) continue;
+    if (head.kind === "container" && request.condition?.container) continue;
     if (head.kind === "media") {
       const parts = splitAnd(head.condition).filter((p) => !media.has(p));
       if (!parts.length) continue;

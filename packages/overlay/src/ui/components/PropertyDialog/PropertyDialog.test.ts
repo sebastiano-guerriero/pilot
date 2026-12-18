@@ -66,7 +66,7 @@ const mount = () =>
     );
   });
 
-const search = () => container.querySelector(".property-search input") as HTMLInputElement;
+const search = () => container.querySelector(".property-search .field input") as HTMLInputElement;
 const key = (target: Element, key: string, init: KeyboardEventInit = {}) =>
   act(() => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
@@ -75,7 +75,7 @@ const lastFocusRequest = () => focusRequests.at(-1);
 
 const type = (text: string) =>
   act(() => {
-    const input = container.querySelector("input") as HTMLInputElement;
+    const input = search();
     input.value = text;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });

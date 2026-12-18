@@ -37,7 +37,7 @@ describe("forcedSelector: the element, at the project's rule's specificity", () 
 describe("renderForced: the project's rules for the condition, made to hold for the element", () => {
   it("a copy right after each rule, its widths kept; changes under it go beside the copy", () => {
     style.textContent = [".title { color: black; }", ".card:hover .title { color: red; }", "@media (min-width: 1px) { .card:hover .title { padding-top: 4px; } }"].join("\n");
-    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } }], false)).toBe(true);
+    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } , states: [] }], false)).toBe(true);
     const rules = top();
     expect(rules[1]).toContain(".card:hover .title");
     expect(rules[2]).toContain('[data-pilot-edit="3"]');
@@ -45,7 +45,7 @@ describe("renderForced: the project's rules for the condition, made to hold for 
     expect(rules[4]).toMatch(/^@media \(min-width: 1px\)/);
     expect(rules[4]).toContain("padding-top: 4px");
     // Asked again, the same: nothing changes.
-    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } }], false)).toBe(false);
+    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } , states: [] }], false)).toBe(false);
     // A change under it, forced: beside the copy that holds, not the project's rule.
     const original = (style.sheet?.cssRules[1] as CSSStyleRule).style;
     expect(forcedCopyFor(original, title)).toBe((style.sheet?.cssRules[2] as CSSStyleRule).style);
@@ -63,7 +63,7 @@ describe("renderForced: the project's rules for the condition, made to hold for 
     // What the element clears is left out of the copy (dom/excluded.ts); every one cleared, it's as an empty rule.
     // Without the copy, Pilot's changes under the condition went beside the rule's :hover, and forcing showed nothing.
     style.textContent = [".title { color: black; }", ".card:hover .title { }"].join("\n");
-    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } }], false)).toBe(true);
+    expect(renderForced([{ element: title, id: 3, condition: { selector: ".card:hover &" } , states: [] }], false)).toBe(true);
     const rules = top();
     expect(rules[2]).toMatch(/^:where\(\[data-pilot-edit="3"\]\)/);
     expect(forcedCopyFor((style.sheet?.cssRules[1] as CSSStyleRule).style, title)).toBe((style.sheet?.cssRules[2] as CSSStyleRule).style);
@@ -71,12 +71,50 @@ describe("renderForced: the project's rules for the condition, made to hold for 
 
   it("the condition's own media query is left out (it holds); not another condition's rules", () => {
     style.textContent = ["@media print { .title { color: gray; } }", ".card:focus-within .title { color: green; }"].join("\n");
-    renderForced([{ element: title, id: 3, condition: { media: "print" } }], false);
+    renderForced([{ element: title, id: 3, condition: { media: "print" } , states: [] }], false);
     const copy = top().find((t) => t.includes("data-pilot-edit"));
     expect(copy).toBeDefined();
     expect(copy).not.toContain("@media");
     expect(copy).toContain("color: gray");
     expect(top().join(" ")).not.toMatch(/data-pilot-edit[^}]*green/);
+  });
+});
+
+describe("renderForced: a forced state, the element's own rules for it made to hold", () => {
+  it("each of its rules for the state copied without it (other states kept), at any width; changes under it beside the copy", () => {
+    style.textContent = [
+      ".title { color: black; }",
+      ".title:hover { color: red; }",
+      ".title:hover:focus { color: purple; }",
+      "@media (min-width: 9999px) { .title:hover { color: orange; } }",
+      ".title:focus { color: green; }",
+    ].join("\n");
+    expect(renderForced([{ element: title, id: 3, states: ["hover"] }], false)).toBe(true);
+    const copies = top().filter((t) => t.includes("data-pilot-edit"));
+    // hover, hover+focus (focus kept), and hover at a width this window doesn't have (the copy keeps it); not focus alone.
+    expect(copies).toHaveLength(3);
+    expect(copies[0]).toContain("color: red");
+    expect(copies[0]).not.toContain(":hover");
+    expect(copies[1]).toMatch(/:focus \{/);
+    expect(copies[1]).toContain("color: purple");
+    expect(copies[2]).toMatch(/^@media \(min-width: 9999px\)/);
+    expect(top().join(" ")).not.toMatch(/data-pilot-edit[^}]*green/);
+    // Pilot's change under hover, hover forced: beside the copy, not the project's :hover rule.
+    expect(renderAnchored([{ element: title, property: "color", text: "color: blue;", id: 3, states: ["hover"], forcedStates: ["hover"] }], false)).toEqual([]);
+    // Right after the copy, at its weight (where nesting isn't read, as here: else nested in the copy).
+    const after = top();
+    expect(after[1]).not.toContain("blue");
+    expect(after[3]).toContain("color: blue");
+    expect(specificity(after[3]?.split(" {")[0] ?? "")).toEqual(specificity(after[2]?.split(" {")[0] ?? ""));
+  });
+
+  it("with nothing of the project's for the state, Pilot's own rule without it, at its weight", () => {
+    style.textContent = ".title { color: black; }";
+    renderForced([{ element: title, id: 3, states: ["hover"] }], false);
+    expect(renderAnchored([{ element: title, property: "color", text: "color: blue;", id: 3, states: ["hover"], forcedStates: ["hover"] }], false)).toEqual([]);
+    const own = top().find((t) => t.includes("blue")) ?? "";
+    expect(own).not.toContain(":hover");
+    expect(own).toContain(":not(.pilot-never)");
   });
 });
 

@@ -68,7 +68,21 @@ export interface AnchorRequest {
    * element, else a rule of its own by the element's rules, without the condition's CSS (it holds).
    */
   forced?: boolean;
+  /**
+   * Its states forced on (force state, dom/forced.ts), among `states`: as its condition, beside the copy of the
+   * project's rule for them that holds for the element, else a rule of its own without them (at their weight).
+   */
+  forcedStates?: ElementState[];
 }
+
+/** Whether something of the request is forced: it goes beside the copies of the project's rules that hold (dom/forced.ts). */
+const isForced = (r: AnchorRequest) => !!r.forced || !!r.forcedStates?.length;
+
+/** The request's states that still have to hold on the page (the forced ones hold). */
+const shownStates = (r: AnchorRequest) => (r.forcedStates?.length ? (r.states ?? []).filter((s) => !r.forcedStates?.includes(s)) : r.states);
+
+/** What the forced states weighed (a pseudo-class each), so the rule wins and loses where the agent's would. */
+const forcedWeight = (r: AnchorRequest) => ":not(.pilot-never)".repeat(r.forcedStates?.length ?? 0);
 
 /** Where a change goes among the page's rules. */
 type Spot = (
@@ -96,7 +110,7 @@ interface Shown {
 const shown = new Map<string, Shown>();
 
 const keyOf = (r: AnchorRequest) =>
-  `${r.id}|${r.property}|${r.widths?.min ?? ""}-${r.widths?.max ?? ""}|${r.states?.join(",") ?? ""}|${r.condition ? conditionKey({ words: "", ...r.condition }) : ""}|${r.forced ? "forced" : ""}`;
+  `${r.id}|${r.property}|${r.widths?.min ?? ""}-${r.widths?.max ?? ""}|${r.states?.join(",") ?? ""}|${r.condition ? conditionKey({ words: "", ...r.condition }) : ""}|${r.forced ? "forced" : ""}|${r.forcedStates?.join(",") ?? ""}`;
 
 /** The elements with a change shown in the page's CSS now (their classes are watched). */
 export function anchoredElements(): Element[] {
@@ -173,7 +187,7 @@ const beforeKey = (unit: CSSRule): object => {
 };
 
 const besideOf = (rule: CSSStyleDeclaration, request: AnchorRequest): CSSStyleDeclaration =>
-  (request.forced ? forcedCopyFor(rule, request.element) : null) ?? copyFor(rule, request.element) ?? rule;
+  (isForced(request) ? forcedCopyFor(rule, request.element) : null) ?? copyFor(rule, request.element) ?? rule;
 
 const sameRange = (a: { min?: number; max?: number }, b: { min?: number; max?: number }) => a.min === b.min && a.max === b.max;
 const overlaps = (a: { min?: number; max?: number }, b: { min?: number; max?: number }) =>
@@ -515,7 +529,7 @@ function place(spot: Spot, asked: AnchorRequest, after?: CSSRule): { rule: CSSRu
       : forcedOn
         ? `${subject}${padding(forcedOn.replace(/&/g, subject), subject)}`
         : subject;
-    const body = `${around}${scheme.selector}${stateSelector(request.states)} { ${request.text} }`;
+    const body = `${around}${forcedWeight(request)}${scheme.selector}${stateSelector(shownStates(request))} { ${request.text} }`;
     const rule = condition?.container ? `@container ${condition.container} { ${body} }` : body;
     // A media type (`print`) first, as CSS wants it.
     const its = condition?.media ? wrapMedia(condition.media) : "";
@@ -526,7 +540,7 @@ function place(spot: Spot, asked: AnchorRequest, after?: CSSRule): { rule: CSSRu
   // For a pseudo-element, never nested in the project's rule: `.q::before { &:where(…) }` would put
   // `:where()` after the pseudo-element, which matches nothing. Beside it instead, the pseudo-element last.
   const pseudo = !!request.states?.some(isPseudoElement);
-  const beside = (s: Extract<Spot, { kind: "beside" }>) => (pseudo ? besidePseudo(s, where, request) : besideOutside(s, where, request.text));
+  const beside = (s: Extract<Spot, { kind: "beside" }>) => (pseudo ? besidePseudo(s, where, request) : besideOutside(s, where, request));
   if (after) {
     const container = containerOf(after);
     if (!container) return null;
@@ -536,7 +550,7 @@ function place(spot: Spot, asked: AnchorRequest, after?: CSSRule): { rule: CSSRu
   }
   if (spot.kind === "after" || spot.kind === "before") {
     // After a rule of the project's whose condition is forced: after its copy too (dom/forced.ts), as after the rule.
-    const unit = (spot.kind === "after" && request.forced && forcedCopyAfter(spot.unit, request.element)) || spot.unit;
+    const unit = (spot.kind === "after" && isForced(request) && forcedCopyAfter(spot.unit, request.element)) || spot.unit;
     const container = containerOf(unit);
     return container ? insert(container, own(spot.selector), indexIn(container, unit) + (spot.kind === "after" ? 1 : 0)) : null;
   }
@@ -571,13 +585,19 @@ function wrapMedia(media: string): string {
  */
 function besidePseudo(spot: Extract<Spot, { kind: "beside" }>, where: string, request: AnchorRequest): string {
   const scheme = schemeParts(schemeOf(request.states));
-  const rule = `:is(${subjectStates(spot.declared.source.selector).stripped}):where(${where})${scheme.selector}${stateSelector(request.states)} { ${request.text} }`;
+  const rule = `:is(${subjectStates(spot.declared.source.selector).stripped}):where(${where})${forcedWeight(request)}${scheme.selector}${stateSelector(shownStates(request))} { ${request.text} }`;
   return spot.media ? `@media ${spot.media} { ${rule} }` : rule;
 }
 
-/** A rule beside a declaration, written out at the top: its selector (states included) and media. */
-function besideOutside(spot: Extract<Spot, { kind: "beside" }>, where: string, text: string): string {
-  const rule = `:is(${spot.declared.source.selector}):where(${where}) { ${text} }`;
+/**
+ * A rule beside a declaration, written out at the top: its selector (states included) and media. Its states forced
+ * on: the selector without them, at their weight (they hold).
+ */
+function besideOutside(spot: Extract<Spot, { kind: "beside" }>, where: string, request: AnchorRequest): string {
+  const selector = request.forcedStates?.length
+    ? `:is(${subjectStates(spot.declared.source.selector).stripped}):where(${where})${forcedWeight(request)}${schemeParts(schemeOf(request.states)).selector}${stateSelector(shownStates(request))}`
+    : `:is(${spot.declared.source.selector}):where(${where})`;
+  const rule = `${selector} { ${request.text} }`;
   return spot.media ? `@media ${spot.media} { ${rule} }` : rule;
 }
 

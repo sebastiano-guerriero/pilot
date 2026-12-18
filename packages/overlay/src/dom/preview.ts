@@ -65,17 +65,21 @@ export interface PreviewRule {
   removal?: unknown;
   /** Its condition forced on (force state): shown as if it held, beside the project's rules made to hold (dom/forced.ts). */
   forced?: boolean;
+  /** Its states forced on (force state): shown as if they held, as its condition (`states` still lists them). */
+  forcedStates?: ElementState[];
 }
 
-/** A condition forced on for an element (force state): the project's rules for it hold there (dom/forced.ts). */
-export interface ForcedCondition {
+/** A pill forced on for an element (force state): the project's rules for its condition and states hold there (dom/forced.ts). */
+export interface ForcedRequest {
   element: Element;
-  condition: { selector?: string; media?: string; container?: string };
+  condition?: { selector?: string; media?: string; container?: string };
+  /** Its interaction states (hover, focus…). */
+  states: ElementState[];
 }
 
-/** Where EditHistory shows its changes. Given every rule in effect, in order, and the conditions forced on, each time. */
+/** Where EditHistory shows its changes. Given every rule in effect, in order, and the pills forced on, each time. */
 export interface Preview {
-  render(rules: PreviewRule[], forced?: ForcedCondition[]): void;
+  render(rules: PreviewRule[], forced?: ForcedRequest[]): void;
 }
 
 const ids = new WeakMap<Element, number>();
@@ -94,7 +98,7 @@ export const stylesheetPreview: Preview = {
 
 /** What was last shown, to show again when the page's stylesheets or an element's classes change. */
 let last: PreviewRule[] = [];
-let lastForced: ForcedCondition[] = [];
+let lastForced: ForcedRequest[] = [];
 
 /** A condition with CSS of its own (one in words, not written yet, has none). */
 const hasConditionCss = (rule: PreviewRule) => !!(rule.condition?.selector || rule.condition?.media || rule.condition?.container);
@@ -105,7 +109,7 @@ const hasConditionCss = (rule: PreviewRule) => !!(rule.condition?.selector || ru
  */
 const isPlaced = (rule: PreviewRule) => !rule.removal && rule.value !== "revert-layer";
 
-function draw(rules: PreviewRule[], forced: ForcedCondition[], check: boolean) {
+function draw(rules: PreviewRule[], forced: ForcedRequest[], check: boolean) {
     const byRoot = new Map<Document | ShadowRoot, string[]>();
     const used = new Set<Element>();
     // Base changes beside the page's declarations; those with nothing to sit beside stay in the layer below.
@@ -126,6 +130,7 @@ function draw(rules: PreviewRule[], forced: ForcedCondition[], check: boolean) {
           states: rule.states,
           ...(rule.condition ? { condition: rule.condition } : {}),
           ...(rule.forced ? { forced: true } : {}),
+          ...(rule.forcedStates?.length ? { forcedStates: rule.forcedStates } : {}),
           rule,
         });
     }
@@ -144,10 +149,12 @@ function draw(rules: PreviewRule[], forced: ForcedCondition[], check: boolean) {
     const excluded = renderExclusions(removals, check);
     const notExcluded = new Set(excluded.left);
     for (const r of removals) if (!notExcluded.has(r)) used.add(r.element);
-    // Conditions forced on: the project's rules for them made to hold for the element (after the exclusions: a copy
+    // Pills forced on: the project's rules for their conditions and states made to hold for the element (after the exclusions: a copy
     // leaves out what the element clears).
     const forcedChanged = renderForced(
-      forced.filter((f) => f.element.isConnected && (f.condition.selector || f.condition.media || f.condition.container)).map((f) => ({ ...f, id: idOf(f.element) })),
+      forced
+        .filter((f) => f.element.isConnected && (f.states.length || f.condition?.selector || f.condition?.media || f.condition?.container))
+        .map((f) => ({ ...f, id: idOf(f.element) })),
       check || excluded.changed,
     );
     for (const element of forcedElements()) used.add(element);
@@ -183,8 +190,9 @@ function draw(rules: PreviewRule[], forced: ForcedCondition[], check: boolean) {
       if (anchored.has(rule)) continue;
       const wins = !!rule.removal || rule.value === "revert-layer" || rules.slice(0, i).some((r) => afterShorthand(rule, r));
       const text = wins ? declaration(rule.property, rule.value) : plainDeclaration(rule.property, rule.value);
-      // Forced: it holds, so no condition around it.
-      if (text) add(rule.element, text, rule.widths, rule.states, rule.forced ? undefined : rule.condition);
+      // Forced: it holds, so no condition around it, nor the states forced.
+      const states = rule.forcedStates?.length ? rule.states?.filter((s) => !rule.forcedStates?.includes(s)) : rule.states;
+      if (text) add(rule.element, text, rule.widths, states, rule.forced ? undefined : rule.condition);
     }
     for (const element of used) {
       element.setAttribute(EDIT_ATTRIBUTE, String(idOf(element)));

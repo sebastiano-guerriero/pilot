@@ -47,9 +47,9 @@ describe("a change under a condition", () => {
     expect(checkJob(history, "job-1").results.map((r) => r.outcome)).toEqual(["unchecked"]);
     // Forced: still not the page as it is.
     el.setAttribute("data-open", "");
-    history.force(open, true);
+    history.force({ condition: open }, true);
     expect(checkJob(history, "job-1").results.map((r) => r.outcome)).toEqual(["unchecked"]);
-    history.force(open, false);
+    history.force({ condition: open }, false);
     expect(checkJob(history, "job-1").results.map((r) => r.outcome)).not.toEqual(["unchecked"]);
     el.remove();
   });
