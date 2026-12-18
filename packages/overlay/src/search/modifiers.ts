@@ -19,7 +19,7 @@ export interface Modifier {
   name: string;
   /** What it does, in a few words. */
   description: string;
-  /** The description is a caution, in red: Create modifier's words, not shown on the page until they're sent. */
+  /** The description is a caution, in the accent: Create modifier's words, not shown on the page until they're sent. */
   caution?: boolean;
   /** The syntax it stands for, shown on the row: `from-768`. */
   syntax: string;

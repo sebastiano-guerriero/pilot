@@ -406,7 +406,7 @@ const NO_MODIFIERS: Modifier[] = [];
 /**
  * The `/` menu's row for words that match no modifier: Create modifier, a condition of them. Words have no CSS until
  * the agent writes them, so the page can't follow them before the job (hovering the card does nothing): the row says
- * so in red, in the toolbar button's words, while they're being typed, the moment the designer decides (the owner's call, 2026-12-18; a line in the
+ * so in the accent, in the toolbar button's words, while they're being typed, the moment the designer decides (the owner's call, 2026-12-18; a line in the
  * dialog's footer after it was made went unseen). CSS typed as such is previewed as written.
  */
 function createRow(words: string): Modifier {

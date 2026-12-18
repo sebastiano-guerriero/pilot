@@ -48,7 +48,7 @@ describe("Create modifier: words after / that match no modifier", () => {
     document.body.innerHTML = "";
   });
 
-  it("words: Create modifier using natural language, the page following it only after the job (in red); Enter sets them as typed", () => {
+  it("words: Create modifier using natural language, the page following it only after Send to agent (in the accent); Enter sets them as typed", () => {
     value = "/the parent .card is hovered";
     mount();
     expect(rows()).toEqual(["Create modifier using natural language"]);

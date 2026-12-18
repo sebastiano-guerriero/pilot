@@ -222,9 +222,10 @@
     white-space: nowrap;
   }
 
-  /* Create modifier's words: not on the page until they're sent, said in red. */
+  /* Create modifier's words: not on the page until they're sent, said in the
+     accent (the owner's call: green, not red). */
   .modifier-description[data-caution] {
-    color: var(--plt-color-red);
+    color: var(--plt-color-accent);
   }
 
   /* Used on the element (search/used.ts): listed first, the name in the
