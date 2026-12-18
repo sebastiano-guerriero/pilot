@@ -578,7 +578,7 @@ describe("CommentWidget's Edit manually", () => {
     expect(adjust()).toBeUndefined();
   });
 
-  it("a reply whose run was refused something the designer can allow: Copy instructions copies the request, never shown", async () => {
+  it("a reply whose run was refused something the designer can allow: Copy command copies `npx usepilot allow`; for another agent, Copy instructions its request, never shown", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const request = "Allow the nucleo-icons MCP server in this project's Claude Code settings (.claude/settings.local.json), so Pilot's runs here can use it.";
@@ -593,6 +593,12 @@ describe("CommentWidget's Edit manually", () => {
     drawMessages([asked, { from: "agent", text: "Done.", at: "2", restyled: true, allow: request }]);
     // (Still "Copied" from the click a moment ago.)
     expect([...container.querySelectorAll(".choices .choice")].map((b) => b.textContent)).toEqual(["Copied"]);
+    // Pilot writes the permission itself: the command to run, whatever was refused.
+    await act(async () => new Promise((r) => setTimeout(r, 1600)));
+    drawMessages([asked, { from: "agent", text: "Used another icon.", at: "2", allow: "npx usepilot allow" }]);
+    expect(copy()?.textContent).toBe("Copy command");
+    await act(async () => copy()?.click());
+    expect(writeText).toHaveBeenLastCalledWith("npx usepilot allow");
   });
 
   it("only the latest, and not on a question, a props list or a stopped job", () => {

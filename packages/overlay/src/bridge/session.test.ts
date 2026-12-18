@@ -7,7 +7,7 @@ import { EditHistory } from "../edits/history.ts";
 import { inlinePreview } from "../test/inlinePreview.ts";
 import { DEFAULT_BRIDGE_URL, olderHub } from "./client.ts";
 import { WebFonts } from "../dom/webFonts.ts";
-import { inside, PilotSession, QUIET_MS, timings } from "./session.ts";
+import { ALLOWED_NOTE, inside, PilotSession, QUIET_MS, timings } from "./session.ts";
 
 // The instance's props, as the framework would give them (componentProps reads React's or Vue's internals).
 const instance = vi.hoisted(() => ({ props: null as Record<string, string | number | boolean> | null }));
@@ -746,6 +746,30 @@ describe("PilotSession", () => {
     hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, notes: "Used another icon.", allow }) });
     await vi.advanceTimersByTimeAsync(0);
     expect(s.threadFor(el)?.messages.at(-1)).toMatchObject({ from: "agent", text: "Used another icon.", allow });
+  });
+
+  it("allowed in the terminal (`npx usepilot allow`): the job goes on in its thread, in Pilot's words, once; not a job without a refusal", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const sent = s.comment(el, "Use a Nucleo book icon").job as { id: string };
+    // Not refused anything: nothing goes on.
+    const before = posts.length;
+    hub().emit({ type: "allowed", jobId: sent.id });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posts.length).toBe(before);
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, notes: "Used another icon.", allow: "npx usepilot allow" }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posts.length).toBe(before);
+    hub().emit({ type: "allowed", jobId: "job_unknown" });
+    hub().emit({ type: "allowed", jobId: sent.id });
+    hub().emit({ type: "allowed", jobId: sent.id });
+    await vi.advanceTimersByTimeAsync(0);
+    const jobs = posts.slice(before).filter((p) => p.url.endsWith("/jobs"));
+    expect(jobs).toHaveLength(1);
+    const thread = (jobs[0]?.body as { changeSet: { request: { kind: string; thread: Array<{ text: string }> } } }).changeSet.request.thread;
+    expect(thread.at(-1)?.text).toBe(ALLOWED_NOTE);
+    expect(s.threadFor(el)?.messages.at(-1)).toMatchObject({ text: ALLOWED_NOTE });
   });
 
   it("Edit manually: a reply is marked restyled once its job changed the element's look on the page, not otherwise", async () => {

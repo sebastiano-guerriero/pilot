@@ -61,6 +61,8 @@ export interface BridgeHandlers {
   onLook?(requestId: string, jobId: string, looks: LookRequest[], variants?: Variant[]): void;
   /** The designer closed Pilot on this site, here or in another tab: close it. */
   onQuit?(): void;
+  /** What a job's run was refused is allowed now (`npx usepilot allow`): the page that has the job goes on with it. */
+  onAllowed?(jobId: string): void;
 }
 
 /**
@@ -313,6 +315,9 @@ export class BridgeClient {
         break;
       case "quit":
         this.handlers.onQuit?.();
+        break;
+      case "allowed":
+        this.handlers.onAllowed?.(event.jobId);
         break;
     }
   }

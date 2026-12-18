@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
-import { DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
-import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
+import { ALLOW_COMMAND, DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import { AGENTS, type AgentCli, type AgentKind, allowableOf, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
-import { markSetUp, projectName, saveAgent, savedAgent } from "./config.ts";
+import { markSetUp, projectName, saveAgent, savedAgent, saveRefusal } from "./config.ts";
 import { factsSection, tailwindOf } from "./facts.ts";
 import { jobLocations, searchable, whereSection, withComponentFiles } from "./locate.ts";
 import { type Lease, SessionPool } from "./pool.ts";
@@ -159,7 +159,7 @@ export async function startRunner(options: RunnerOptions): Promise<Runner> {
             await sleep(2_000, stop.signal);
             continue;
           }
-          if (job && !stop.signal.aborted) await runJob(job, { bridge, cli, bin, project, out, signal: stop.signal, pool, checkFlags });
+          if (job && !stop.signal.aborted) await runJob(job, { bridge, cli, bin, project, out, signal: stop.signal, pool, checkFlags, configFile: options.configFile });
         }
       })();
       runs.add(loop);
@@ -428,6 +428,8 @@ interface RunContext {
   signal: AbortSignal;
   /** The sessions kept for the editor's jobs (pool.ts); without it, each edit starts a new session. */
   pool?: SessionPool;
+  /** Pilot's settings file (config.ts), for tests: where what a run was refused is kept for `npx usepilot allow`. */
+  configFile?: string;
 }
 
 /** A job from the editor (Send): edits, not a comment or a task, nor an answer to the agent's question. */
@@ -515,6 +517,15 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     // What it was refused: said after its reply; what can be allowed safely, a request the thread copies with a button.
     const refusedAll = [...(result.refused ?? []), ...(reply.refused ?? [])];
     const refused = refusedNote(cli, refusedAll);
+    // What can be allowed, kept for `npx usepilot allow` (allow.ts), where Pilot writes the permission itself.
+    const allowable = allowableOf(refusedAll);
+    if (cli.allowRules && (allowable.servers.length || allowable.sites.length)) {
+      try {
+        saveRefusal(ctx.project, { jobId: job.id, origin: job.origin, agent: cli.kind, ...allowable, at: Date.now() }, ctx.configFile);
+      } catch {
+        // Pilot's settings not writable: the note still says what was refused.
+      }
+    }
     const notes = refused ? [reply.notes, refused.note].filter(Boolean).join("\n\n") : reply.notes;
     await bridge.done(job.id, notes, reply.question, reply.props, {
       session,
@@ -525,7 +536,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     });
     out(`✓ ${seconds}s · ${firstLine(reply.notes) || "Done."}${reply.done && !reply.question && !refused?.allow ? " · closed" : ""}`);
     const log = refusedLog(refusedAll);
-    if (log) out(`! ${[log, refused?.allow].filter(Boolean).join(" ")}`);
+    if (log) out(`! ${[log, refused?.allow === ALLOW_COMMAND ? `To allow it: ${ALLOW_COMMAND}` : refused?.allow].filter(Boolean).join(" ")}`);
   } catch (error) {
     if (!stop.signal.aborted) {
       const jobError = { title: `Pilot couldn't run ${cli.label}`, detail: (error as Error).message };

@@ -1,4 +1,5 @@
 import {
+  ALLOW_COMMAND,
   ATTACHMENT_ACCEPT,
   attachmentKind,
   attachmentType,
@@ -200,14 +201,17 @@ function placeholder(withAction: boolean, reply: boolean, mentions: boolean): st
   return mentions ? `${lead}, / for skills, @ to mention` : `${lead}, or / for skills`;
 }
 
-/** How long Copy instructions says it copied, in ms. */
+/** How long the Copy button says it copied, in ms. */
 const COPIED_FOR = 1500;
 
 /**
- * Copy instructions, under a reply whose run was refused an MCP server or a
- * site: copies the request for the designer's agent (Job.allow), which they
- * paste into its chat; their agent edits its settings and asks them to
- * confirm. Pilot never allows anything itself (security first).
+ * Under a reply whose run was refused an MCP server or a site: copies what
+ * the designer runs to allow it (Job.allow). **Copy command**: `npx usepilot
+ * allow`, answered in their terminal, where Pilot writes the permission on
+ * their yes and the job goes on (packages/cli allow.ts). **Copy
+ * instructions**, for an agent Pilot can't write the permission for yet: a
+ * request to paste into its chat. Never allowed from the page (security
+ * first: the page's scripts can click Pilot's buttons).
  */
 function CopyAllow({ text }: { text: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
@@ -230,7 +234,7 @@ function CopyAllow({ text }: { text: string }) {
         );
       }}
     >
-      {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy instructions"}
+      {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : text === ALLOW_COMMAND ? "Copy command" : "Copy instructions"}
     </button>
   );
 }

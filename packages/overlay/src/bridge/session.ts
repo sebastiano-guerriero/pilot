@@ -273,6 +273,11 @@ const STOPPED_NOTE = "Stopped. Write again to pick it up.";
 /** Pilot's reply to **Only this**, the agent having done just that before it asked (see onlyThis). */
 const ONLY_THIS_NOTE = "OK: only this one has it, nothing else changed.";
 const STOPPED_FOR_AGENT = "(The designer stopped this job before you reported it done: it may not be done.)";
+/**
+ * The reply Pilot writes in a thread once the designer allowed what its job's run was refused (`npx usepilot
+ * allow`): read by the designer and the agent alike, so the job goes on without their writing it.
+ */
+export const ALLOWED_NOTE = "Allowed in the terminal: go on with what you couldn't do before.";
 /** How long Pilot waits for set props to show on the page before it takes them back to the agent, and how often it looks meanwhile. */
 const PROPS_WAIT = 6000;
 const PROPS_RECHECK = 400;
@@ -364,6 +369,7 @@ export class PilotSession {
           onCheck: (requestId, jobId) => void this.answerCheck(requestId, jobId),
           onLook: (requestId, jobId, looks, variants) => void this.answerLook(requestId, jobId, looks, variants),
           onQuit: options.onQuit,
+          onAllowed: (jobId) => this.goOn(jobId),
         }, undefined, options.project)
       : null;
     this.project = options.project;
@@ -749,6 +755,25 @@ export class PilotSession {
     // A comment that waits for the job on its element posts nothing: it still signs the agent in.
     if (waiting) this.signIn();
     return { thread: this.threads.find((t) => t.id === thread.id) as CommentThread, job, changeSet, waiting };
+  }
+
+  /** Jobs that went on after `npx usepilot allow` (goOn): once each. */
+  private wentOn = new Set<string>();
+
+  /**
+   * The designer allowed in the terminal what this job's run was refused (`npx usepilot allow`): the job goes on,
+   * as a reply in its thread would make it (ALLOWED_NOTE, Pilot's own words, nothing from the event). Only for a
+   * job of this page whose run was refused something, once: found by its reply in the thread (its `allow`), which
+   * stays after the job has left the list (settled once Pilot saw it done).
+   */
+  goOn(jobId: string): void {
+    if (this.wentOn.has(jobId)) return;
+    const refused = (m: ThreadMessage) => m.from === "agent" && m.replyTo === jobId && !!m.allow;
+    const thread = this.threads.find((t) => t.messages.some(refused));
+    const element = thread ? this.threadElement(thread) : null;
+    if (!thread || !element) return;
+    this.wentOn.add(jobId);
+    this.comment(element, ALLOWED_NOTE);
   }
 
   /** A comment job's change set: the thread so far, as the agent reads it. */

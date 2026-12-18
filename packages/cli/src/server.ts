@@ -33,6 +33,7 @@ import { Hub, type JobPost } from "./hub.ts";
  * - POST /agents/setup          whether the designer asked to sign in (taken: once per click)
  * - POST /agents/job            a job as the hub has it (a run polls it, to stop when it's cancelled)
  * - POST /agents/pages          the pages with Pilot open: each site and the project its loader names, but sites Pilot runs for (no agent needed)
+ * - POST /agents/allowed        what these jobs' runs were refused is allowed now (`npx usepilot allow`, no agent needed): their pages go on
  * Refused for any request with an `Origin` (browsers send one; Node doesn't).
  *
  * GET /health tells an `npx usepilot` that the port is Pilot's.
@@ -229,6 +230,8 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
   };
   // Which pages are open needs no agent (it gives nothing away, and a runner of 0.26.0 that joined a hub asked without one).
   if (action === "pages") return json(res, 200, { pages: hub.openPages() });
+  // `npx usepilot allow` isn't a runner: job ids and their sites, for the pages that have them to go on.
+  if (action === "allowed") return json(res, 200, { pages: hub.allowed(allowedJobs((data as { jobs?: unknown })?.jobs)) });
   if (!d?.agent?.id) return json(res, 400, { error: "agent needed" });
   switch (action) {
     case "register":
@@ -358,4 +361,15 @@ function body(req: IncomingMessage): Promise<unknown> {
     });
     req.on("error", reject);
   });
+}
+
+/** The jobs `npx usepilot allow` names, checked: an id and an origin each, plain strings, a few at most. */
+function allowedJobs(value: unknown): { jobId: string; origin: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .flatMap((v) => {
+      const j = v as { jobId?: unknown; origin?: unknown } | null;
+      return typeof j?.jobId === "string" && typeof j.origin === "string" && j.jobId.length <= 200 && j.origin.length <= 200 ? [{ jobId: j.jobId, origin: j.origin }] : [];
+    })
+    .slice(0, 50);
 }

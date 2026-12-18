@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { type AgentKind, AGENTS, isAgentKind } from "./agents.ts";
+import { allow, trackedByGit } from "./allow.ts";
 import guide from "../../usepilot/GUIDE.md";
 import { startWithDevServer } from "./dev.ts";
 import { init } from "./init.ts";
@@ -36,6 +37,9 @@ Usage: npx usepilot [command]
   update  Update Pilot in this project to the latest, and remove its old
           chat setup. Prints what's left (restart the app and npx usepilot).
           Run it in the app's folder.
+  allow   Allow what Pilot's runs were refused (an MCP server, a website),
+          one at a time, yes or no: written into your agent's settings for
+          the project, and the job goes on. From any folder.
   guide   Print Pilot's guide: how to do each thing in Pilot, for this
           version (also in node_modules/usepilot/GUIDE.md)
   help    Show this message
@@ -77,6 +81,16 @@ async function choose(question: string, options: string[]): Promise<number> {
       const n = Number((await rl.question("Number: ")).trim());
       if (Number.isInteger(n) && n >= 1 && n <= options.length) return n - 1;
     }
+  } finally {
+    rl.close();
+  }
+}
+
+/** Asks a yes/no question in the terminal: yes only for y or yes. */
+async function yesNo(question: string): Promise<boolean> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question(question)).trim());
   } finally {
     rl.close();
   }
@@ -166,6 +180,14 @@ switch (command) {
       );
     } catch (error) {
       process.stderr.write(`usepilot init: ${(error as Error).message}\n`);
+      process.exitCode = 1;
+    }
+    break;
+  case "allow":
+    try {
+      process.stdout.write(`${await allow({ ask: process.stdin.isTTY ? yesNo : null, out: (line) => process.stdout.write(`${line}\n`), tracked: trackedByGit })}\n`);
+    } catch (error) {
+      process.stderr.write(`usepilot allow: ${(error as Error).message}\n`);
       process.exitCode = 1;
     }
     break;

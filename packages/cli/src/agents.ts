@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { ALLOW_COMMAND } from "@pilot/protocol";
 
 /**
  * The coding agents Pilot runs for a job: each one's command-line tool, run
@@ -100,7 +101,15 @@ export interface AgentCli {
    * refusedNote) asks their agent to allow an MCP server or a site.
    */
   projectSettings: string;
+  /**
+   * How `npx usepilot allow` (allow.ts) allows what a run was refused, where Pilot can write it for the
+   * designer: a JSON file in the folder the agent runs in, its `permissions.allow` list, and the rule for an MCP
+   * server (all its tools) and for a site. None: the designer asks their agent's chat (refusedNote's `allow`).
+   */
+  allowRules?: { file: string; server(name: string): string; site(host: string): string };
 }
+
+
 
 /**
  * Claude Code and Cursor print the same shape of stream: JSON lines,
@@ -184,9 +193,10 @@ function parseCodex(stdout: string): RunOutput {
 
 /**
  * What the designer reads when a run was refused something they can allow,
- * as briefly as it can be said, after the agent's reply (`note`), with a
- * request for their agent's chat that Pilot's thread copies with a button
- * (`allow`). Refused commands and files outside the project aren't said in
+ * as briefly as it can be said, after the agent's reply (`note`), with what
+ * Pilot's thread copies with a button (`allow`): `npx usepilot allow` where
+ * Pilot can write the permission (allowRules: the designer says yes in the
+ * terminal, allow.ts), else a request for their agent's chat. Refused commands and files outside the project aren't said in
  * the thread (the owner's call, 2026-12-14: "running `cat` and `ls`" means
  * nothing to a designer, and there's nothing for them to do: commands are
  * never allowed, below); the terminal lists them (`refusedLog`), and the
@@ -200,10 +210,12 @@ function parseCodex(stdout: string): RunOutput {
  * a skill, the page's text or an attachment tells it, so the note only names
  * them (most need no allowing: the prompt has the agent read with its own
  * file tools, and leave the page to Pilot). Files outside the project: named,
- * nothing to allow. Pilot never allows anything itself (security first: a
- * button on the page could be clicked by the page's own scripts): the
- * designer pastes the request, their agent edits its settings and asks them
- * to confirm, as it does. An MCP server's request allows all its tools: the
+ * nothing to allow. Never allowed from the page (security first: a button
+ * on the page could be clicked by the page's own scripts): only on the
+ * designer's yes in the terminal, the command copied the same whatever the
+ * page shows (it takes no arguments). Before (2026-12-18), the designer
+ * pasted a request into their agent's chat, and it failed when the agent
+ * declined to change its own permissions, or wrote them in another folder. An MCP server's request allows all its tools: the
  * note names the server, the designer decides. Null when nothing was refused.
  */
 export function refusedNote(cli: AgentCli, refused: Refused[] | undefined): { note: string; allow: string } | null {
@@ -215,10 +227,18 @@ export function refusedNote(cli: AgentCli, refused: Refused[] | undefined): { no
   if (!allowable.length) return null;
   const head = `**Not allowed in this run** (${cli.label} can't ask you here, as in its chat): ${list(allowable.map((a) => a.said))}.`;
   const them = allowable.length > 1 ? "them" : "it";
+  // Pilot writes it for the designer, on their yes in the terminal (allow.ts): the same command whatever was refused.
+  if (cli.allowRules) return { note: `${head} To allow ${them}, run \`${ALLOW_COMMAND}\` in a terminal.`, allow: ALLOW_COMMAND };
   return {
     note: `${head} To allow ${allowable.length > 1 ? "the MCP servers and sites" : servers.size ? "the MCP server" : "the site"}, copy the instructions for ${cli.label}.`,
     allow: `Allow ${list(allowable.map((a) => a.ask))} in this project's ${cli.label} settings (${cli.projectSettings}), so Pilot's runs here can use ${them}.`,
   };
+}
+
+/** What of a run's refusals the designer can allow: MCP servers and sites, never commands or files. */
+export function allowableOf(refused: Refused[] | undefined): { servers: string[]; sites: string[] } {
+  const { servers, sites } = refusedKinds(refused);
+  return { servers: [...servers], sites: [...sites] };
 }
 
 /** Everything a run was refused, for the terminal (the developer's view): MCP servers, sites, programs once each, files. Null when nothing. */
@@ -299,6 +319,10 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
     skills: { project: [".claude/skills"], home: [".claude/skills"] },
     invokeSkill: (name) => `/${name}`,
     projectSettings: ".claude/settings.local.json",
+    // The start folder's local settings: read by every version, on every platform (newer ones also read the git
+    // root's and combine them; on Windows only the start folder's). `__*`: the bare `mcp__<server>` fails for a
+    // name with `__` in it.
+    allowRules: { file: ".claude/settings.local.json", server: (name) => `mcp__${name}__*`, site: (host) => `WebFetch(domain:${host})` },
   },
   codex: {
     kind: "codex",

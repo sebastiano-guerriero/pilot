@@ -26,7 +26,25 @@ export interface SavedSession {
   since: number;
 }
 
-type Projects = Record<string, { agent?: string; editor?: SavedSession[]; setUp?: boolean }>;
+/**
+ * What a run was refused that the designer can allow (an MCP server, a site; never a command): kept until
+ * `npx usepilot allow` asks about it (allow.ts), from any folder, after a restart too.
+ */
+export interface PendingRefusal {
+  jobId: string;
+  /** The page's origin the job came from (`http://localhost:5180`). */
+  origin: string;
+  agent: AgentKind;
+  servers: string[];
+  sites: string[];
+  /** When (ms since the epoch). */
+  at: number;
+}
+
+/** The most refusals kept per project: the latest. */
+const PENDING_MAX = 10;
+
+type Projects = Record<string, { agent?: string; editor?: SavedSession[]; setUp?: boolean; refused?: PendingRefusal[] }>;
 
 function read(file: string): Projects {
   try {
@@ -118,4 +136,45 @@ export function projectName(folder: string): string {
     // No package.json, or not JSON.
   }
   return projectNameOf(basename(resolve(folder))) ?? "project";
+}
+
+/** Keeps what a run in this project folder was refused, to be asked about by `npx usepilot allow`. */
+export function saveRefusal(folder: string, refusal: PendingRefusal, file = configFile()): void {
+  const projects = read(file);
+  const key = resolve(folder);
+  const kept = pendingOf(projects[key]?.refused).filter((r) => r.jobId !== refusal.jobId);
+  projects[key] = { ...projects[key], refused: [...kept, refusal].slice(-PENDING_MAX) };
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(projects, null, 2)}\n`);
+}
+
+/** Every project folder's pending refusals, oldest first. */
+export function pendingRefusals(file = configFile()): { folder: string; refusals: PendingRefusal[] }[] {
+  return Object.entries(read(file))
+    .map(([folder, project]) => ({ folder, refusals: pendingOf(project?.refused) }))
+    .filter((p) => p.refusals.length);
+}
+
+/** Forgets a project folder's pending refusals (asked about, yes or no). */
+export function clearRefusals(folder: string, file = configFile()): void {
+  const projects = read(file);
+  const key = resolve(folder);
+  if (!projects[key]?.refused) return;
+  const { refused: _, ...rest } = projects[key];
+  projects[key] = rest;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(projects, null, 2)}\n`);
+}
+
+/** The saved list, checked: what's malformed is left out. */
+function pendingOf(value: unknown): PendingRefusal[] {
+  if (!Array.isArray(value)) return [];
+  const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()) : []);
+  return value.flatMap((r): PendingRefusal[] => {
+    const x = r as Partial<PendingRefusal> | null;
+    if (!x || typeof x.jobId !== "string" || typeof x.origin !== "string" || !isAgentKind(x.agent)) return [];
+    const servers = names(x.servers);
+    const sites = names(x.sites);
+    return servers.length || sites.length ? [{ jobId: x.jobId, origin: x.origin, agent: x.agent, servers, sites, at: typeof x.at === "number" ? x.at : 0 }] : [];
+  });
 }

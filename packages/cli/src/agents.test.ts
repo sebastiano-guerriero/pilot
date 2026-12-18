@@ -223,15 +223,26 @@ describe("what a run was refused", () => {
     expect(refusedOf(undefined)).toEqual([]);
   });
 
-  it("what was refused, said briefly; a request to copy only for MCP servers and sites, in the project's own settings", () => {
+  it("what was refused, said briefly; where Pilot writes the permission itself, the same command whatever it was", () => {
     expect(refusedNote(AGENTS.claude, AGENTS.claude.parse(REFUSED).refused)).toEqual({
       // `curl`, refused too, isn't said: nothing the designer can do (the terminal lists it).
-      note: "**Not allowed in this run** (Claude Code can't ask you here, as in its chat): the `nucleo-icons` MCP server and fetching `linear.app`. To allow the MCP servers and sites, copy the instructions for Claude Code.",
-      allow: "Allow the nucleo-icons MCP server and fetching linear.app in this project's Claude Code settings (.claude/settings.local.json), so Pilot's runs here can use them.",
+      note: "**Not allowed in this run** (Claude Code can't ask you here, as in its chat): the `nucleo-icons` MCP server and fetching `linear.app`. To allow them, run `npx usepilot allow` in a terminal.",
+      allow: "npx usepilot allow",
     });
+    expect(refusedNote(AGENTS.claude, [{ web: "x.dev" }])?.allow).toBe("npx usepilot allow");
   });
 
-  it("every agent alike, its project's settings named; its agent knows their format", () => {
+  it("Claude Code's allow rules: an MCP server's every tool, a site's fetches; in its start folder's local settings", () => {
+    const rules = AGENTS.claude.allowRules;
+    expect(rules?.file).toBe(".claude/settings.local.json");
+    expect(rules?.server("nucleo-icons")).toBe("mcp__nucleo-icons__*");
+    expect(rules?.site("linear.app")).toBe("WebFetch(domain:linear.app)");
+    // Not yet for the others: their notes copy a request for their chat.
+    expect(AGENTS.cursor.allowRules).toBeUndefined();
+    expect(AGENTS.codex.allowRules).toBeUndefined();
+  });
+
+  it("an agent Pilot can't write the permission for: a request for its chat, its project's settings named", () => {
     expect(refusedNote(AGENTS.cursor, [{ mcp: "nucleo-icons" }])).toEqual({
       note: "**Not allowed in this run** (Cursor can't ask you here, as in its chat): the `nucleo-icons` MCP server. To allow the MCP server, copy the instructions for Cursor.",
       allow: "Allow the nucleo-icons MCP server in this project's Cursor settings (.cursor/cli.json), so Pilot's runs here can use it.",

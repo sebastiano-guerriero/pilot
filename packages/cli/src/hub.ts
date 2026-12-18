@@ -226,6 +226,17 @@ export class Hub {
     return [...seen.values()];
   }
 
+  /**
+   * The designer allowed in the terminal what these jobs' runs were refused (`npx usepilot allow`, allow.ts): the
+   * open pages of each one's origin go on with it (the page that has the job; a job id alone, its text is the
+   * page's own). Returns how many pages got it: none, the command says to reply in the thread.
+   */
+  allowed(jobs: readonly { jobId: string; origin: string }[]): number {
+    let pages = 0;
+    for (const { jobId, origin } of jobs) pages += this.sendTo(originKey(origin), { type: "allowed", jobId });
+    return pages;
+  }
+
   /** Pilot started for a site (`npx usepilot`): registers it and tells the open pages of `origin` to launch Pilot. Returns how many pages got it. */
   launch(info: AgentInfo, origin: string): number {
     this.register(info, origin);

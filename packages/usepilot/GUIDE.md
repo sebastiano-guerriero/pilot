@@ -41,7 +41,7 @@ How to use Pilot, task by task. This guide is for **usepilot 0.32.0**: it ships 
 
 **Choosing the agent:** Pilot uses the agent you set it up with. `npx usepilot init --agent codex` (or `claude`, `cursor`) switches, remembered for the project; then restart your dev server. (`npx usepilot --agent codex` does the same when you run Pilot that way.)
 
-**What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; the agent works around it, and says so in its reply when it mattered. An MCP server or a website it was refused is named under its reply, with a **Copy instructions** button: paste them into your agent's chat to allow it for this project. Commands are never allowed this way (the terminal running Pilot lists them).
+**What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; the agent works around it, and says so in its reply when it mattered. An MCP server or a website it was refused is named under its reply. To allow it, run `npx usepilot allow` in a terminal (**Copy command** copies it), from any folder: it asks about each thing, yes or no, saves each yes in your agent's settings for this project, and the job goes on by itself on the page. With Cursor or Codex, **Copy instructions** copies a request to paste into your agent's chat instead. Commands are never allowed this way (the terminal running Pilot lists them).
 
 **Updating:** run `npx usepilot@latest update` in the project's folder, then restart your dev server (and `npx usepilot`, if you run it).
 
@@ -296,7 +296,7 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 - **"… couldn't do this job"**: the dev server's terminal (or the one running `npx usepilot`) shows what the agent said.
 - **"… needs an update"**: your agent's command-line tool is too old for Pilot; run the command it gives.
 - **"… has gone quiet"**: no sign of work for 2 minutes. Click to stop the job, then send again.
-- **A reply says an MCP server or a website was refused**: the agent wasn't allowed to use it in its settings. See *What the agent may do* in [Setting up](#setting-up).
+- **A reply says an MCP server or a website was refused**: the agent wasn't allowed to use it in its settings. Run `npx usepilot allow` in a terminal and answer yes: the job goes on. See *What the agent may do* in [Setting up](#setting-up).
 - **A change shows on the page but not in the code yet**: it stays previewed until the agent's job lands. A change for another screen width or a state can't be checked on the page, so Pilot takes the agent's word for it.
 
 ## What Pilot doesn't do (yet)
@@ -317,6 +317,7 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 | `npx usepilot` | Run Pilot for this project, beside a dev server Pilot doesn't start with. `--agent claude\|codex\|cursor` picks the agent, `--url <address>` gives the app's address when Pilot can't tell |
 | `npx usepilot@latest init` | Set Pilot up in a project (ask your agent to run it) |
 | `npx usepilot@latest update` | Update Pilot in this project |
+| `npx usepilot allow` | Allow what Pilot's runs were refused (an MCP server, a website): asks about each, yes or no, and the job goes on |
 | `npx usepilot guide` | Print this guide |
 | `npx usepilot help` | List the commands |
 

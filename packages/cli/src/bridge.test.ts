@@ -100,6 +100,26 @@ describe("the hub's HTTP server", () => {
     expect(res.status).toBe(403);
   });
 
+  it("`npx usepilot allow` tells the pages of each job's site, and only those, that its refusals are allowed; never from a browser", async () => {
+    const { port } = await start();
+    const app = fakePage(port);
+    const other = fakePage(port, "http://localhost:3000");
+    await app.ready;
+    await other.ready;
+    const allowed = (headers: Record<string, string>) =>
+      fetch(`http://127.0.0.1:${port}/agents/allowed`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({ jobs: [{ jobId: "j1", origin: APP }, { jobId: 7 }] }),
+      });
+    expect((await allowed({ origin: APP })).status).toBe(403);
+    const res = await allowed({});
+    expect(await res.json()).toEqual({ pages: 1 });
+    await until(() => app.events.some((e) => e.type === "allowed"));
+    expect(app.events.filter((e) => e.type === "allowed")).toEqual([{ type: "allowed", jobId: "j1" }]);
+    expect(other.events.some((e) => e.type === "allowed")).toBe(false);
+  });
+
   it("streams the page's events: agents on connect, then job updates", async () => {
     const { port, hub: state } = await start();
     const app = fakePage(port);

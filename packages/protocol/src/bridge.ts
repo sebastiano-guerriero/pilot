@@ -12,7 +12,7 @@ import type { AgentSession, ChangeSet, CommentAttachment, ElementState, PropSpec
 import { STATES } from "./types.ts";
 
 /** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). 12: looks, the agent seeing what it made during its run (`/agents/look`, the `look` event, `/looks/:requestId`). 13: a comment done as asked (`done` on `/agents/done`): its thread closes quietly. */
-export const BRIDGE_VERSION = 13;
+export const BRIDGE_VERSION = 14;
 
 /**
  * The hub's port: one per bridge version (4747 + the version, so 4750 for
@@ -315,6 +315,12 @@ export function sessionOf(value: unknown): AgentSession | undefined {
 }
 
 /** A run's request to allow what it was refused (Job.allow): plain text, one line, cut; undefined when it isn't one. */
+/**
+ * What the thread copies when Pilot can allow what a run was refused itself (`npx usepilot allow`, answered in the
+ * terminal): the same whatever was refused, so nothing the page shows goes into the terminal.
+ */
+export const ALLOW_COMMAND = "npx usepilot allow";
+
 export function allowOf(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const text = value.replace(/\s+/g, " ").trim();
@@ -753,7 +759,9 @@ export type PageEvent =
   /** A run's agent asks to see what it made (LookRequest): the page that has the job draws it and posts to `/looks/:requestId`. */
   | { type: "look"; requestId: string; jobId: string; looks: LookRequest[]; variants?: Variant[] }
   /** The designer closed Pilot on this site (in this tab or another): close it here too. */
-  | { type: "quit" };
+  | { type: "quit" }
+  /** What this job's run was refused is allowed now (`npx usepilot allow`): the page that has it goes on with it. */
+  | { type: "allowed"; jobId: string };
 
 /**
  * A page with Pilot open, as the hub lists it for `npx usepilot`: its site,
