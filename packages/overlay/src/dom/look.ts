@@ -3,6 +3,7 @@ import { withContent } from "../checks/stress.ts";
 import { buildCheck, inFrame, type Measured, measure, pageCopy, problemLines } from "../checks/widths.ts";
 import { copyGlass } from "./glass.ts";
 import { elementPicture } from "./picture.ts";
+import { loadWrittenSources, writtenRule } from "./written.ts";
 
 /**
  * A look the agent asked for during its run (LookRequest): what it made as the designer's page shows it, drawn by
@@ -34,6 +35,8 @@ const NOT_DRAWN = "Pilot couldn't draw it (an image from another site, or nothin
 export async function drawLook(selector: string, look: LookRequest, url: string, html?: string): Promise<DrawnLook> {
   const designer = innerWidth;
   const width = look.width ?? designer;
+  // The stylesheet files' text first: what CSSOM can't give back of them is copied as written (dom/written.ts).
+  if (!html) await loadWrittenSources();
   const drawn = await inFrame<DrawnLook>(
     url,
     selector,
@@ -124,7 +127,8 @@ export function forceState(doc: Document, target: Element, state: LookState): vo
       const twin = replacements.reduce((s, [re, by]) => s.replace(re, by), selector);
       try {
         const parent = (rule.parentRule ?? rule.parentStyleSheet) as unknown as { insertRule(rule: string, index: number): number };
-        parent.insertRule(twin + rule.cssText.slice(rule.cssText.indexOf("{")), i + 1);
+        const text = writtenRule(rule);
+        parent.insertRule(twin + text.slice(text.indexOf("{")), i + 1);
       } catch {
         // A selector the browser takes back (an engine's own prefix): that rule stays off.
       }

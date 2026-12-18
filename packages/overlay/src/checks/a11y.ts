@@ -1,5 +1,6 @@
 import { type Rgb, colorOf, hexOf } from "../css/colorSpace.ts";
 import { schemeToken } from "../dom/scheme.ts";
+import { writtenDeclarations } from "../dom/written.ts";
 import { inFrame, labelOf } from "./widths.ts";
 
 /**
@@ -403,7 +404,7 @@ function focusRules(el: Element, doc: Document): { removed: boolean; shown: bool
       const r = rule as CSSRule & { selectorText?: string; cssRules?: CSSRuleList; style?: CSSStyleDeclaration };
       // A nested rule (`&:focus-visible`) under its parent's selector.
       const selectorText = r.selectorText && parent && r.selectorText.includes("&") ? r.selectorText.replace(/&/g, parent) : r.selectorText;
-      const text = r.style?.cssText ?? "";
+      const text = r.style ? writtenDeclarations(r.style) : "";
       const own = selectorText ?? parent;
       if (own && text) {
         for (const selector of own.split(/,(?![^(]*\))/)) {

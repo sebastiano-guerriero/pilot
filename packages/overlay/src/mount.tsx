@@ -6,6 +6,7 @@ import { PilotSession } from "./bridge/session.ts";
 import { persistentHistory, resolveTarget } from "./edits/persist.ts";
 import { onZoom, rootStyle, zoomOf } from "./dom/zoom.ts";
 import { keepPageZoom, resetPageZoom, restorePageZoom } from "./dom/pageZoom.ts";
+import { loadWrittenSources } from "./dom/written.ts";
 import { followZoomInput } from "./ui/zoomInput.ts";
 import { playCues } from "./sounds/cues.ts";
 import { setSoundPlayer } from "./sounds/output.ts";
@@ -113,6 +114,9 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
   }
   const existing = (window as WindowWithPilot).__pilot;
   if (existing) return existing;
+  // The page's stylesheet files' text, for what CSSOM can't give back of their rules (dom/written.ts).
+  if (document.readyState === "complete") void loadWrittenSources();
+  else window.addEventListener("load", () => void loadWrittenSources(), { once: true });
 
   const host = document.createElement(HOST_TAG);
   const shadow = host.attachShadow({ mode: "open" });

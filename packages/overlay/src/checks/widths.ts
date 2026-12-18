@@ -3,6 +3,7 @@ import { describe } from "../dom/domTree.ts";
 import { textRuns } from "../dom/text.ts";
 import { GLASS_OWN } from "../dom/glass.ts";
 import { isZoomNode, withoutZoom, ZOOM_ATTRIBUTE } from "../dom/pageZoom.ts";
+import { writtenRule } from "../dom/written.ts";
 
 /**
  * Pilot's width check, for a task about one element (Make responsive): Pilot
@@ -582,7 +583,7 @@ export interface CopyOptions {
  */
 function rulesOf(sheet: CSSStyleSheet | null | undefined, href?: string): string {
   try {
-    const text = sheet ? Array.from(sheet.cssRules, (r) => r.cssText).join("\n") : "";
+    const text = sheet ? Array.from(sheet.cssRules, (r) => writtenRule(r)).join("\n") : "";
     return href ? absoluteUrls(text, href) : text;
   } catch {
     return "";

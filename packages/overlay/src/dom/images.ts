@@ -1,4 +1,5 @@
 import type { ProjectImage } from "@pilot/protocol";
+import { writtenDeclarations } from "./written.ts";
 
 /**
  * The images a url field offers (background-image's, through its images
@@ -65,8 +66,11 @@ export function pageImages(doc: Document = document): string[] {
 function collectUrls(rules: CSSRuleList, base: string, add: (href: string, base: string) => void): void {
   for (const rule of rules) {
     if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules) collectUrls((rule as CSSGroupingRule).cssRules, base, add);
-    if (!(rule instanceof CSSStyleRule) || !rule.style.cssText.includes("url(")) continue;
-    for (const m of rule.style.cssText.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g)) {
+    if (!(rule instanceof CSSStyleRule)) continue;
+    // As written: a url() in a var() shorthand a longhand follows is lost to CSSOM (dom/written.ts).
+    const text = writtenDeclarations(rule.style);
+    if (!text.includes("url(")) continue;
+    for (const m of text.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g)) {
       const href = m[2] as string;
       if (IMAGE.test(href)) add(href, base);
     }

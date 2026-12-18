@@ -1,5 +1,6 @@
 import type { ElementState, WidthRange } from "@pilot/protocol";
 import { baseValue, conditionValue, rangeValue, splitTopLevel } from "./declared.ts";
+import { forgetWritten, rememberWritten, writtenRule } from "./written.ts";
 
 /**
  * A cleared field, in the page's CSS: "this element doesn't declare the
@@ -221,7 +222,8 @@ function undo(exclusion: Exclusion) {
  * without Pilot's rules nested in it and without the cleared properties.
  */
 function insertCopy(container: Container, rule: CSSStyleRule, original: string, id: number, properties: string[]): CSSStyleRule | null {
-  const text = rule.cssText;
+  // As written: what CSSOM can't give back of the rule (a var() shorthand a longhand follows) goes into the copy too.
+  const text = writtenRule(rule);
   const open = text.indexOf("{");
   if (open < 0) return null;
   const copyText = `:is(${original}):where([data-pilot-edit="${id}"]) ${text.slice(open)}`;
@@ -233,8 +235,12 @@ function insertCopy(container: Container, rule: CSSStyleRule, original: string, 
     return null;
   }
   if (!copy?.style) return null;
+  rememberWritten(copy, copyText);
   stripPilot(copy);
-  for (const block of blocksOf(copy)) for (const property of properties) block.removeProperty(property);
+  for (const block of blocksOf(copy)) {
+    for (const property of properties) block.removeProperty(property);
+    forgetWritten(block, properties);
+  }
   return copy;
 }
 

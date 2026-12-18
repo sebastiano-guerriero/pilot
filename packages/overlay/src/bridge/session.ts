@@ -3,6 +3,7 @@ import { asksToMake, attachmentType, canEndQuietly, requestTargets, SHARED_CHOIC
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
+import { loadWrittenSources } from "../dom/written.ts";
 import { attributeOf } from "../dom/attributes.ts";
 import { stressTest } from "../checks/stress.ts";
 import { craftProblems } from "../checks/craft.ts";
@@ -1225,6 +1226,7 @@ export class PilotSession {
         if (!reply || reply.used !== undefined) return;
         if (reply.checks && key in reply.checks) continue;
         const fonts = key === "original" ? "" : await this.webFonts.css(fontsAt(reply, Number(key)));
+        await loadWrittenSources();
         const html = this.versionCopy(jobId, reply, key === "original" ? null : Number(key), fonts);
         const problems = html === null ? null : await this.checkCopy(reply, html);
         const now = this.variantsReply(jobId)?.message.variants;
@@ -1935,7 +1937,9 @@ export class PilotSession {
         let html: string | undefined;
         if (look.variant) {
           const index = look.variant - 1;
-          const copy = draft && index < draft.list.length ? this.versionCopy(jobId, draft, index, await this.webFonts.css(fontsAt(draft, index))) : null;
+          const fonts = draft && index < draft.list.length ? await this.webFonts.css(fontsAt(draft, index)) : "";
+          await loadWrittenSources();
+          const copy = draft && index < draft.list.length ? this.versionCopy(jobId, draft, index, fonts) : null;
           if (!copy) {
             results.push({
               look,
@@ -2259,6 +2263,7 @@ export class PilotSession {
     const selector = request ? requestTargets(request)[0]?.selector : undefined;
     if (!request || !selector) return null;
     const width = innerWidth;
+    await loadWrittenSources();
     const check = await checkWidths(changeSet.page.url, selector, testWidths(request.breakpoints, width), width, undefined, pageCopy(document, { live: true }));
     if (!check.source) return null;
     return problemLines(check).map((text) => ({ key: problemKey("widths", text), text }));

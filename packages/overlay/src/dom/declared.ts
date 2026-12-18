@@ -6,6 +6,7 @@ import { mediaRange } from "./breakpoints.ts";
 import { mediaScheme, selectorScheme, withoutScheme } from "./scheme.ts";
 import { EDIT_ATTRIBUTE, isPilotSheet } from "./preview.ts";
 import { GLASS_OWN } from "./glass.ts";
+import { declaredIn } from "./written.ts";
 
 /**
  * Declared values: the CSS that actually applies to an element for a
@@ -465,13 +466,13 @@ export function resolve(
   const sources = sourcesOf(property);
   const read = (style: CSSStyleDeclaration) => {
     for (const source of sources) {
-      const text = (source.read ? source.read(style) : style.getPropertyValue(source.property)).trim();
-      if (!text) continue;
+      // CSSOM's reading, or the block as written where CSSOM lost it (a var() shorthand a longhand follows: dom/written.ts).
+      const own = source.read ? source.read(style).trim() : "";
+      const found = own ? { value: own, important: style.getPropertyPriority(source.property) === "important" } : declaredIn(style, source.property, property);
+      const text = found?.value.trim();
+      if (!found || !text) continue;
       const value = source.pick ? source.pick(text) : source.side ? pickSide(text, source.side) : text;
-      if (value) {
-        const important = style.getPropertyPriority(source.property) === "important";
-        return { value, important, implicit: isImplicitReset(style, source.property, value) };
-      }
+      if (value) return { value, important: found.important, implicit: isImplicitReset(style, source.property, value) };
     }
     return null;
   };

@@ -4,6 +4,7 @@ import { stateSelector } from "../edits/states.ts";
 import { type MatchedRule, conditionalRules, specificity } from "./declared.ts";
 import { schemeOf, schemeParts } from "./scheme.ts";
 import { skippedProperties } from "./excluded.ts";
+import { forgetWritten, rememberWritten, withoutProperties, writtenDeclarations } from "./written.ts";
 
 /**
  * A condition forced on (force state: the owner's call, 2026-11-29, as the browser's developer tools force a
@@ -61,15 +62,15 @@ export function forcedElements(): Element[] {
  * changes beside the copies are then placed again).
  */
 export function renderForced(requests: ForcedRequest[], check: boolean): boolean {
-  const wanted = new Map<string, { element: Element; rule: MatchedRule; states: readonly ElementState[]; text: string }>();
+  const wanted = new Map<string, { element: Element; rule: MatchedRule; states: readonly ElementState[]; text: string; remove: string[] }>();
   for (const request of requests) {
     if (!request.element.isConnected) continue;
     const key = conditionKey({ words: "", ...request.condition });
     for (const found of conditionalRules(request.element)) {
       if (conditionKey(found.condition) !== key) continue;
       for (const rule of found.rules) {
-        const text = copyText(rule, request, found.states);
-        wanted.set(`${request.id}|${styleId(rule.style)}`, { element: request.element, rule, states: found.states, text });
+        const { text, remove } = copyText(rule, request, found.states);
+        wanted.set(`${request.id}|${styleId(rule.style)}`, { element: request.element, rule, states: found.states, text, remove });
       }
     }
   }
@@ -88,6 +89,9 @@ export function renderForced(requests: ForcedRequest[], check: boolean): boolean
     if (!unit || !container) continue;
     const placed = insert(container, want.text, indexIn(container, unit) + 1);
     if (!placed) continue;
+    rememberWritten(placed.rule, want.text);
+    for (const property of want.remove) placed.style.removeProperty(property);
+    forgetWritten(placed.style, want.remove);
     copies.set(key, { element: want.element, original: want.rule.style, ...placed, text: want.text });
     changed = true;
   }
@@ -109,11 +113,15 @@ export function forcedCopyFor(declarations: CSSStyleDeclaration, element: Elemen
  * condition, which doesn't hold, so forcing showed nothing (the owner hit it, 2026-12-15: a light's hover rule,
  * its `top` cleared and a translate set there).
  */
-function copyText(rule: MatchedRule, request: ForcedRequest, states: readonly ElementState[]): string {
-  const scratch = document.createElement("div").style;
-  scratch.cssText = rule.style.cssText;
-  for (const property of skippedProperties(rule.style, request.element)) scratch.removeProperty(property);
-  const declarations = scratch.cssText.trim();
+function copyText(rule: MatchedRule, request: ForcedRequest, states: readonly ElementState[]): { text: string; remove: string[] } {
+  // As written: what CSSOM can't give back (a var() shorthand a longhand follows) goes into the copy too. What the
+  // element clears is left out of that text, or, where it can't be (a var() shorthand setting it among others), taken
+  // out through CSSOM once the copy is in.
+  const written = writtenDeclarations(rule.style);
+  const skipped = skippedProperties(rule.style, request.element);
+  const without = withoutProperties(written, skipped);
+  const declarations = (without ?? written).trim();
+  const remove = without === null ? skipped : [];
   const selector = forcedSelector(rule.selector, request.id, states);
   let text = `${selector} { ${declarations} }`;
   const media = new Set(splitAnd(request.condition.media ?? ""));
@@ -128,7 +136,7 @@ function copyText(rule: MatchedRule, request: ForcedRequest, states: readonly El
     }
     text = `${head.text} { ${text} }`;
   }
-  return text;
+  return { text, remove };
 }
 
 /**
