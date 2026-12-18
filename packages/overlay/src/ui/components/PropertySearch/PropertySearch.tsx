@@ -417,7 +417,7 @@ function createRow(words: string): Modifier {
         id: "create",
         name: "Create modifier using natural language",
         syntax: "",
-        description: "Works on the page after Send to agent",
+        description: "Works on the page after you Send to agent",
         caution: true,
         insert: "",
         words,

@@ -54,7 +54,7 @@ describe("Create modifier: words after / that match no modifier", () => {
     expect(rows()).toEqual(["Create modifier using natural language"]);
     // Said while typing: the page follows it only after the job.
     const note = container.querySelector(".modifier-description") as HTMLElement;
-    expect(note.textContent).toBe("Works on the page after Send to agent");
+    expect(note.textContent).toBe("Works on the page after you Send to agent");
     expect(note.dataset.caution).toBe("true");
     enter();
     expect(set).toEqual([{ words: "the parent .card is hovered" }]);
