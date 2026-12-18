@@ -223,6 +223,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     conditions?: unknown;
     variants?: unknown;
     theme?: unknown;
+    done?: unknown;
     looks?: unknown;
     timeoutMs?: number;
   };
@@ -256,6 +257,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
           conditions: conditionResultsOf(d.conditions),
           variants: variantsOf(d.variants),
           theme: themeOf(d.theme),
+          done: d.done === true,
         }),
       });
     case "activity":

@@ -105,7 +105,7 @@ Pilot runs other people's command-line tools, and an update of one can change ho
 | What the tool does | Agent | What depends on it |
 | --- | --- | --- |
 | One task and exit, the prompt on stdin, JSON lines out | `claude -p --output-format stream-json --verbose`; `codex exec --json -`; `cursor-agent -p --output-format stream-json` | `args` and `parse` per agent |
-| A session id in its output, resumed by id | `session_id`; `thread.started`'s `thread_id`, `codex exec resume <id>`; `session_id` | thread sessions (`sessionToResume`) |
+| A session id in its output, resumed by id | `session_id`; `thread.started`'s `thread_id`, `codex exec resume <id>` (pictures after the id, with resume's own `-i`: before it, Codex starts a new session, 2026-12-18); `session_id` | thread sessions (`sessionToResume`) |
 | The agent's own permissions; what would ask is refused, never skipped | `--permission-mode acceptEdits` (`-p` refuses what would prompt); `-s workspace-write`, on Windows `windows.sandbox="unelevated"`; `--sandbox disabled` (allowlist mode, never `--force`: its sandbox isn't on Windows) | the README's promise |
 | Its sign-in check | `claude auth status` (`loggedIn`); `codex login status` (exit code); `cursor-agent status` | `detectAgents`, `init` |
 | Runs outside a git repository | yes; only with `--skip-git-repo-check`; yes | Codex's flags |

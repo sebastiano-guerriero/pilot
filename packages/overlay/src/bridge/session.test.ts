@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { BRIDGE_VERSION, type Job, type PageEvent } from "@pilot/protocol";
+import { watchCues } from "../sounds/cues.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeElement, findTarget, uniqueSelector } from "../dom/target.ts";
 import { EditHistory } from "../edits/history.ts";
@@ -1636,6 +1637,127 @@ describe("PilotSession", () => {
     const posted = posts.find((p) => p.url === "http://hub/jobs")?.body as { changeSet: { request: { session?: unknown } } };
     expect(posted.changeSet.request.session).toEqual(session1);
     s.destroy();
+  });
+
+  describe("quiet replies: a comment done as asked ends like a Send", () => {
+    const session1 = { agent: "claude", id: "aaaaaaaa-1111-2222-3333-444444444444" };
+    const froms = (s: PilotSession) => s.threadFor(el)?.messages.map((m) => m.from);
+
+    it("no reply, nothing to read; once the change is on the page the thread closes, and the next comment resumes its session", async () => {
+      vi.useFakeTimers();
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      const { job: sent } = s.comment(el, "More room on top");
+      const id = (sent as { id: string }).id;
+      await vi.advanceTimersByTimeAsync(0);
+      // What the designer hears: a Send's "done", never "reply".
+      const cues: string[] = [];
+      const stopCues = watchCues(s, (cue) => cues.push(cue));
+      hub().emit({ type: "job", job: job({ id, status: "done", agent, notes: "- `padding-top` `10px` → `24px`", done: true, session: session1 }) });
+      await vi.advanceTimersByTimeAsync(0);
+      // Held: the designer's message is still the last, so nothing counts and only the loader shows.
+      expect(froms(s)).toEqual(["designer"]);
+      expect(s.attention).toEqual([]);
+      // Hot reload: the change is on the page, and the thread closes as a Send ends.
+      sheet.textContent = ".card { padding-top: 24px; }";
+      await vi.advanceTimersByTimeAsync(600);
+      expect(s.jobs.find((j) => j.id === id)?.checked).toBe(true);
+      expect(s.threadFor(el)).toBeNull();
+      expect(s.attention).toEqual([]);
+      expect(cues).toEqual(["done"]);
+      stopCues();
+      // "A bit more": a new thread, the agent's session resumed.
+      posts = [];
+      s.comment(el, "A bit more");
+      const posted = posts.find((p) => p.url === "http://hub/jobs")?.body as { changeSet: { request: { session?: unknown } } };
+      expect(posted.changeSet.request.session).toEqual(session1);
+      // Once: the thread has it now.
+      expect(s.threadFor(el)?.session).toEqual(session1);
+      s.destroy();
+    });
+
+    it("a reply of only \"Done.\" counts as done as asked", async () => {
+      vi.useFakeTimers();
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      const { job: sent } = s.comment(el, "More room on top");
+      await vi.advanceTimersByTimeAsync(0);
+      hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Done." }) });
+      sheet.textContent = ".card { padding-top: 24px; }";
+      await vi.advanceTimersByTimeAsync(600);
+      expect(s.threadFor(el)).toBeNull();
+      s.destroy();
+    });
+
+    it("done, but the change isn't on the page: the reply shows, whatever the agent said", async () => {
+      vi.useFakeTimers();
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      const { thread, job: sent } = s.comment(el, "More room on top");
+      await vi.advanceTimersByTimeAsync(0);
+      hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Done: more room.", done: true }) });
+      await vi.advanceTimersByTimeAsync(3_500);
+      expect(froms(s)).toEqual(["designer", "agent"]);
+      expect(s.attention.map((t) => t.id)).toEqual([thread.id]);
+      s.destroy();
+    });
+
+    it("done, but the designer wrote in the thread first: the reply shows, before their message", async () => {
+      vi.useFakeTimers();
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      const { job: sent } = s.comment(el, "More room on top");
+      await vi.advanceTimersByTimeAsync(0);
+      hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Done: more room.", done: true }) });
+      await vi.advanceTimersByTimeAsync(0);
+      s.comment(el, "And bolder");
+      expect(s.threadFor(el)?.messages.map((m) => [m.from, m.text])).toEqual([
+        ["designer", "More room on top"],
+        ["agent", "Done: more room."],
+        ["designer", "And bolder"],
+      ]);
+      s.destroy();
+    });
+
+    it("never quiet: a question, something to allow, a comment with a skill", async () => {
+      vi.useFakeTimers();
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      const replies: Array<string[] | undefined> = [];
+      for (const extra of [
+        { question: { text: "Every card, or only this one?", choices: ["All of them", "Only this"] } },
+        { allow: "Allow fetching example.com in this project's Claude Code settings." },
+        { skill: "polish" },
+      ]) {
+        const { thread, job: sent } = s.comment(el, "More room on top", [], undefined, [], [], false, undefined, "skill" in extra ? extra.skill : undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        const { skill: _, ...fields } = { skill: undefined, ...extra };
+        hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Done.", done: true, ...fields }) });
+        sheet.textContent = `.card { padding-top: ${20 + replies.length}px; }`;
+        await vi.advanceTimersByTimeAsync(3_500);
+        replies.push(s.threads.find((t) => t.id === thread.id)?.messages.map((m) => m.from));
+        s.resolve(thread.id);
+      }
+      expect(replies).toEqual([
+        ["designer", "agent"],
+        ["designer", "agent"],
+        ["designer", "agent"],
+      ]);
+      s.destroy();
+    });
+
+    it("Mark as solved keeps no session: the next comment starts afresh", async () => {
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 0 });
+      const { thread, job: sent } = s.comment(el, "Bigger");
+      hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Bigger now: `24px`.", session: session1 }) });
+      s.resolve(thread.id);
+      posts = [];
+      s.comment(el, "Smaller");
+      const posted = posts.find((p) => p.url === "http://hub/jobs")?.body as { changeSet: { request: { session?: unknown } } };
+      expect(posted.changeSet.request.session).toBeUndefined();
+      s.destroy();
+    });
   });
 
   it("Pilot not running: said after a moment even with nothing sent (nothing else can hand changes over); a comment is kept; threads survive a reload", async () => {

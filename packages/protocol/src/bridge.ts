@@ -11,8 +11,8 @@
 import type { AgentSession, ChangeSet, CommentAttachment, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
 import { STATES } from "./types.ts";
 
-/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). 12: looks, the agent seeing what it made during its run (`/agents/look`, the `look` event, `/looks/:requestId`). */
-export const BRIDGE_VERSION = 12;
+/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). 12: looks, the agent seeing what it made during its run (`/agents/look`, the `look` event, `/looks/:requestId`). 13: a comment done as asked (`done` on `/agents/done`): its thread closes quietly. */
+export const BRIDGE_VERSION = 13;
 
 /**
  * The hub's port: one per bridge version (4747 + the version, so 4750 for
@@ -216,6 +216,12 @@ export interface Job {
    * (never shown, never done by Pilot: see refusedNote in the runner).
    */
   allow?: string;
+  /**
+   * The agent did just what the comment asked, with nothing for the designer to read or decide (`"done": true` in its
+   * block): once Pilot sees the change on the page, the thread closes quietly, as a Send ends. Only where
+   * `canEndQuietly`, without a question or something to allow (Hub.done).
+   */
+  done?: boolean;
 }
 
 /** Why a job couldn't run, for the designer: a title ("Claude Code isn't signed in") and what to do ("Run claude auth login in a terminal"). */
@@ -582,6 +588,18 @@ export function asksToMake(changeSet: ChangeSet): boolean {
   if (request?.kind !== "comment") return false;
   const latest = [...request.thread].reverse().find((m) => m.from === "designer");
   return !!latest?.text.trim() && !latest.props;
+}
+
+/**
+ * Whether the agent's reply may end the job quietly, its thread closed (`done`, docs/handoff.md, *Quiet replies*): a
+ * plain comment asking for something (asksToMake), not one with a skill, whose report is the point. Tasks, versions
+ * and props always reply.
+ */
+export function canEndQuietly(changeSet: ChangeSet): boolean {
+  const request = changeSet.request;
+  if (request?.kind !== "comment" || !asksToMake(changeSet)) return false;
+  const latest = [...request.thread].reverse().find((m) => m.from === "designer");
+  return !latest?.skill;
 }
 
 /**

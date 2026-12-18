@@ -1,5 +1,5 @@
 import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
-import { asksToMake, attachmentType, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
+import { asksToMake, attachmentType, canEndQuietly, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
@@ -110,6 +110,8 @@ export interface JobRecord {
   around?: Around;
   /** What the designer can ask their agent to allow (Job.allow): copied from its reply. */
   allow?: string;
+  /** The agent did just what the comment asked (Job.done): its reply waits for Pilot to see the change, then the thread closes quietly (quiet). */
+  done?: boolean;
   /**
    * pilot-break-and-fix and pilot-make-accessible: Pilot is testing the element before the job goes (its stress
    * test, its audit), the job held here until its findings are in the prompt (see precheck).
@@ -252,6 +254,10 @@ const LOOK_EVERY = 500;
 const STORAGE_KEY = "pilot:jobs";
 const THREADS_KEY = "pilot:comments";
 const HELD_KEY = "pilot:held";
+/** The agent sessions of threads closed quietly, for the next comment on their elements (PilotSession.resumes). */
+const RESUMES_KEY = "pilot:resumes";
+/** How many closed threads' sessions are kept, the latest. */
+const MAX_RESUMES = 20;
 /** How long a job whose changes all landed stays in the list. */
 const APPLIED_LINGER = 8_000;
 /** How long after a task is done Pilot checks it: hot reload's time. */
@@ -707,7 +713,9 @@ export class PilotSession {
       return { thread: this.threads.find((t) => t.id === thread?.id) as CommentThread, job: answered, changeSet: answered.changeSet, waiting: false };
     }
     if (!thread) {
-      thread = { id: `thread_${newJobId().slice(4)}`, target: describeElement(element), messages: [] };
+      // The element's last thread closed quietly: this one resumes its session ("a bit more").
+      const session = this.takeSession(element);
+      thread = { id: `thread_${newJobId().slice(4)}`, target: describeElement(element), messages: [], ...(session ? { session } : {}) };
       this.threads = [...this.threads, thread];
       this.threadElements.set(thread.id, element);
     }
@@ -727,8 +735,15 @@ export class PilotSession {
     if (takesEdits) message.takesEdits = true;
     // Not with an action either: props go with a comment.
     if (props?.set.length && !action) message.props = props;
+    // Writing here before a quiet reply ended: it shows, before this message (the thread goes on).
+    for (const m of thread.messages) {
+      const pending = m.jobId ? this.jobs.find((j) => j.id === m.jobId && !j.checked) : undefined;
+      if (pending && this.quiet(pending)) this.loud.add(pending.id);
+    }
     // The designer wrote again while Pilot reviews the agent's last answer here: they've moved on.
     this.endReviewsOn([element, ...others]);
+    // As it is now: a reply that showed just then comes before this message.
+    thread = this.threads.find((t) => t.id === thread?.id) ?? thread;
     const waiting = this.canSendToAgent && this.anyBusy([element, ...others]);
     if (waiting) message.waiting = true;
     const messages = [...thread.messages, message];
@@ -956,14 +971,17 @@ export class PilotSession {
    * the agent is still on goes on as it is. Before (2026-12-03) the job was checked as any other; before that, it
    * kept waiting, and each reload asked it again in a new thread.
    */
-  resolve(threadId: string): void {
+  resolve(threadId: string, quietly?: JobRecord): void {
     const thread = this.threads.find((t) => t.id === threadId);
     this.threads = this.threads.filter((t) => t.id !== threadId);
     this.threadElements.delete(threadId);
+    // Closed quietly (endQuietly): its session stays for the element's next comment, and its job goes on to be checked.
+    const session = quietly && (quietly.session ?? thread?.session);
+    if (thread && session) this.keepSession(thread.target, session);
     this.saveThreads();
     if (!thread) return;
     const ids = new Set(thread.messages.flatMap((m) => [m.jobId, m.editsJob, m.asks].filter((id): id is string => !!id)));
-    for (const job of this.jobs.filter((j) => ids.has(j.id) && j.status === "done" && !j.checked)) {
+    for (const job of this.jobs.filter((j) => ids.has(j.id) && j.status === "done" && !j.checked && j.id !== quietly?.id)) {
       settleLanded(this.history, job.id);
       this.dismiss(job.id);
     }
@@ -1479,6 +1497,8 @@ export class PilotSession {
       error: job.error,
       ...(job.allow ? { allow: job.allow } : {}),
       ...(job.looked ? { looked: job.looked } : {}),
+      // Each run says it again or not: a follow-up's reply decides for itself.
+      done: job.done,
     });
     if (job.status === "cancelled") {
       this.unhold(mine);
@@ -1965,14 +1985,16 @@ export class PilotSession {
     // Props the designer set from the thread: Pilot reads the instance again.
     if (comment && !job.changeSet.edits.length && this.propsSet(job)) return this.verifyProps(job);
     if (comment && !job.changeSet.edits.length) {
-      this.reply(job);
+      // Done as asked: its reply waits for the change on the page (accept decides, endQuietly).
+      if (!this.quietable(job)) this.reply(job);
       // Words that asked for something: Pilot reviews it once the code is on the page.
       if (job.craft && (job.attempt ?? 1) < 2) return this.review(job);
+      if (this.quiet(job)) return this.watchQuiet(job);
       return this.accept(job.id);
     }
     if (job.changeSet.request && !comment) return this.verifyTask(job);
     // A comment with edits, or an edits job the designer answered a question about: the agent's notes are its reply in that thread.
-    if (comment || job.answer) this.reply(job);
+    if ((comment || job.answer) && !this.quietable(job)) this.reply(job);
     const stop = watchJob(this.history, job.id, (results) => {
       this.watching.delete(job.id);
       const differences = results.filter((r) => r.outcome === "differs");
@@ -2004,7 +2026,6 @@ export class PilotSession {
   private review(job: JobRecord): void {
     const request = job.changeSet.request;
     if (!request || !job.look) return this.accept(job.id);
-    const targets = requestTargets(request);
     const until = Date.now() + REVIEW_WAIT;
     let stopped = false;
     this.reviewing.add(job.id);
@@ -2015,7 +2036,7 @@ export class PilotSession {
     const look = () => {
       if (stopped) return;
       // Restyled, or something made inside them (a paragraph added leaves the section's own look as it was).
-      const changed = changedLook(job.look ?? [], looksOf(this.history, targets.map((t) => findTarget(t)))) || shapeOf(job.changeSet) !== job.shape;
+      const changed = this.lookChanged(job);
       if (!changed && Date.now() < until) {
         const t = setTimeout(() => {
           this.timers.delete(t);
@@ -2077,6 +2098,109 @@ export class PilotSession {
       this.watching.get(id)?.();
       this.watching.delete(id);
       this.accept(id);
+    }
+  }
+
+  /**
+   * Whether `job`'s reply waits to end quietly (docs/handoff.md, *Quiet replies*; the owner's call, 2026-12-18): the
+   * agent did just what a plain comment asked (`done`, or a reply of only "Done."), with no question, nothing to allow,
+   * and the designer hasn't written in its thread since (loud).
+   */
+  private quiet(job: JobRecord): boolean {
+    return this.quietable(job) && !this.loud.has(job.id);
+  }
+
+  /** Whether `job`'s reply was held back to end quietly (quiet), the designer's writing since aside. */
+  private quietable(job: JobRecord): boolean {
+    if (job.status !== "done" || job.error || job.question || job.allow) return false;
+    if (!canEndQuietly(job.changeSet)) return false;
+    return !!job.done || /^(done\.?)?$/i.test(job.notes?.trim() ?? "");
+  }
+
+  /** Quiet jobs whose reply shows after all: the designer wrote in their thread before it ended. */
+  private loud = new Set<string>();
+
+  /** The thread's elements look different, or hold something new, since `job` was sent (what the review waits for). */
+  private lookChanged(job: JobRecord): boolean {
+    const request = job.changeSet.request;
+    if (!request || !job.look) return false;
+    const restyled = changedLook(job.look, looksOf(this.history, requestTargets(request).map((t) => findTarget(t))));
+    return restyled || (job.shape !== undefined && shapeOf(job.changeSet) !== job.shape);
+  }
+
+  /**
+   * A quiet job with no review to wait for (a follow-up's): it waits for its change on the page as the review does
+   * (hot reload can come after the reply), then accept decides. The designer acting again ends it (endReviewsOn).
+   */
+  private watchQuiet(job: JobRecord): void {
+    const until = Date.now() + REVIEW_WAIT;
+    let stopped = false;
+    this.reviewing.add(job.id);
+    this.watching.set(job.id, () => {
+      stopped = true;
+      this.reviewing.delete(job.id);
+    });
+    const look = () => {
+      if (stopped) return;
+      if (!this.lookChanged(job) && Date.now() < until) {
+        const t = setTimeout(() => {
+          this.timers.delete(t);
+          look();
+        }, LOOK_EVERY);
+        this.timers.add(t);
+        return;
+      }
+      this.watching.delete(job.id);
+      this.reviewing.delete(job.id);
+      this.accept(job.id);
+    };
+    look();
+  }
+
+  /**
+   * A quiet job, checked: its thread closes as a Send ends (no reply, no icon; the "done" cue plays as the job is
+   * checked, sounds/cues.ts), its agent session kept for the element's next comment (resumes). Only when the change is
+   * on the page (Pilot's guard: the agent can be wrong), and the designer's message for it is still the thread's last.
+   * False when it can't: the reply shows instead.
+   */
+  private endQuietly(job: JobRecord): boolean {
+    const thread = this.threads.find((t) => t.messages.some((m) => m.jobId === job.id));
+    if (!thread) return true;
+    const last = thread.messages.at(-1);
+    if (last?.from !== "designer" || last.jobId !== job.id || !this.lookChanged(job)) return false;
+    this.resolve(thread.id, job);
+    return true;
+  }
+
+  /**
+   * The agent sessions of threads closed quietly (endQuietly), by their element: the next comment there resumes it, so
+   * "a bit more" works with no thread left to read. Saved per tab, as the threads; Mark as solved keeps none (the
+   * designer closed the topic).
+   */
+  private resumes: Array<{ target: ElementTarget; session: AgentSession }> = loadResumes();
+
+  private keepSession(target: ElementTarget, session: AgentSession): void {
+    const element = findTarget(target);
+    const others = this.resumes.filter((r) => r.target.selector !== target.selector && (!element || findTarget(r.target) !== element));
+    this.resumes = [...others, { target, session }].slice(-MAX_RESUMES);
+    this.saveResumes();
+  }
+
+  /** The session kept for `element`'s next thread (keepSession), taken: once. */
+  private takeSession(element: Element): AgentSession | undefined {
+    const kept = this.resumes.find((r) => findTarget(r.target) === element);
+    if (!kept) return undefined;
+    this.resumes = this.resumes.filter((r) => r !== kept);
+    this.saveResumes();
+    return kept.session;
+  }
+
+  private saveResumes(): void {
+    try {
+      if (this.resumes.length) sessionStorage.setItem(RESUMES_KEY, JSON.stringify(this.resumes));
+      else sessionStorage.removeItem(RESUMES_KEY);
+    } catch {
+      // Not saved; kept for this page load.
     }
   }
 
@@ -2206,6 +2330,9 @@ export class PilotSession {
 
   /** Checked and accepted: it settles, and leaves the list after a moment. */
   private accept(jobId: string): void {
+    // A reply held back as done (quiet): the thread closes quietly if the change is on the page, else the reply shows.
+    const held = this.jobs.find((j) => j.id === jobId);
+    if (held && !held.checked && this.quietable(held) && !(this.quiet(held) && this.endQuietly(held))) this.reply(held);
     this.spillsBefore.delete(jobId);
     this.history.settle(jobId);
     this.patch(jobId, { checked: true, checkedAt: new Date().toISOString() });
@@ -2471,6 +2598,15 @@ function find(selector: string): Element | null {
 
 function newJobId(): string {
   return `job_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function loadResumes(): Array<{ target: ElementTarget; session: AgentSession }> {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RESUMES_KEY) ?? "[]") as Array<{ target: ElementTarget; session: AgentSession }>;
+    return Array.isArray(saved) ? saved.filter((r) => r?.target?.selector && typeof r.session?.id === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 function loadThreads(): CommentThread[] {

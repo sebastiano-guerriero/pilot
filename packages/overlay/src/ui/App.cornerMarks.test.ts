@@ -88,7 +88,8 @@ describe("App: a comment's icon and its job's loader on the element's corner", (
       changeSet: { id: sent!.id, createdAt: "", page: { url: "", title: "", viewport: { width: 0, height: 0 } }, edits: [] },
       status: "done",
       agent,
-      notes: "Done.",
+      // Something to read: a reply of only "Done." would end quietly (session.ts, quiet).
+      notes: "Padding 20px, as you set it; the other cards keep theirs.",
       createdAt: "",
       updatedAt: "",
     };
@@ -96,7 +97,7 @@ describe("App: a comment's icon and its job's loader on the element's corner", (
       hub().emit({ type: "job", job: done });
       await vi.advanceTimersByTimeAsync(600);
     });
-    expect(session.threadFor(el)?.messages.at(-1)?.text).toBe("Done.");
+    expect(session.threadFor(el)?.messages.at(-1)?.text).toBe("Padding 20px, as you set it; the other cards keep theirs.");
     expect(loader()).not.toBeNull();
     expect(icon()).toBeNull();
 

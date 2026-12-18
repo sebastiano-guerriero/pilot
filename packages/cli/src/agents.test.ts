@@ -109,6 +109,8 @@ describe("a run's arguments", () => {
     expect(AGENTS.claude.args({ resume: "s1" }).join(" ")).toContain("--resume s1");
     expect(AGENTS.cursor.args({ resume: "s1" }).join(" ")).toContain("--resume s1");
     expect(AGENTS.codex.args({ resume: "s1" }).slice(-3)).toEqual(["resume", "s1", "-"]);
+    // With pictures: after `resume <id>`, which takes its own; before it, Codex started a new session.
+    expect(AGENTS.codex.args({ resume: "s1", images: ["/tmp/a.png"] }).slice(-5)).toEqual(["resume", "s1", "-i", "/tmp/a.png", "-"]);
   });
 
   it("gives Codex its sandbox mode on Windows only", () => {

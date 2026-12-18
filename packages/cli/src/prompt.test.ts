@@ -191,6 +191,28 @@ describe("looks", () => {
     expect(jobPrompt(jobOf(".card"))).not.toContain('"look"');
   });
 
+  it("a plain comment that asks for something may say it's done as asked; not a skill's, nor a task's, versions' or edits'", () => {
+    const line = '`"done": true` to that block';
+    expect(jobPrompt(comment("Make it red", ".card"))).toContain(line);
+    const skilled = comment("Polish it", ".card");
+    (skilled.changeSet.request as { thread: Array<{ skill?: string }> }).thread[0]!.skill = "polish";
+    expect(jobPrompt(skilled)).not.toContain(line);
+    const task = jobOf(".card");
+    (task.changeSet as { request?: unknown }).request = { kind: "responsive", target: target(".card"), breakpoints: [] };
+    expect(jobPrompt(task)).not.toContain(line);
+    const variants = jobOf(".card");
+    (variants.changeSet as { request?: unknown }).request = { kind: "variants", target: target(".card"), breakpoints: [] };
+    expect(jobPrompt(variants)).not.toContain(line);
+    expect(jobPrompt(jobOf(".card"))).not.toContain(line);
+  });
+
+  it("after a look, a comment that may end quietly is reminded: notes on what changed, and `done`", () => {
+    const looks = [{ element: 1 }];
+    const results = [{ look: looks[0]!, picture: { id: "a.png", path: "/tmp/pilot-attachments/a.png" } }];
+    expect(lookPrompt(looks, results, 2, { quiet: true })).toContain('`"done": true` if you did just what was asked');
+    expect(lookPrompt(looks, results, 2)).not.toContain('"done"');
+  });
+
   it("the run goes on with what Pilot drew: each picture's path, what it measured, why one is missing, the looks left", () => {
     const looks = [{ element: 1 }, { element: 1, width: 375 }, { element: 2, state: "hover" as const, inside: ".cta" }];
     const prompt = lookPrompt(

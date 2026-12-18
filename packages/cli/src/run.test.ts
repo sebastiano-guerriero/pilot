@@ -25,7 +25,7 @@ const changeSet = (id: string, extra: Partial<ChangeSet> = {}): ChangeSet => ({
  * arguments and the prompt from stdin) and prints a stream like the real one.
  * The prompt steers it: FAIL fails every run, FAIL_ONCE the first, SLOW never
  * ends, NOT_SIGNED_IN says so, EXPIRED as Claude Code does when its sign-in expired (a message, then the error), ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown),
- * LOOK_VERSIONS proposes a version and asks to see it.
+ * LOOK_VERSIONS proposes a version and asks to see it. DONE ends with `{"done": true}`, DONE_ASK with a question too.
  */
 const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -47,11 +47,13 @@ process.stdin.on("end", () => {
   if (prompt.includes("FAIL") && !(prompt.includes("FAIL_ONCE") && runs > 1)) { process.stderr.write("boom"); process.exit(1); }
   say({ type: "system", subtype: "init" });
   say({ type: "assistant", message: { content: [{ type: "text", text: "Looking." }] } });
-  const ask = prompt.includes("ASK") ? '\\n\\n\`\`\`pilot\\n{"question": {"text": "All cards, or only this one?", "choices": ["All of them", "Only this"]}}\\n\`\`\`' : "";
+  const done = prompt.includes("DONE_ASK") ? '\\n\\n\`\`\`pilot\\n{"done": true, "question": {"text": "Every card?", "choices": ["All of them", "Only this"]}}\\n\`\`\`'
+    : prompt.includes("DONE") ? '\\n\\n\`\`\`pilot\\n{"done": true}\\n\`\`\`' : "";
+  const ask = prompt.includes("ASK") && !done ? '\\n\\n\`\`\`pilot\\n{"question": {"text": "All cards, or only this one?", "choices": ["All of them", "Only this"]}}\\n\`\`\`' : "";
   const looked = prompt.includes("# Pilot: what you asked to see");
   const look = prompt.includes("LOOK_ME") || (looked && fs.readFileSync(process.env.FAKE_LOG, "utf8").includes("LOOK_AGAIN")) ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1, "width": 375}]}\\n\`\`\`'
     : prompt.includes("LOOK_VERSIONS") ? '\\n\\n\`\`\`pilot\\n{"variants": [{"name": "Airy", "changes": [{"element": 1, "property": "padding", "value": "32px"}]}], "look": [{"variant": 1}]}\\n\`\`\`' : "";
-  say({ type: "assistant", message: { content: [{ type: "text", text: (looked && !look ? "Fixed after looking." : "Done, run " + runs + ".") + ask + look }] } });
+  say({ type: "assistant", message: { content: [{ type: "text", text: (looked && !look ? "Fixed after looking." : "Done, run " + runs + ".") + ask + look + done }] } });
   say({ type: "result", is_error: false, result: "Done." });
 });
 `;
@@ -275,6 +277,24 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     expect(page.job("l1")?.notes).toBe("Fixed after looking.");
     expect(page.job("l1")?.looked).toBe(1);
     expect(lines.some((l) => l.includes("Looking: 1 at 375px"))).toBe(true);
+  });
+
+  it("a comment done as asked: the job says so, and the terminal that its thread closes; not with a question, nor for an edits job", async () => {
+    const { page, lines } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const comment = (id: string, text: string) =>
+      changeSet(id, { edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text, at: "" }] } });
+    await page.post("/jobs", { id: "d1", changeSet: comment("d1", "DONE more room on top") });
+    await until(() => page.job("d1")?.status === "done");
+    expect(page.job("d1")?.done).toBe(true);
+    expect(page.job("d1")?.notes).toBe("Done, run 1.");
+    expect(lines.some((l) => l.endsWith("· Done, run 1. · closed"))).toBe(true);
+    await page.post("/jobs", { id: "d2", changeSet: comment("d2", "DONE_ASK more room on top") });
+    await until(() => page.job("d2")?.status === "done");
+    expect([page.job("d2")?.done, page.job("d2")?.question?.text]).toEqual([undefined, "Every card?"]);
+    await page.post("/jobs", { id: "d3", changeSet: changeSet("d3", { note: "DONE" }) });
+    await until(() => page.job("d3")?.status === "done");
+    expect(page.job("d3")?.done).toBeUndefined();
   });
 
   it("pilot-variants: the agent sees its versions, drawn from the ones it proposed; a last reply without them keeps them", async () => {

@@ -186,6 +186,13 @@ function FileTile({ name }: { name: string }) {
   return <span class="file-type">{(name.split(".").pop() ?? "").slice(0, 4).toUpperCase()}</span>;
 }
 
+/**
+ * The project's components the server sent last, for the page: a box opened again (Chat after Design, another thread)
+ * lists them from its first frame, while it asks again. Each box starting empty drew the `@` list without them for a
+ * frame, the panel jumping.
+ */
+let lastComponents: ProjectComponent[] = [];
+
 /** The field's placeholder: what to write, and the two lists it opens (`/` actions, `@` mentions, when there's something to mention). */
 function placeholder(withAction: boolean, reply: boolean, mentions: boolean, when?: string): string {
   if (withAction) return mentions ? "Add details (optional), @ to mention" : "Add details (optional)";
@@ -564,7 +571,9 @@ export function CommentWidget({
 
   // Where the caret is (the lists open for what's typed right before it),
   // and where it goes after a pick changes the text.
-  const [caret, setCaret] = useState(0);
+  // A draft that reopens focused has it at its end from the first frame (the focus effect puts it there), so a list
+  // it was closed on (`@`, `/`) shows at once: one frame without it made the panel jump on switching back to Chat.
+  const [caret, setCaret] = useState(() => (autoFocus ? (initialText ?? "").length : 0));
   const nextCaret = useRef<number | null>(null);
   useLayoutEffect(() => {
     const field = fieldRef.current;
@@ -670,12 +679,15 @@ export function CommentWidget({
   const poolRef = useRef<MentionOption[] | null>(null);
   if (!mentionOpen) poolRef.current = null;
   else if (!poolRef.current) poolRef.current = mentions?.() ?? [];
-  const [project, setProject] = useState<ProjectComponent[]>([]);
+  const [project, setProject] = useState<ProjectComponent[]>(() => (projectComponents ? lastComponents : []));
   useEffect(() => {
     if (!mentionOpen || !projectComponents) return;
     let current = true;
     projectComponents().then(
-      (list) => current && setProject(list),
+      (list) => {
+        lastComponents = list;
+        if (current) setProject(list);
+      },
       () => {},
     );
     return () => {

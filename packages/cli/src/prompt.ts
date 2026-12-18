@@ -1,5 +1,5 @@
 import type { Job, LookContent, LookRequest, LookResult, TaskRequest, Variant } from "@pilot/protocol";
-import { canLook, formatPrompt, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, NOTES_STYLE, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
+import { canEndQuietly, canLook, formatPrompt, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, NOTES_STYLE, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
 
 /** One of Pilot's tasks (Make responsive, Make accessible, Break and fix). */
 type TaskKind = TaskRequest["kind"];
@@ -73,6 +73,11 @@ function runFooter(job: Job): string {
     ...(!props && !variants && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
     // The choices are buttons, side by side in a narrow box: an agent's own long ones wrapped to a line each (the owner, 2026-12-10).
     ...(!props ? ["", QUESTION_CHOICES] : []),
+    // A plain comment done as asked ends like a Send, its thread closed (the owner's call, 2026-12-18): most replies
+    // were only "done", and each one waited to be read and marked solved.
+    ...(canEndQuietly(job.changeSet)
+      ? ["", 'If you did just what was asked and there\'s nothing for the designer to read or decide (no answer, nothing done differently), add `"done": true` to that block: Pilot closes the thread once it sees the change.']
+      : []),
     "",
     ...lookAsk(job, several),
     ...conditionsAsk(job),
@@ -181,12 +186,20 @@ function lookWidths(breakpoints: number[]): number[] {
  * still ask for. `results` null: the designer's page didn't answer (closed, reloading), said so it finishes without.
  * `variants`: a `variants` job's versions as they stand (their names label the pictures, and the reply gives them again).
  * `task`: one of Pilot's tasks, judged its way (Make responsive width by width, Make accessible focused, Break and fix
- * with odd content).
+ * with odd content). `quiet`: a comment whose reply may say it's done as asked (canEndQuietly): said again here, where a
+ * run (Codex's, 2026-12-18) replied about the pictures instead, and the thread didn't close.
  */
-export function lookPrompt(looks: LookRequest[], results: LookResult[] | null, left: number, { variants, task }: { variants?: Variant[]; task?: TaskKind } = {}): string {
+export function lookPrompt(
+  looks: LookRequest[],
+  results: LookResult[] | null,
+  left: number,
+  { variants, task, quiet }: { variants?: Variant[]; task?: TaskKind; quiet?: boolean } = {},
+): string {
   const finish = variants
     ? "reply as asked before: your notes for the designer and, in that block, your `variants` in full (changed or not)."
-    : "reply as asked before: your notes for the designer, with the rest of that block if any.";
+    : quiet
+      ? 'reply as asked before: your notes for the designer on what you changed (not on the pictures), with the rest of that block if any, `"done": true` if you did just what was asked.'
+      : "reply as asked before: your notes for the designer, with the rest of that block if any.";
   if (!results?.length)
     return [
       "# Pilot: what you asked to see",

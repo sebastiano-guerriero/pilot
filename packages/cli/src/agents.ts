@@ -319,8 +319,10 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
       "-s", "workspace-write",
       ...(platform === "win32" ? ["-c", 'windows.sandbox="unelevated"'] : []),
       "--skip-git-repo-check",
-      ...images.flatMap((i) => ["-i", i]),
+      // Pictures after `resume <id>`, which takes its own `-i`: before it, Codex started a new session, the job
+      // forgotten (2026-12-18: after a look, "the original comment is missing").
       ...(resume ? ["resume", resume] : []),
+      ...images.flatMap((i) => ["-i", i]),
       "-",
     ],
     parse: parseCodex,

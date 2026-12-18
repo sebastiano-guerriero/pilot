@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
-import { DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import { DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
 import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
@@ -489,7 +489,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       const results = await whileActive(active, bridge.look(job.id, reply.look, draft).catch(() => null));
       if (stop.signal.aborted) break;
       const images = (results ?? []).flatMap((r) => (r.picture?.path ? [r.picture.path] : []));
-      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, { variants: draft, task: taskKind(job) }), { resume: result.session, images, signal: stop.signal, onOutput: active });
+      const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, { variants: draft, task: taskKind(job), quiet: canEndQuietly(job.changeSet) }), { resume: result.session, images, signal: stop.signal, onOutput: active });
       if (stop.signal.aborted || !next.reply) break;
       result = { ...next, session: next.session ?? result.session, refused: [...(result.refused ?? []), ...(next.refused ?? [])] };
       reply = replyOf(next.reply);
@@ -521,8 +521,9 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       ...(refused?.allow ? { allow: refused.allow } : {}),
       ...(reply.conditions ? { conditions: reply.conditions } : {}),
       ...(reply.variants ? { variants: reply.variants, ...themeFor(job, ctx.project) } : {}),
+      ...(reply.done ? { done: true } : {}),
     });
-    out(`✓ ${seconds}s · ${firstLine(reply.notes) || "Done."}`);
+    out(`✓ ${seconds}s · ${firstLine(reply.notes) || "Done."}${reply.done && !reply.question && !refused?.allow ? " · closed" : ""}`);
     const log = refusedLog(refusedAll);
     if (log) out(`! ${[log, refused?.allow].filter(Boolean).join(" ")}`);
   } catch (error) {
@@ -616,11 +617,12 @@ export function replyOf(reply: string): {
   conditions?: Job["conditions"];
   variants?: Job["variants"];
   look?: LookRequest[];
+  done?: true;
 } {
   const blocks = [...reply.matchAll(/```pilot\s*\n([\s\S]*?)```/g)];
   const last = blocks.at(-1);
   let notes = reply;
-  let data: { question?: unknown; props?: unknown; refused?: unknown; conditions?: unknown; variants?: unknown; look?: unknown } = {};
+  let data: { question?: unknown; props?: unknown; refused?: unknown; conditions?: unknown; variants?: unknown; look?: unknown; done?: unknown } = {};
   if (last) {
     notes = reply.replace(last[0], "");
     try {
@@ -642,6 +644,7 @@ export function replyOf(reply: string): {
     ...(conditions ? { conditions } : {}),
     ...(variants ? { variants } : {}),
     ...(look ? { look } : {}),
+    ...(data.done === true ? { done: true as const } : {}),
   };
 }
 

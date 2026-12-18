@@ -213,6 +213,29 @@ describe("Hub", () => {
     expect(hub.done("a", "j2", "Done.", undefined, undefined, { variants })?.variants).toBeUndefined();
   });
 
+  it("done as asked: kept only for a plain comment that asked for something, with no question or anything to allow", async () => {
+    const hub = new Hub();
+    hub.register(a, APP);
+    const target = { selector: ".card", path: "div.card", tag: "div", classes: ["card"] };
+    const thread = (text: string, skill?: string) => [{ from: "designer" as const, text, at: "", ...(skill ? { skill } : {}) }];
+    const post = async (id: string, request?: unknown) => {
+      hub.postJob(APP, { id, changeSet: { ...changeSet(id), ...(request ? { edits: [], request } : {}) } as never });
+      await hub.wait(a, APP, 10);
+    };
+    await post("c1", { kind: "comment", target, breakpoints: [], thread: thread("Make it red") });
+    expect(hub.done("a", "c1", "Done.", undefined, undefined, { done: true })?.done).toBe(true);
+    await post("c2", { kind: "comment", target, breakpoints: [], thread: thread("Make it red") });
+    expect(hub.done("a", "c2", "Done.", { text: "Every card?" }, undefined, { done: true })?.done).toBeUndefined();
+    await post("c3", { kind: "comment", target, breakpoints: [], thread: thread("Make it red") });
+    expect(hub.done("a", "c3", "Done.", undefined, undefined, { done: true, allow: "Allow fetching example.com." })?.done).toBeUndefined();
+    await post("c4", { kind: "comment", target, breakpoints: [], thread: thread("Polish it", "polish") });
+    expect(hub.done("a", "c4", "Done.", undefined, undefined, { done: true })?.done).toBeUndefined();
+    await post("v1", { kind: "variants", target, breakpoints: [] });
+    expect(hub.done("a", "v1", "Done.", undefined, undefined, { done: true })?.done).toBeUndefined();
+    await post("e1");
+    expect(hub.done("a", "e1", "Done.", undefined, undefined, { done: true })?.done).toBeUndefined();
+  });
+
   it("a question: the job is done with it; the designer's answer sends it back once, preferably to the agent that asked", async () => {
     const hub = new Hub();
     const p = page(hub);

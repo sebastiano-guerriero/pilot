@@ -522,6 +522,19 @@ describe("CommentWidget's @ mentions", () => {
     expect(shown()).toEqual(["ProductCard", "PricingTable"]);
     expect(projectComponents).toHaveBeenCalledTimes(1);
   });
+
+  it("opened again on a draft ending in `@` (Chat after Design): the list is there from the first frame, the components the server sent last in it", async () => {
+    const props = { element, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: () => "sent" as const, onClose: () => {}, agentOn: true, mentions: () => options };
+    const sent = [{ name: "PricingTable", file: "src/pricing/table.tsx", line: 4 }];
+    act(() => render(h(CommentWidget, { ...props, projectComponents: () => Promise.resolve(sent) }), container));
+    await type("@Pr");
+    await act(async () => {});
+    expect(shown()).toEqual(["ProductCard", "PricingTable"]);
+    act(() => render(null, container));
+    // Drawn without act: what the first frame shows, before any effect runs; the server not answering yet.
+    render(h(CommentWidget, { ...props, initialText: "@Pr", autoFocus: true, projectComponents: () => new Promise<never>(() => {}) }), container);
+    expect(shown()).toEqual(["ProductCard", "PricingTable"]);
+  });
 });
 
 describe("CommentWidget's Edit manually", () => {
