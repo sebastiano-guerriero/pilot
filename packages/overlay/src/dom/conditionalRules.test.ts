@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { conditionalRules, conditionValue } from "./declared.ts";
+import { conditionalRules, conditionValue, nearbyConditions } from "./declared.ts";
 
 let style: HTMLStyleElement;
 beforeEach(() => {
@@ -116,5 +116,49 @@ describe("a condition inside a width (md:group-hover:)", () => {
     const condition = found[0]!.condition;
     expect(conditionValue(p, "color", condition)?.value).toBe("red");
     expect(conditionValue(p, "color", condition, [], { min: 768 })?.value).toBe("blue");
+  });
+});
+
+describe("nearbyConditions: the project's conditions from around an element, where CSS lets them apply", () => {
+  const near = (element: Element) => nearbyConditions(element).map((n) => `${n.condition.label} | ${n.condition.usedOn} | ${n.source.id}`);
+
+  it("an ancestor's state: offered to the ancestor's other elements, not outside it, not twice on its own", () => {
+    document.body.innerHTML = `<div class="card"><h3 id="title" class="title"></h3><p id="desc" class="desc"></p></div><p id="out" class="desc"></p>`;
+    style.textContent = ".card:hover .title { color: red; }";
+    expect(near(document.getElementById("desc") as Element)).toEqual([".card:hover & | .card:hover .title | title"]);
+    expect(near(document.getElementById("out") as Element)).toEqual([]);
+    // Its own: conditionalRules lists it.
+    expect(near(document.getElementById("title") as Element)).toEqual([]);
+  });
+
+  it("a sibling's: only for the siblings after it, the ones CSS reaches", () => {
+    document.body.innerHTML = `<span id="before"></span><input id="peer" class="peer" type="checkbox"><label id="a" class="a"></label><span id="b"></span>`;
+    style.textContent = ".peer:checked ~ .a { color: green; }";
+    expect(near(document.getElementById("b") as Element)).toEqual([".peer:checked ~ & | .peer:checked ~ .a | a"]);
+    expect(near(document.getElementById("before") as Element)).toEqual([]);
+  });
+
+  it("Tailwind's group-hover: named by the class it's used on", () => {
+    document.body.innerHTML = `<section class="group/hero"><h2 id="h" class="group-hover/hero:text-white"></h2><p id="p"></p></section>`;
+    style.textContent = "@media (hover: hover) { .group\\/hero:hover .group-hover\\/hero\\:text-white { color: white; } }";
+    expect(near(document.getElementById("p") as Element)).toEqual(["group-hover/hero | .group\\/hero:hover .group-hover\\/hero\\:text-white | h"]);
+  });
+
+  it("not a condition on the element itself, nor one around any element", () => {
+    document.body.innerHTML = `<div class="list"><a id="on" class="item"></a><a id="other" class="item"></a></div>`;
+    style.textContent = [".item[data-active] { color: red; }", ".item:has(svg) { gap: 4px; }", "[data-state=open] > * { opacity: 1; }"].join("\n");
+    expect(near(document.getElementById("other") as Element)).toEqual([]);
+  });
+
+  it("a media query that isn't a width: every element, after the ones around it", () => {
+    document.body.innerHTML = `<nav id="nav"></nav><div class="card"><h3 id="title" class="title"></h3><p id="desc"></p></div>`;
+    style.textContent = ["@media print { #nav { display: none; } }", ".card:hover .title { color: red; }"].join("\n");
+    expect(near(document.getElementById("desc") as Element)).toEqual([".card:hover & | .card:hover .title | title", "@media print | #nav | nav"]);
+  });
+
+  it("the nearest few: an element whose parent has the condition first", () => {
+    document.body.innerHTML = `<div class="outer"><i id="o"></i><div class="inner"><i id="n"></i><p id="t"></p></div></div>`;
+    style.textContent = [".outer:hover #o { color: red; }", ".inner:hover #n { color: blue; }"].join("\n");
+    expect(near(document.getElementById("t") as Element).map((l) => l.split(" | ")[0])).toEqual([".inner:hover &", ".outer:hover &"]);
   });
 });

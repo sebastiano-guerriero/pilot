@@ -1,6 +1,7 @@
 import { describeWidths, type ElementState, STATES, type WidthRange } from "@pilot/protocol";
 import { mediaRange } from "../dom/breakpoints.ts";
-import { conditionalRules, isUniversal, matchedRules, mediaOf, subjectStates } from "../dom/declared.ts";
+import { conditionalRules, isUniversal, matchedRules, mediaOf, nearbyConditions, subjectStates } from "../dom/declared.ts";
+import { elementName } from "../dom/name.ts";
 import type { EditableElement } from "../dom/target.ts";
 import { type Condition, conditionKey, conditionLabel } from "../edits/condition.ts";
 import type { EditHistory } from "../edits/history.ts";
@@ -53,7 +54,7 @@ export function usedModifiers(element: EditableElement, history: EditHistory, ot
   // Pilot's own changes, those under a condition too (named by the agent's label once it named it, else the words).
   for (const c of history.changes()) if (c.element === element && !c.removal) add(c.states ?? [], c.widths, [c.property], c.condition);
 
-  return [...found.values()].sort(byPlace).map(({ states, widths, condition, properties }) => {
+  const used = [...found.values()].sort(byPlace).map(({ states, widths, condition, properties }) => {
     const syntax = [...states.map((s) => `${s}:`), widths ? widthSyntax(widths) : ""].join("");
     return {
       id: `used:${syntax}|${conditionKey(condition)}`,
@@ -64,6 +65,27 @@ export function usedModifiers(element: EditableElement, history: EditHistory, ot
       used: { states, ...(widths && { widths }), ...(condition && { condition }) },
     };
   });
+  return [...used, ...nearbyModifiers(element, others, new Set(used.map((u) => conditionKey(u.used?.condition))))];
+}
+
+/**
+ * The project's conditions from around the element (dom/declared.ts nearbyConditions: an ancestor's, a sibling's,
+ * page-wide ones), after the used ones: "Also on" the element they're used on, so a condition made for a card's
+ * title is there for its other elements. Several selected: only those every one has, from around it or its own.
+ */
+function nearbyModifiers(element: Element, others: readonly Element[], taken: Set<string>): Modifier[] {
+  const has = (o: Element, key: string) =>
+    nearbyConditions(o).some((n) => conditionKey(n.condition) === key) || conditionalRules(o).some((f) => conditionKey(f.condition) === key);
+  return nearbyConditions(element)
+    .filter((n) => !taken.has(conditionKey(n.condition)) && others.every((o) => has(o, conditionKey(n.condition))))
+    .map(({ condition, source }) => ({
+      id: `nearby:${conditionKey(condition)}`,
+      name: conditionLabel(condition),
+      description: `Also on ${elementName(source)}`,
+      syntax: "",
+      insert: "",
+      nearby: condition,
+    }));
 }
 
 /** States first (in STATES order), then widths from the narrowest up, then both together; conditions last. */

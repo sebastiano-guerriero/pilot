@@ -637,7 +637,14 @@ interface Walk {
   /** The color scheme of the `@media (prefers-color-scheme: …)` being walked, if any: its rules are for that scheme. */
   scheme?: ColorScheme;
   /** Collecting the project's conditional rules (see conditionalRules) instead of the matching ones. */
-  conditional?: { found: Map<string, FoundCondition>; media: string[]; container: string[]; widths: WidthRange[] };
+  conditional?: {
+    found: Map<string, FoundCondition>;
+    media: string[];
+    container: string[];
+    widths: WidthRange[];
+    /** Collecting the conditions from around the element instead (see nearbyConditions). */
+    nearby?: Map<string, NearbyCondition>;
+  };
 }
 
 /** A condition the project's CSS puts on the element (see conditionalRules), with its rules. */
@@ -683,6 +690,147 @@ export function conditionalRules(element: Element): FoundCondition[] {
   return found;
 }
 
+/** A condition the project uses on an element near this one, that CSS lets apply to this one too (see nearbyConditions). */
+export interface NearbyCondition {
+  /** Its CSS, named as on the element it's used on, with `usedOn`: that rule's selector. */
+  condition: Condition;
+  /** The element it's used on, the nearest one. */
+  source: Element;
+  /** How far: the steps up from the element to an ancestor holding the source; page-wide media queries last. */
+  distance: number;
+}
+
+/** The most conditions from around an element the `/` menu lists, nearest first: a big page's components have many. */
+export const NEARBY_MAX = 6;
+
+const nearbyCache = new WeakMap<Element, { signature: string; found: NearbyCondition[] }>();
+
+/**
+ * The project's conditions from around `element` (the owner's ask, 2026-12-18: the agent made "when the parent
+ * .card is hovered" for a card's title; the card's other elements should have it too, not be asked again): those
+ * it uses on other elements, read from the code as conditionalRules reads the element's own, that CSS lets apply
+ * to this one:
+ * - an ancestor's state, attribute or what it contains (`.card:hover &`, `group-hover/hero`,
+ *   `.field:has(:invalid) &`): for the elements inside such an ancestor;
+ * - a sibling's (`.peer:checked ~ &`, `peer-checked`): for the siblings after it only, the ones CSS reaches;
+ * - a container query: for the elements inside a container (that container, when the query names one);
+ * - a media query that isn't a width (print, reduced motion): every element.
+ * Not a condition on the element itself (`&[data-active]`, `&:has(svg)`: about that element), nor one around an
+ * element of any kind (`[data-state=open] > *` would be every element's), nor the element's own (conditionalRules).
+ * The nearest NEARBY_MAX.
+ */
+export function nearbyConditions(element: Element): NearbyCondition[] {
+  const signature = signatureOf(element);
+  const cached = nearbyCache.get(element);
+  if (cached?.signature === signature) return cached.found;
+  const nearby = new Map<string, NearbyCondition>();
+  const walk: Walk = {
+    element,
+    out: [],
+    order: 0,
+    layers: new Map(),
+    anonymous: 0,
+    media: new Map(),
+    base: false,
+    anyMedia: true,
+    conditional: { found: new Map(), media: [], container: [], widths: [], nearby },
+  };
+  for (const sheet of sheetsOf(element)) walkSheet(walk, sheet, "", null);
+  const own = new Set(conditionalRules(element).map((f) => conditionKey(f.condition)));
+  const found = [...nearby.entries()]
+    .filter(([key]) => !own.has(key))
+    .map(([, n]) => n)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, NEARBY_MAX);
+  nearbyCache.set(element, { signature, found });
+  return found;
+}
+
+/** A selector that's every element: nothing left but `*`, combinators and `:is(*)`. */
+const anyElement = (selector: string) => !selector.replace(/:(?:where|is)\(\s*\*\s*\)|[*\s>+~]/g, "");
+
+/** A rule's selectors, collected as a condition from around the element when one reaches it (see nearbyConditions). */
+function addNearby(walk: Walk, selectors: string[]) {
+  const c = walk.conditional as NonNullable<Walk["conditional"]>;
+  const nearby = c.nearby as Map<string, NearbyCondition>;
+  if (walk.scheme) return;
+  const element = walk.element;
+  for (const selector of selectors) {
+    const subject = subjectStates(selector);
+    const relative = conditionOfSelector(subject.stripped);
+    if (!relative && !c.media.length && !c.container.length) continue;
+    // On the element itself (`&[data-active]`): about the element it's on, not one to share.
+    if (relative && !relative.endsWith("&")) continue;
+    const relaxed = relaxSelector(subject.stripped);
+    if (anyElement(relaxed)) continue;
+    // Where it reaches: under what's around it, whatever its state (`.card:hover &` → `.card *`).
+    if (relative) {
+      const reach = relaxSelector(`${relative.slice(0, -1)}*`);
+      if (anyElement(reach) || !matchesSafely(element, reach)) continue;
+    }
+    if (c.container.length && !c.container.every((q) => inContainer(element, q))) continue;
+    const css: Omit<Condition, "words"> = {
+      ...(relative ? { selector: relative } : {}),
+      ...(c.media.length ? { media: c.media.join(" and ") } : {}),
+      ...(c.container.length ? { container: c.container.join(" and ") } : {}),
+    };
+    const key = conditionKey({ words: "", ...css });
+    const source = nearestStyled(element, relaxed);
+    if (!source) continue;
+    // Page-wide (a media query only): after everything around the element.
+    const distance = source.distance + (relative || c.container.length ? 0 : 1000);
+    const known = nearby.get(key);
+    if (known && known.distance <= distance) continue;
+    const name = withoutBreakpoints(variantName(selector), !!c.widths.length) ?? conditionCss({ words: "", ...css });
+    nearby.set(key, { condition: { words: name, label: name, ...css, usedOn: selector }, source: source.element, distance });
+    return;
+  }
+}
+
+function matchesSafely(element: Element, selector: string): boolean {
+  try {
+    return element.matches(selector);
+  } catch {
+    // A selector this browser can't parse.
+    return false;
+  }
+}
+
+/** Whether `element` is inside a container a query can be about: the one it names, else any. */
+function inContainer(element: Element, query: string): boolean {
+  const name = /^\s*(?!not\b|and\b|or\b|style\b|scroll-state\b)([a-zA-Z_-][\w-]*)\s*(?:\(|$)/.exec(query)?.[1];
+  const view = element.ownerDocument.defaultView;
+  for (let a = element.parentElement; a; a = a.parentElement) {
+    const style = view?.getComputedStyle(a);
+    if (!style || !style.containerType || style.containerType === "normal") continue;
+    if (!name || style.containerName.split(/\s+/).includes(name)) return true;
+  }
+  return false;
+}
+
+/** The element `selector` styles nearest to `element` (not it), and how far: the steps up to an ancestor holding both. */
+function nearestStyled(element: Element, selector: string): { element: Element; distance: number } | null {
+  let all: NodeListOf<Element>;
+  try {
+    all = (element.getRootNode() as Document | ShadowRoot).querySelectorAll(selector);
+  } catch {
+    return null;
+  }
+  let best: { element: Element; distance: number } | null = null;
+  for (const other of Array.from(all).slice(0, 200)) {
+    if (other === element || element.contains(other)) continue;
+    let distance = 0;
+    let a = element.parentElement;
+    while (a && !a.contains(other)) {
+      a = a.parentElement;
+      distance++;
+    }
+    if (!best || distance < best.distance) best = { element: other, distance };
+    if (distance === 0) break;
+  }
+  return best;
+}
+
 /** The project's rules for `condition` with exactly `states` on `element` (see conditionalRules), or null. */
 export function conditionFound(
   element: Element,
@@ -718,6 +866,7 @@ function withoutBreakpoints(name: string | null, widths: boolean): string | null
 function addConditional(walk: Walk, style: CSSStyleDeclaration, selectors: string[], layer: string) {
   const order = walk.order++;
   const c = walk.conditional as NonNullable<Walk["conditional"]>;
+  if (c.nearby) return addNearby(walk, selectors);
   // A scheme's rules are a state's (dark:), the pills'.
   if (walk.scheme) return;
   for (const selector of selectors) {

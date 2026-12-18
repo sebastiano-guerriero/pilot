@@ -1051,6 +1051,9 @@ function conditionNote(c: StyleChange): string | null {
   // A condition the project already has (found in its CSS): its rule changes, no other is added.
   if (when.project)
     return `\`${c.property}\` is only for when ${read}: a condition the project already has (${JSON.stringify(when.words)}). Change that rule's value (its source above, when there's one), or add the property to it, the project's way; don't add another rule for it.`;
+  // One the project uses on another element, picked for this one: written the same way.
+  if (when.usedOn)
+    return `\`${c.property}\` is only for when ${read}: a condition the project already uses on another element (\`${when.usedOn}\`). Write this element's change under it the same way (the same variant or selector), the element's other styles as they are.${container}`;
   // CSS the designer typed as such: exact.
   return `\`${c.property}\` is only for when ${read} (the designer wrote it as CSS): write it the project's way, the element's other styles as they are.${container}`;
 }

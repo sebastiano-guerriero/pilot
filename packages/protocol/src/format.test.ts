@@ -277,6 +277,20 @@ describe("formatPrompt", () => {
     expect(prompt).toContain("don't add another rule for it");
   });
 
+  it("a condition the project uses on another element, picked for this one: written the same way", () => {
+    const prompt = formatPrompt({
+      ...changeSet,
+      edits: [
+        {
+          target: changeSet.edits[0]!.target,
+          changes: [{ property: "color", from: "", to: "red", condition: { words: "group-hover", label: "group-hover", selector: ".group:hover &", usedOn: ".group:hover .group-hover\\:text-white" } }],
+        },
+      ],
+    });
+    expect(prompt).toContain("`color` is only for when `.group:hover &`, `&` being this element: a condition the project already uses on another element (`.group:hover .group-hover\\:text-white`). Write this element's change under it the same way");
+    expect(prompt).not.toContain("the designer wrote it as CSS");
+  });
+
   it("a condition typed as CSS: exact; a container query: the agent makes the one meant a container", () => {
     const css = formatPrompt({
       ...changeSet,

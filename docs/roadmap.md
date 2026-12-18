@@ -101,7 +101,8 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] Words Pilot can't read are set as they are: no live preview, force state shows them, the agent works from the words.
 - [x] The project's own conditions: listed in the `/` menu by their Tailwind name or CSS, fields showing their values, edits sent as changes to their rule. [property-dialog.md](property-dialog.md), *Conditions*.
 - [x] Edits under the project's condition beside its rule; clearing removing its value; conditions with the element's own states listed.
-- [x] Comments under a condition; several selected elements (the conditions they share, Mixed values); conditions inside a width following the width chip.
+- [x] Edits under a condition going with a comment (the comment about the element as a whole); several selected elements (the conditions they share, Mixed values); conditions inside a width following the width chip.
+- [x] Conditions from around the element: the `/` menu offers the ones the project uses on an ancestor's, a preceding sibling's or the page's other elements, where CSS lets them apply. [property-dialog.md](property-dialog.md), *Conditions*.
 - [x] Several selected going to different widths: the footer says where on how many.
 - [x] Container queries checked after done: the browser asked through a probe whether one holds for the element.
 - [ ] Conditions, next: the owner's design of the pill and the force state spot

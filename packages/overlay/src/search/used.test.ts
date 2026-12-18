@@ -88,3 +88,18 @@ describe("usedModifiers", () => {
     expect(md?.used).toEqual({ states: ["hover"], widths: { min: 768 } });
   });
 });
+
+describe("usedModifiers: the conditions from around the element, after the used ones", () => {
+  it("a condition the card's title has: also offered on the card's other elements, described where it's used", () => {
+    const desc = document.createElement("p");
+    const title = document.createElement("h3");
+    title.className = "title";
+    element.parentElement?.append(title, desc);
+    style.textContent += "\n.card:focus-within .title { color: red; }";
+    const list = usedModifiers(desc, new EditHistory({ render() {} }));
+    expect(list.map((m) => `${m.name} | ${m.description} | ${!!m.nearby}`)).toEqual([".card:hover & | Also on button | true", ".card:focus-within & | Also on h3 | true"]);
+    // Several selected: only those every one has (the button has `.card:hover &` as its own).
+    expect(usedModifiers(desc, new EditHistory({ render() {} }), [element]).map((m) => m.name)).toEqual([".card:hover &", ".card:focus-within &"]);
+    expect(usedModifiers(desc, new EditHistory({ render() {} }), [document.body]).map((m) => m.name)).toEqual([]);
+  });
+});

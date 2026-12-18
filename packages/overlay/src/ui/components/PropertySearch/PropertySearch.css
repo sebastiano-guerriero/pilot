@@ -224,6 +224,8 @@
 
   /* Used on the element (search/used.ts): listed first, the name in the
      accent, what it sets as the description; a line before the general ones.
+     The conditions from around it ([data-nearby]) come after them, in their
+     group, the name not in the accent (nothing set under it here yet).
      First pass, pending the owner's design. */
   .modifier[data-used] .modifier-name {
     color: var(--plt-color-accent);
@@ -232,7 +234,7 @@
   /* The width list (`from-`, `to-`): the window's width first, set apart from
      the page's breakpoints by the same line. */
   .modifier[data-window] + .modifier,
-  :not([data-list="widths"]) > .modifier[data-used] + .modifier:not([data-used]) {
+  :not([data-list="widths"]) > .modifier:is([data-used], [data-nearby]) + .modifier:not([data-used], [data-nearby]) {
     position: relative;
     margin-top: 9px;
 

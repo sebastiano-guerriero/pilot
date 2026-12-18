@@ -190,6 +190,11 @@ export function PropertySearch({
     } else if (modifier.chip) {
       onWidthsChange?.(modifier.chip === "base" ? {} : modifier.chip);
       onChange("");
+    } else if (modifier.nearby) {
+      // From around the element: its condition, the other pills as they are (as Create modifier).
+      if (condition && conditionKey(condition) !== conditionKey(modifier.nearby)) history?.force(condition, false);
+      onConditionChange?.(modifier.nearby);
+      onChange("");
     } else if (modifier.words !== undefined) {
       // Create modifier: the words, for the agent to name (or CSS typed as such, used as written).
       if (condition) history?.force(condition, false);
@@ -361,6 +366,7 @@ export function PropertySearch({
                 id={`pilot-modifier-${m.id}`}
                 class="modifier"
                 data-used={!!m.used || undefined}
+                data-nearby={!!m.nearby || undefined}
                 data-window={m.width?.window || undefined}
                 role="option"
                 aria-selected={i === active}

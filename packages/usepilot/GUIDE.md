@@ -167,6 +167,7 @@ For a condition no modifier lists, type `/` and describe it right there: "the pa
 - CSS works too, with `&` for the element (`.card:hover &`): that one shows live right away.
 - The pill is for your edits: a comment in the Chat tab isn't limited to it, even while it's on. Edits you made under a condition go with a comment under that condition, the comment itself about the element as a whole. To ask for something under a condition, say it in words.
 - The `/` menu also lists the conditions your code already has on the element (`group-hover/hero`, `.card:hover &`, `motion-reduce`), even when they don't hold right now. Pick one to see and edit its values.
+- It also offers the conditions your code uses on the elements around it, where they can apply, each "Also on" the element it's used on: once a card's title has "when the card is hovered", the card's other elements offer it too; a checkbox's "when it's checked" is offered on the elements after it; print or reduced motion, everywhere. Pick one and edit: the agent writes it for this element the same way.
 - Backspace at the start of the search removes it, like the other modifiers.
 
 ## Editing an image

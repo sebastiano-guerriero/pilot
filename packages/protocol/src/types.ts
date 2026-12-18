@@ -190,6 +190,11 @@ export interface StyleCondition {
   label?: string;
   /** A condition the project's CSS already has (found on the page): a change under it changes its rule. */
   project?: true;
+  /**
+   * A condition the project uses on another element, offered on this one (the `/` menu's, from around it): the
+   * selector of the rule it was found in (`.card:hover .title`), for the agent to write it the same way.
+   */
+  usedOn?: string;
 }
 
 export type ElementState = ColorScheme | "hover" | "focus" | "focus-visible" | "active" | PseudoElement;

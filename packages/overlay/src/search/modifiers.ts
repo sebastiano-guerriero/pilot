@@ -36,6 +36,12 @@ export interface Modifier {
    */
   used?: { states: ElementState[]; widths?: WidthRange; condition?: Condition };
   /**
+   * A condition the project uses on an element around this one (search/used.ts, dom/declared.ts
+   * nearbyConditions): picking it sets the condition pill, the states and the width chip as they are, as Create
+   * modifier does. Listed after the used ones.
+   */
+  nearby?: Condition;
+  /**
    * A width to finish `from-` or `to-` with (PropertySearch's width list):
    * the window's, or one of the page's breakpoints. Picking it sets that end.
    */
