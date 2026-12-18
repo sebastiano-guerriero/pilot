@@ -382,7 +382,9 @@ export function PropertySearch({
               >
                 <span class="modifier-name">{m.name}</span>
                 <span class="modifier-syntax">{m.syntax}</span>
-                <span class="modifier-description">{m.description}</span>
+                <span class="modifier-description" data-caution={m.caution || undefined}>
+                  {m.description}
+                </span>
               </div>
             ))
           ) : (
@@ -401,10 +403,25 @@ export function PropertySearch({
 const NO_ELEMENTS: readonly Element[] = [];
 const NO_MODIFIERS: Modifier[] = [];
 
-/** The `/` menu's row for words that match no modifier: Create modifier, a condition of them. */
+/**
+ * The `/` menu's row for words that match no modifier: Create modifier, a condition of them. Words have no CSS until
+ * the agent writes them, so the page can't follow them before the job (hovering the card does nothing): the row says
+ * so in red, in the toolbar button's words, while they're being typed, the moment the designer decides (the owner's call, 2026-12-18; a line in the
+ * dialog's footer after it was made went unseen). CSS typed as such is previewed as written.
+ */
 function createRow(words: string): Modifier {
   const css = hasCss(conditionFrom(words));
-  return { id: "create", name: "Create modifier", syntax: "", description: css ? "CSS, previewed as written" : "Use natural language to describe when", insert: "", words };
+  return css
+    ? { id: "create", name: "Create modifier", syntax: "", description: "CSS, previewed as written", insert: "", words }
+    : {
+        id: "create",
+        name: "Create modifier using natural language",
+        syntax: "",
+        description: "Works on the page after Send to agent",
+        caution: true,
+        insert: "",
+        words,
+      };
 }
 
 /**

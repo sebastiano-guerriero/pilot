@@ -222,6 +222,11 @@
     white-space: nowrap;
   }
 
+  /* Create modifier's words: not on the page until they're sent, said in red. */
+  .modifier-description[data-caution] {
+    color: var(--plt-color-red);
+  }
+
   /* Used on the element (search/used.ts): listed first, the name in the
      accent, what it sets as the description; a line before the general ones.
      The conditions from around it ([data-nearby]) come after them, in their

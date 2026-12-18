@@ -159,9 +159,9 @@ Start the search with a state, Tailwind style, or type `/` to pick one:
 
 ## Any other condition, in words
 
-For a condition no modifier lists, type `/` and describe it right there: "the parent .card has focus inside", "it has data-open", "the peer input is invalid and not focused". The menu offers **Create modifier**; press **Enter**. Your edits are then only for when it holds.
+For a condition no modifier lists, type `/` and describe it right there: "the parent .card has focus inside", "it has data-open", "the peer input is invalid and not focused". The menu offers **Create modifier using natural language**; press **Enter**. Your edits are then only for when it holds.
 
-- You won't see those edits live until the agent has written them: check **force state** beside the pill to see the selected elements as if the condition held, whatever the page is doing: your edits, and the values your code already has under that condition. Uncheck it for the page as it is.
+- The page can't tell when your condition holds until you've sent it to the agent and it has written it (hovering the card does nothing yet), as the menu says in red. Meanwhile, check **force state** beside the pill to see the selected elements as if the condition held, whatever the page is doing: your edits, and the values your code already has under that condition. Uncheck it for the page as it is. Once the job is done, the page follows the condition for real: try it.
 - When the job comes back, the agent gives the condition a short name, which the pill and the `/` menu show from then on, and your edits show live when the condition holds.
 - If the agent can't tell what you mean, it asks you in the thread. A modifier only stays in the menu once the agent has written it as CSS; if it doesn't say how it wrote it (even after Pilot asks again), the job's notes tell you, and the modifier isn't kept.
 - CSS works too, with `&` for the element (`.card:hover &`): that one shows live right away.

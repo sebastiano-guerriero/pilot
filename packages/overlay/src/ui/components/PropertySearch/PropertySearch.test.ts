@@ -48,11 +48,14 @@ describe("Create modifier: words after / that match no modifier", () => {
     document.body.innerHTML = "";
   });
 
-  it("words: Create modifier (\"Use natural language to describe when\"); Enter sets them as typed", () => {
+  it("words: Create modifier using natural language, the page following it only after the job (in red); Enter sets them as typed", () => {
     value = "/the parent .card is hovered";
     mount();
-    expect(rows()).toEqual(["Create modifier"]);
-    expect(container.querySelector(".modifier-description")?.textContent).toBe("Use natural language to describe when");
+    expect(rows()).toEqual(["Create modifier using natural language"]);
+    // Said while typing: the page follows it only after the job.
+    const note = container.querySelector(".modifier-description") as HTMLElement;
+    expect(note.textContent).toBe("Works on the page after Send to agent");
+    expect(note.dataset.caution).toBe("true");
     enter();
     expect(set).toEqual([{ words: "the parent .card is hovered" }]);
     expect(value).toBe("");
@@ -61,7 +64,9 @@ describe("Create modifier: words after / that match no modifier", () => {
   it("CSS typed as such: used as written", () => {
     value = "/.card:hover &";
     mount();
+    expect(rows()).toEqual(["Create modifier"]);
     expect(container.querySelector(".modifier-description")?.textContent).toBe("CSS, previewed as written");
+    expect((container.querySelector(".modifier-description") as HTMLElement).dataset.caution).toBeUndefined();
     enter();
     expect(set).toEqual([{ words: ".card:hover &", selector: ".card:hover &" }]);
   });
