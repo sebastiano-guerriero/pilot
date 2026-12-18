@@ -1,4 +1,4 @@
-import { type Condition, conditionLabel } from "../edits/condition.ts";
+import type { Condition } from "../edits/condition.ts";
 import type { CommentAction, CommentReference, ElementState, ElementTarget, PropChange, SystemLevel, WidthRange } from "@pilot/protocol";
 import { sameStates, withState } from "../edits/states.ts";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
@@ -745,10 +745,9 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     // Props picked from the agent's `/props` list: set on this instance, where it's written.
     const instance = props.length ? componentProps(element) : null;
     const setting = instance ? { component: instance.component, ...(instance.usedIn ? { usedIn: instance.usedIn } : {}), set: props } : undefined;
-    // With a condition in the modifiers' pill (not default): the comment is about the element only then.
     // pilot-variants: a picture of the element as it is now goes with the job, for the agent to see.
     const picture = action === "variants" ? ((await session.pictureOf(element)) ?? undefined) : undefined;
-    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined), picture, level);
+    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, picture, level);
     return "sent";
   };
   // How many of them there are, for the chip: on the selection and inside it (the history's changes re-render this).
@@ -905,7 +904,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               key={selected.key}
               element={selected.element}
               onTab={panelTab}
-              when={!defaultState && condition ? conditionLabel(condition) : undefined}
               initialText={selectedDraft}
               onTextChange={(text) => keepDraft(selected.element, text)}
               initialComposer={composer.current?.key === selected.key ? composer.current.kept : undefined}

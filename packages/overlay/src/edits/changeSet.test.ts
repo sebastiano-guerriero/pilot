@@ -37,6 +37,21 @@ describe("buildChangeSet", () => {
     ]);
   });
 
+  it("an element no longer on the page: its edit says so (absent), with its target as it was; one on the page doesn't", () => {
+    const gone = document.createElement("a");
+    gone.className = "button";
+    gone.textContent = "Get started";
+    document.body.append(gone);
+    history.apply(gone, "filter", "blur(4px)");
+    history.apply(card, "padding-top", "24px");
+    gone.remove();
+    const edits = buildChangeSet(history).edits;
+    expect(edits.map((e) => [e.target.text, e.absent ?? false])).toEqual([
+      ["Get started", true],
+      ["Hello", false],
+    ]);
+  });
+
   it("a removal says so, with the removed value", async () => {
     await Promise.resolve(); // declared values are cached for the task
     clearProperty(history, card, "gap");

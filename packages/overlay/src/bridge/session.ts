@@ -693,8 +693,6 @@ export class PilotSession {
     takesEdits = false,
     props?: CommentMessage["props"],
     skill?: string,
-    /** The condition in the modifiers' pill when it was written: the comment is about the element only then. */
-    condition?: CommentMessage["condition"],
     /** pilot-variants: Pilot's picture of the element, for the job. */
     picture?: CommentAttachment,
     /** pilot-variants: how close to the design system. */
@@ -728,7 +726,6 @@ export class PilotSession {
     // A skill goes with a comment (an action is a task of its own instead).
     else if (skill) message.skill = skill;
     if (references.length) message.references = references;
-    if (condition && !action) message.condition = condition;
     if (picture && action === "variants") message.picture = picture;
     if (level && action === "variants") message.level = level;
     // With an action or a skill, they go first, as a job of their own (see postComment).
@@ -758,7 +755,7 @@ export class PilotSession {
   private commentSet(element: Element, messages: ThreadMessage[], others: Element[], id?: string, session?: AgentSession): ChangeSet {
     // Attachments go by id (the hub adds where it saved them); their previews stay here. A message that only says
     // which edits went (before an agent's question about them, see ask) isn't said: the agent had those edits.
-    const thread = messages.filter((m) => !onlyEdits(m)).map(({ from, text, at, attachments, action, skill, references, props, condition, stopped, version, newValues }) => ({
+    const thread = messages.filter((m) => !onlyEdits(m)).map(({ from, text, at, attachments, action, skill, references, props, stopped, version, newValues }) => ({
       from,
       // Pilot's note, not the agent's words: what it means for the work.
       text: stopped ? STOPPED_FOR_AGENT : text,
@@ -768,7 +765,6 @@ export class PilotSession {
       ...(skill ? { skill } : {}),
       ...(references?.length ? { references } : {}),
       ...(props ? { props } : {}),
-      ...(condition ? { condition } : {}),
       ...(version ? { version } : {}),
       ...(newValues ? { newValues } : {}),
     }));

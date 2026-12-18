@@ -50,7 +50,7 @@ function changeSetOf(
     const { element, property, value, removal, widths, states, condition } = change;
     let edit = edits.get(element);
     if (!edit) {
-      edit = { target: element.isConnected ? describeElement(element) : change.target, changes: [] };
+      edit = element.isConnected ? { target: describeElement(element), changes: [] } : { target: change.target, changes: [], absent: true };
       edits.set(element, edit);
     }
     const name = attributeOf(property);

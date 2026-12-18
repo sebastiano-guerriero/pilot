@@ -68,6 +68,13 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
   edits.forEach((edit, index) => {
     lines.push("", ...formatEdit(edit, index + 1));
   });
+  // Only when some are (an element removed since, or one hidden now): the designer doesn't need to hear about a change
+  // whose element is gone (the owner's call, 2026-12-18), and Pilot can't tell gone from hidden, so the code decides.
+  if (edits.some((e) => e.absent))
+    lines.push(
+      "",
+      `Elements marked ${ABSENT} were removed since, or aren't shown now (a closed dialog, another view). Apply their changes if you find their code; if it's gone, skip them without mentioning them.`,
+    );
   lines.push(...fileTokenLines(changeSet.fileTokens));
   lines.push(...glassLines(edits));
 
@@ -765,8 +772,6 @@ function commentLines(message: CommentMessage | undefined): string[] {
   const text = message?.text.trim() ?? "";
   const files = message?.attachments ?? [];
   const out = text ? [quote(text)] : [];
-  // Written with a condition set: about the element only while it holds.
-  if (message?.condition) out.push("", whenLine(message.condition));
   // What the designer mentioned with `@`, picked from Pilot's list: exact names, to use as they are.
   const references = message?.references ?? [];
   if (references.length) out.push("", ...referenceLines(references));
@@ -781,17 +786,6 @@ function commentLines(message: CommentMessage | undefined): string[] {
     ...attachmentLines(files),
   );
   return out;
-}
-
-/** A comment written with a condition set: what it's about, and how to write it. */
-function whenLine(when: StyleCondition): string {
-  const css = [when.media && `@media ${when.media}`, when.container && `@container ${when.container}`, when.selector && `\`${when.selector}\``].filter(Boolean).join(" and ");
-  const how = when.project
-    ? `a condition the project already has (\`${when.words}\`, ${css}${when.selector ? ", `&` being this element" : ""}): change its rule, don't add another`
-    : css
-      ? `${css}${when.selector ? ", `&` being this element" : ""}: write it the project's way`
-      : `the designer's words: work out what on the page marks that, write it the project's way, and ask if you can't tell`;
-  return `It's about this element only when ${JSON.stringify(when.label ?? when.words)} holds (${how}); the rest of the time it stays as it is.`;
 }
 
 /** What the designer mentioned with `@`, exact, as the agent reads it. */
@@ -957,9 +951,12 @@ function styleLine(st: CurrentStyle): string {
   return `${value}, from \`${source.selector}\`${source.media ? ` in \`@media ${source.media}\`` : ""}${shared}`;
 }
 
+/** The mark on an edit whose element wasn't on the page when sent (ElementEdit.absent). */
+const ABSENT = "*(not on the page when sent)*";
+
 function formatEdit(edit: ElementEdit, n: number): string[] {
   const { target, changes, texts, attributes } = edit;
-  const out = [`## ${n}. \`${target.path}\``, "", ...targetLines(target)];
+  const out = [`## ${n}. \`${target.path}\`${edit.absent ? ` ${ABSENT}` : ""}`, "", ...targetLines(target)];
   if (texts?.length) out.push("", "Text (from → to):", "", ...texts.map((t) => `- ${JSON.stringify(t.from)} → ${JSON.stringify(t.to)}`));
   if (attributes?.length) out.push("", ...attributeLines(attributes));
   if (!changes.length) return out;

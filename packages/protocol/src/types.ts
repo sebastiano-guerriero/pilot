@@ -287,6 +287,11 @@ export interface ElementEdit {
   texts?: TextChange[];
   /** An image's new `src` or `alt` (see AttributeChange). */
   attributes?: AttributeChange[];
+  /**
+   * The element wasn't on the page when this was sent: removed, or not shown now (a closed dialog, another view).
+   * `target` is as it was when changed. The agent applies the changes if it finds its code, else skips them quietly.
+   */
+  absent?: true;
 }
 
 /**
@@ -495,8 +500,6 @@ export interface CommentMessage {
   references?: CommentReference[];
   /** The props the designer set on the instance, from the agent's `/props` list: where it's written, not in the component. */
   props?: { component: string; usedIn?: string; set: PropChange[] };
-  /** Written with a condition in the modifiers' pill (StyleCondition): the comment is about the element only when it holds. */
-  condition?: StyleCondition;
   /** pilot-variants: the version the edits sent with it are (`B · Brand halo`), picked from the agent's versions. */
   version?: string;
   /**

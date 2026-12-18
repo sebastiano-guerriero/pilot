@@ -165,7 +165,7 @@ For a condition no modifier lists, type `/` and describe it right there: "the pa
 - When the job comes back, the agent gives the condition a short name, which the pill and the `/` menu show from then on, and your edits show live when the condition holds.
 - If the agent can't tell what you mean, it asks you in the thread. A modifier only stays in the menu once the agent has written it as CSS; if it doesn't say how it wrote it (even after Pilot asks again), the job's notes tell you, and the modifier isn't kept.
 - CSS works too, with `&` for the element (`.card:hover &`): that one shows live right away.
-- A comment you write while a condition is in the pill is about that condition only: the comment box says so.
+- The pill is for your edits: a comment in the Chat tab isn't limited to it, even while it's on. Edits you made under a condition go with a comment under that condition, the comment itself about the element as a whole. To ask for something under a condition, say it in words.
 - The `/` menu also lists the conditions your code already has on the element (`group-hover/hero`, `.card:hover &`, `motion-reduce`), even when they don't hold right now. Pick one to see and edit its values.
 - Backspace at the start of the search removes it, like the other modifiers.
 
@@ -188,6 +188,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - While a job is on an element, it shows a **loader** on its corner; its tooltip says where the job stands. Hover the loader and click the × to **stop** the job.
 - A new change or comment on an element with a job on it **waits** ("Queued") and goes once that job is done, so two jobs never edit the same element at once.
 - **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once, with what Pilot found wrong (where the page's value comes from, a class that doesn't exist); after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
+- **Changes on an element that's no longer on the page** (removed since, or hidden for now, like inside a closed dialog) still go with Send: the agent applies them if it finds the element's code, and drops them without a word if it's gone. To drop them yourself first, right-click Send and choose **Discard**.
 - The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles. It keeps the units you typed (`200px` stays px in a project written in rem), unless a token has the same value: then it uses the token.
 - **Sounds**, if you want them: ask your agent to turn Pilot's sounds on, or add `sounds: true` where your app loads Pilot yourself ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play right away if they already played in that tab; otherwise, once you've clicked or typed on the page.
 

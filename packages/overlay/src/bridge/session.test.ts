@@ -371,7 +371,7 @@ describe("PilotSession", () => {
     el.append(title);
     const s = session();
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
-    const { thread } = s.comment(el, "more premium", [], "variants", [], [], false, undefined, undefined, undefined, undefined, "explore");
+    const { thread } = s.comment(el, "more premium", [], "variants", [], [], false, undefined, undefined, undefined, "explore");
     const posted = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string; level?: string; inside?: Array<{ n: number; in: number; target: { tag: string; text?: string } }> }; note: string } };
     expect([posted.changeSet.request.kind, posted.changeSet.note, posted.changeSet.request.level]).toEqual(["variants", "more premium", "explore"]);
     expect(posted.changeSet.request.inside).toEqual([expect.objectContaining({ n: 2, in: 1, target: expect.objectContaining({ tag: "h3", text: "Team" }) })]);
@@ -443,7 +443,7 @@ describe("PilotSession", () => {
     });
     const s = session(undefined, webFonts);
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
-    const { thread } = s.comment(el, "editorial", [], "variants", [], [], false, undefined, undefined, undefined, undefined, "explore");
+    const { thread } = s.comment(el, "editorial", [], "variants", [], [], false, undefined, undefined, undefined, "explore");
     const posted = posts.at(-1)?.body as { id: string };
     const variants = [
       {
@@ -587,7 +587,7 @@ describe("PilotSession", () => {
     const s = session();
     vi.spyOn((s as unknown as { bridge: { upload(): Promise<string> } }).bridge, "upload").mockResolvedValue("p1.png");
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
-    const { job: sent } = s.comment(el, "more premium", [], "variants", [], [], false, undefined, undefined, undefined, undefined, "explore");
+    const { job: sent } = s.comment(el, "more premium", [], "variants", [], [], false, undefined, undefined, undefined, "explore");
     const id = sent?.id as string;
     const variants = [{ name: "Airy", changes: [{ element: 1, property: "padding-top", value: "32px" }] }];
     hub().emit({ type: "look", requestId: "v1", jobId: id, looks: [{ element: 1, variant: 1 }, { element: 1 }, { element: 1, variant: 3 }], variants });

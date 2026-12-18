@@ -50,6 +50,17 @@ describe("formatPrompt", () => {
     expect(prompt).toContain('"only this one" for a comment or a task, "only the ones you changed" for their edits');
   });
 
+  it("an element not on the page when sent: marked, and the agent skips its changes quietly if its code is gone", () => {
+    const first = changeSet.edits[0] as ChangeSet["edits"][number];
+    const gone = { target: { ...first.target, path: "main > a.button", text: "Get started" }, changes: [{ property: "filter", from: "", to: "blur(4px)" }], absent: true as const };
+    const prompt = formatPrompt({ ...changeSet, edits: [first, gone] });
+    expect(prompt).toContain("## 2. `main > a.button` *(not on the page when sent)*");
+    expect(prompt).toContain("if it's gone, skip them without mentioning them.");
+    expect(prompt).not.toContain("## 1. `main > section.hero > h1` *(");
+    // Said only when some are.
+    expect(formatPrompt(changeSet)).not.toContain("not on the page when sent");
+  });
+
   it("asks for the glass script only when a change makes an element glass", () => {
     const glass = (changes: ChangeSet["edits"][number]["changes"]) => formatPrompt({ ...changeSet, edits: [{ target: changeSet.edits[0]!.target, changes }] });
     const set = glass([
@@ -241,17 +252,15 @@ describe("formatPrompt", () => {
     expect(prompt).not.toContain("Pilot read it");
   });
 
-  it("a comment written with a condition set: about the element only when it holds", () => {
-    const comment = (condition: object) =>
-      formatPrompt({
-        ...changeSet,
-        edits: [],
-        request: { kind: "comment", target: changeSet.edits[0]!.target, thread: [{ from: "designer", text: "Make it pop", at: "", condition }], breakpoints: [] },
-      } as never);
-    expect(comment({ words: "the card is hovered" })).toContain('It\'s about this element only when "the card is hovered" holds (the designer\'s words: work out what on the page marks that');
-    expect(comment({ words: "group-hover/hero", label: "group-hover/hero", selector: ".group\\/hero:hover &", project: true })).toContain(
-      "a condition the project already has (`group-hover/hero`",
-    );
+  it("a comment is never scoped to the Design panel's condition: only the edits under it are (the owner's call, 2026-12-18)", () => {
+    const prompt = formatPrompt({
+      ...changeSet,
+      edits: [{ target: changeSet.edits[0]!.target, changes: [{ property: "color", from: "", to: "red", condition: { words: "the card is hovered" } }] }],
+      request: { kind: "comment", target: changeSet.edits[0]!.target, thread: [{ from: "designer", text: "Make it pop", at: "" }], breakpoints: [] },
+    } as never);
+    expect(prompt).toContain("> Make it pop");
+    expect(prompt).toContain("| `color` | *not set* | `red` | base | the card is hovered |");
+    expect(prompt).not.toContain("about this element only when");
   });
 
   it("a condition the project already has: its rule changes, no other added", () => {
