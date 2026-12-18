@@ -271,6 +271,7 @@ export function Toolbar({
           <Tooltip
             text={comments.value.alert?.title ?? `${comments.value.count} ${comments.value.count === 1 ? "comment" : "comments"}`}
             detail={comments.value.alert?.detail ?? (onSolveAll && comments.value.count ? "Rt. click to solve all" : undefined)}
+            stacked={!!comments.value.alert}
             gap={TIP_GAP}
             // Clicked through, one comment after the next: its tooltip has said its piece (the owner's call, 2026-12-17).
             hideOnClick
@@ -305,6 +306,7 @@ export function Toolbar({
           <Tooltip
             text={doneOn === "send" ? doneText : (alerts.send?.title ?? (canSend ? action : idle))}
             detail={doneOn === "send" ? undefined : (alerts.send?.detail ?? (onDiscard && discardCount ? "Rt. click to discard" : undefined))}
+            stacked={doneOn !== "send" && !!alerts.send}
             gap={TIP_GAP}
             forceOpen={doneOn === "send"}
           >

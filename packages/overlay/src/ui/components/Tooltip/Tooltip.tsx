@@ -7,8 +7,10 @@ import { isZoomed, pointToScreen, screenRect, windowBox, zoomOf } from "../../..
 interface TooltipProps {
   /** What the tooltip says. Empty: it doesn't open (a trigger that only sometimes has one keeps its place in the tree). */
   text: string;
-  /** A second line, dimmed, under `text`: what to do about it ("Run npx usepilot in your project's folder"). */
+  /** Dimmed, after `text` on its line: a hint ("Rt. click to solve all"), or what to do about it (`stacked`). */
   detail?: string;
+  /** The `detail` on lines of its own, under `text` as a title: an error and what to do about it (a stuck message). */
+  stacked?: boolean;
   /** The trigger's keyboard shortcut, as it reads (`⌥C`, from `keyLabel()`): after `text`, dimmed. Not with a `detail`. */
   shortcut?: string;
   /** After `text`, dimmed, as a shortcut: what it stands for (a variable's value, `#ffffff`). Not with a `detail`. */
@@ -104,6 +106,7 @@ function fixedOrigin(bubble: HTMLElement): { left: number; top: number; width: n
 export function Tooltip({
   text,
   detail,
+  stacked = false,
   shortcut,
   aside,
   side = "top",
@@ -167,7 +170,7 @@ export function Tooltip({
   // Fading out, it keeps the words it showed: what the trigger says next isn't for a tooltip on
   // its way out (Send's "Sent" ending as the button empties would flash "Nothing to send", the
   // pointer long gone). Faded, it follows the trigger again.
-  const now = { text, detail, shortcut, aside };
+  const now = { text, detail, stacked, shortcut, aside };
   const said = useRef<typeof now | null>(null);
   const showing = useRef(shown);
   showing.current = shown;
@@ -212,7 +215,7 @@ export function Tooltip({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [shown, text, detail, side, align, gap]);
+  }, [shown, text, detail, stacked, side, align, gap]);
 
   // Something to say now, with the pointer already on the trigger (a field's
   // value just turned into math): it opens as if the pointer had just come.
@@ -275,7 +278,7 @@ export function Tooltip({
         data-open={shown || undefined}
         // Suspended (TooltipsOff: a right-click menu opened over it): gone at once, not fading over the menu.
         data-instant={instant || off || undefined}
-        data-detail={words.detail ? "" : undefined}
+        data-detail={words.detail ? (words.stacked ? "stacked" : "") : undefined}
         onTransitionEnd={() => {
           if (!showing.current) said.current = null;
         }}

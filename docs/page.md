@@ -207,6 +207,7 @@ Bringing an element into view (a row picked in the DOM tree, the jobs button, th
 [Tooltip](../packages/overlay/src/ui/components/Tooltip/Tooltip.tsx), Pilot's own. Use it rather than `title` anywhere in Pilot's UI.
 
 - Centered above its trigger (or below), scaled in from the side facing it.
+- **A hint on the same line, an error on two** (the owner's call, 2026-12-18): a dimmed hint ("Rt. click to solve all") follows the label on its line, as a shortcut does; an error (what's stuck, on the toolbar's buttons and on an element's loader) has its title on the first line and what to do, dimmed, under it (`stacked`).
 - **Over everything**: it opens in the browser's top layer (a manual popover, shown the first time it opens and left so, faded out when closed, so it still fades), so nothing of Pilot's covers it (the owner's call, 2026-12-10: the selection's actions and the comment box share Pilot's top layer, and the box, drawn after, covered Show in DOM's tooltip). A tooltip anywhere is above every panel.
 - **Delay**, as Base UI's tooltips do ([Tooltip/delay.ts](../packages/overlay/src/ui/components/Tooltip/delay.ts), shared by all): on hover the first one waits a moment; once one has shown, the next opens at once while one is open or closed only just now. Keyboard focus opens it at once.
 - **Moving between triggers has no transition:** a tooltip opened straight after another appears at once and tells the others (`switched()`), so the one left behind vanishes at once too, and sweeping along the toolbar doesn't lag.

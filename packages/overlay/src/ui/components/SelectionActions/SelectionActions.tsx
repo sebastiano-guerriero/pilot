@@ -186,6 +186,7 @@ export function SelectionActions({
             <Tooltip
               text={busy.stuck?.title ?? busy.about ?? "Cancel job"}
               detail={busy.stuck?.detail ?? (busy.about ? `${busy.status ?? busy.text} · Click to cancel` : undefined)}
+              stacked={!!busy.stuck}
               side={side}
               align={align}
             >
@@ -202,7 +203,7 @@ export function SelectionActions({
               </button>
             </Tooltip>
           ) : (
-            <Tooltip text={busy.stuck?.title ?? busy.about ?? busy.text} detail={busy.stuck?.detail ?? (busy.about ? busy.status : undefined)} side={side} align={align}>
+            <Tooltip text={busy.stuck?.title ?? busy.about ?? busy.text} detail={busy.stuck?.detail ?? (busy.about ? busy.status : undefined)} stacked={!!busy.stuck} side={side} align={align}>
               <span
                 class="action busy"
                 data-stuck={busy.stuck ? "" : undefined}

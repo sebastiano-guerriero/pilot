@@ -54,10 +54,10 @@
       scale 0.1s ease-in 40ms,
       visibility 0.1s 40ms;
 
-    /* A detail (an alert's what to do, a right-click's hint): on the title's line, after it,
-       dimmed, as a shortcut (the owner's call, 2026-12-17: single lines; before, a line of its
-       own). A long one wraps at 320px (an agent's error can be any length); as wide as its text
-       below that. */
+    /* A detail (a right-click's hint): on the title's line, after it, dimmed, as a shortcut (the
+       owner's call, 2026-12-17: single lines). An error's (stacked) goes under its title, below.
+       A long one wraps at 320px (an agent's error can be any length); as wide as its text below
+       that. */
     &[data-detail] {
       height: auto;
       width: max-content;
@@ -70,6 +70,21 @@
       & .detail {
         margin-left: 6px;
         color: var(--plt-color-contrast-low);
+      }
+    }
+
+    /* An error: its title on the first line, what to do about it dimmed under it (the owner's
+       call, 2026-12-18). */
+    &[data-detail="stacked"] {
+      padding-block: 6px;
+
+      & .title,
+      & .detail {
+        display: block;
+      }
+
+      & .detail {
+        margin-left: 0;
       }
     }
 

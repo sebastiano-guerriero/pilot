@@ -233,6 +233,9 @@ describe("Toolbar", () => {
     const alert = { title: "Pilot isn't running for this site", detail: "Run npx usepilot in your project's folder" };
     draw({ canSend: true, alerts: { send: alert, comment: alert }, onSend: () => (sent++, false) } as Partial<typeof props>);
     expect(tip(send())?.textContent).toBe("Pilot isn't running for this siteRun npx usepilot in your project's folder");
+    // An error: its title, then what to do under it (stacked); a hint stays on the title's line.
+    expect(tip(send())?.getAttribute("data-detail")).toBe("stacked");
+    expect(tip(container.querySelector('[aria-label^="Comments"]'))?.getAttribute("data-detail")).toBe("stacked");
     expect(send().querySelector(".copy-morph")).toBeNull();
     await act(async () => {
       send().click();
@@ -304,6 +307,7 @@ describe("Toolbar: right-click menus", () => {
     const onSolveAll = vi.fn();
     draw({ attention: 1, onSolveAll } as Partial<typeof props>);
     expect(tip(comments())?.textContent).toContain("Rt. click to solve all");
+    expect(tip(comments())?.getAttribute("data-detail")).toBe(""); // a hint: on the title's line
     rightClick(comments());
     expect(items()).toEqual(["Mark all as solved"]);
     expect(container.querySelector(".context-item svg")).not.toBeNull(); // the comment box's check
