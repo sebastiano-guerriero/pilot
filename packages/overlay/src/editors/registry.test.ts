@@ -267,6 +267,15 @@ describe("matchEditors: a group's name, from three letters, lists the group (the
     expect(ids("fects")).toEqual([]);
   });
 
+  it("a row its editor always shows isn't listed again: transition's duration, easing and delay; alone, it shows", () => {
+    const timings = ["transition-duration", "transition-timing-function", "transition-delay"];
+    for (const q of ["tr", "tra", "transition", "transition-d"]) {
+      const found = ids(q);
+      if (found.includes("transition")) expect(found.filter((id) => timings.includes(id)), q).toEqual([]);
+    }
+    expect(ids("duration")).toContain("transition-duration");
+  });
+
   it("only the editors the element gets (an image's src and alt only for an image)", () => {
     const notImage = editors.filter((e) => e.id !== "image-src" && e.id !== "image-alt");
     expect(matchEditors("image", notImage).map((e) => e.id)).toEqual(["background-image", "mask-image"]);

@@ -26,7 +26,7 @@ const SPRING_RANGE: [number, number] = [0, springPeak(MAX_BOUNCE)];
 import {
   formatShorthand,
   type Item,
-  NEW_DURATION,
+  newItem,
   parseEasing,
   parsePropertyName,
   parseShorthand,
@@ -133,8 +133,8 @@ function writeItems(props: PropertyEditorProps, items: Item[] | "none", gesture:
  * of their own, its embeds) are the longhands set on their own, empty until
  * used: set, a row applies to every transition, over the panels' (CSS reads
  * the longhand after the shorthand; the panel says so). The two never edit
- * each other. A new transition gets Tailwind's 150ms when no duration row is
- * set: without one, nothing animates.
+ * each other. A new transition gets the last one's duration and easing (newItem()); the
+ * first, Tailwind's 150ms when no duration row is set: without one, nothing animates.
  */
 function TransitionEditor(props: PropertyEditorProps) {
   const mixed = isMixed(props, SHORTHAND) || isMixed(props, PROPERTY);
@@ -145,7 +145,7 @@ function TransitionEditor(props: PropertyEditorProps) {
 
   const add = () => {
     const name = TRANSITION_PROPERTIES.find((p) => p !== "all" && !list.some((i) => i.name === p)) ?? "all";
-    write([...list, { name, duration: row("transition-duration") ? "" : NEW_DURATION, easing: "", delay: "", behavior: "" }]);
+    write([...list, newItem(list, name, !!row("transition-duration"))]);
     setOpen(list.length);
   };
   const remove = (i: number) => {

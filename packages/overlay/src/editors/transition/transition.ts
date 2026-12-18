@@ -22,6 +22,19 @@ export type Timing = (typeof TIMINGS)[number];
 export const NEW_DURATION = "150ms";
 
 /**
+ * A transition added to `list`, for property `name`: the last one's duration and easing, so what's added moves
+ * with what's there (the owner's call, 2026-12-18: an opacity added after `translate 300ms` got 150ms). Not its
+ * delay (no delay of its own: a delay staggers one transition after another) nor its behavior (`allow-discrete`,
+ * its property's). The first, or after one with no duration: NEW_DURATION, none when a duration row is set (it
+ * applies to every transition).
+ */
+export function newItem(list: readonly Item[], name: string, durationRow: boolean): Item {
+  const last = list.at(-1);
+  const duration = last?.duration || (durationRow ? "" : NEW_DURATION);
+  return { name, duration, easing: last?.easing ?? "", delay: "", behavior: "" };
+}
+
+/**
  * The property select's options, in menu order (then custom and none): what's
  * commonly animated, all first. Any other property is custom.
  */

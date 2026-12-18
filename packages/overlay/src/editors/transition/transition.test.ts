@@ -1,6 +1,6 @@
 import { GLASS_SETTINGS } from "../glass/glass.ts";
 import { describe, expect, it } from "vitest";
-import { formatShorthand, parseEasing, parsePropertyName, parseShorthand, parseTime, parseTransitionProperty, stepTime } from "./transition.ts";
+import { formatShorthand, newItem, parseEasing, parsePropertyName, parseShorthand, parseTime, parseTransitionProperty, stepTime } from "./transition.ts";
 
 describe("transition's lists", () => {
   it("reads the properties as chips: none on its own, nothing set as null", () => {
@@ -72,5 +72,25 @@ describe("glass in the property select", () => {
     expect(parseShorthand("--glass-angle 300ms")).toEqual([{ name: "--glass-angle", duration: "300ms", easing: "", delay: "", behavior: "" }]);
     const uneven = GLASS_SETTINGS.map((s, i) => `${s.property} ${i ? 300 : 200}ms`).join(", ");
     expect((parseShorthand(uneven) as unknown[]).length).toBe(GLASS_SETTINGS.length);
+  });
+});
+
+describe("a transition added", () => {
+  const item = (name: string, duration: string, easing = "", delay = "") => ({ name, duration, easing, delay, behavior: "" });
+
+  it("takes the last one's duration and easing, not its delay", () => {
+    expect(newItem([item("opacity", "150ms"), item("translate", "300ms", "ease-out", "50ms")], "scale", false)).toEqual(
+      item("scale", "300ms", "ease-out"),
+    );
+  });
+
+  it("the first: Tailwind's 150ms, none under a duration row; after one with no duration, the same", () => {
+    expect(newItem([], "opacity", false)).toEqual(item("opacity", "150ms"));
+    expect(newItem([], "opacity", true)).toEqual(item("opacity", ""));
+    expect(newItem([item("opacity", "", "ease-in")], "scale", false)).toEqual(item("scale", "150ms", "ease-in"));
+  });
+
+  it("not the last one's behavior: allow-discrete is its property's", () => {
+    expect(newItem([{ ...item("display", "200ms"), behavior: "allow-discrete" }], "opacity", false).behavior).toBe("");
   });
 });

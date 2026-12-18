@@ -691,7 +691,7 @@ export function PropertyDialog({
         >
           <Icon name="grip" />
         </div>
-        <PanelFrame active="design" onTab={onTab}>
+        <PanelFrame active="design" onTab={onTab} onClose={onClose}>
           <PropertySearch
             value={query}
             onChange={setQuery}

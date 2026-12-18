@@ -899,7 +899,7 @@ export function CommentWidget({
         >
           <Icon name="grip" />
         </div>
-        <PanelFrame active="chat" onTab={onTab}>
+        <PanelFrame active="chat" onTab={onTab} onClose={onClose}>
             {dropping && (
               <div class="drop-overlay" aria-hidden="true">
                 <Icon name="attach-add" />

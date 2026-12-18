@@ -267,9 +267,20 @@ export function matchEditors(query: string, list: PropertyEditor[] = editors): P
     const found = byName(query, list);
     const named = found.filter((e) => e.id === query.trim().toLowerCase());
     const listed = group.flatMap((id) => list.filter((e) => e.id === id && !named.includes(e)));
-    return [...named, ...listed, ...found.filter((e) => !named.includes(e) && !listed.includes(e))];
+    return withoutHeld([...named, ...listed, ...found.filter((e) => !named.includes(e) && !listed.includes(e))]);
   }
-  return byName(query, list);
+  return withoutHeld(byName(query, list));
+}
+
+/**
+ * Found with an editor that always shows it as a row of its own (`listsEmbeds`: transition's duration, easing and
+ * delay), a row isn't listed again on its own, as the empty search's list doesn't (the owner's report, 2026-12-18:
+ * `tr` and `transition` showed them twice, under the chips and after). Found alone (`duration`), it shows alone.
+ * Not display's rows: display shows them only for some of its values (gap under grid).
+ */
+function withoutHeld(found: PropertyEditor[]): PropertyEditor[] {
+  const held = new Set(found.filter((e) => e.listsEmbeds).flatMap((e) => e.embeds ?? []));
+  return found.filter((e) => !held.has(e));
 }
 
 /** The editors `query` finds by their names (matchEditors, without the groups). */
