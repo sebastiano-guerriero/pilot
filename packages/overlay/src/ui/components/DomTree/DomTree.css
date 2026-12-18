@@ -21,8 +21,20 @@
     flex-direction: column;
     border-radius: 12px;
     background: var(--plt-color-background);
-    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.15), var(--plt-shadow-lg);
+    box-shadow: var(--plt-shadow-lg);
     overflow: hidden;
+  }
+
+  /* The ring, over everything in the panel: the bottom fade sits inside the rounded corners (only 4px above the
+     edge), and drawn under it, the ring's curve was painted over there. */
+  :scope::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.15);
+    pointer-events: none;
   }
 
   /* The drag strip: 12px along the top edge, over the header's empty top,
@@ -187,9 +199,9 @@
      so nothing fades while the list doesn't scroll. */
   .fade {
     position: absolute;
-    /* 1px in from each side: the panel's inset ring stays drawn over. */
-    left: 1px;
-    right: 1px;
+    /* The panel's ring is drawn over it (:scope::after). */
+    left: 0;
+    right: 0;
     pointer-events: none;
   }
 
