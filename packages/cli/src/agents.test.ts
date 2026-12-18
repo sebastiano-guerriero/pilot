@@ -52,6 +52,20 @@ describe("reading a run's output", () => {
     });
   });
 
+  it("an expired sign-in is an error, not a reply (Claude Code prints it as a message too)", () => {
+    // Claude Code, its login expired (2026-12-18), trimmed.
+    const expired = [
+      '{"type":"system","subtype":"init","session_id":"9cc19a75-fc73-4ea6-92a9-036dfefafd60"}',
+      '{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again."}]},"error":"authentication_failed","session_id":"9cc19a75-fc73-4ea6-92a9-036dfefafd60"}',
+      '{"type":"result","subtype":"success","is_error":true,"result":"Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again.","session_id":"9cc19a75-fc73-4ea6-92a9-036dfefafd60"}',
+    ].join("\n");
+    for (const agent of [AGENTS.claude, AGENTS.cursor]) {
+      const run = agent.parse(expired);
+      expect(run.reply).toBeUndefined();
+      expect(run.error).toMatch(/^Failed to authenticate/);
+    }
+  });
+
   it("says what went wrong", () => {
     expect(AGENTS.claude.parse('{"type":"result","is_error":true,"result":"Not logged in · Please run /login","session_id":"x"}').error).toMatch(/Not logged in/);
     expect(AGENTS.codex.parse('{"type":"turn.failed","error":{"message":"stream disconnected"}}').error).toBe("stream disconnected");

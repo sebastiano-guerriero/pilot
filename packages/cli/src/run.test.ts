@@ -24,7 +24,7 @@ const changeSet = (id: string, extra: Partial<ChangeSet> = {}): ChangeSet => ({
  * A stand-in for Claude Code's command-line tool: logs each run (its
  * arguments and the prompt from stdin) and prints a stream like the real one.
  * The prompt steers it: FAIL fails every run, FAIL_ONCE the first, SLOW never
- * ends, NOT_SIGNED_IN says so, ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown),
+ * ends, NOT_SIGNED_IN says so, EXPIRED as Claude Code does when its sign-in expired (a message, then the error), ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown),
  * LOOK_VERSIONS proposes a version and asks to see it.
  */
 const FAKE = `#!/usr/bin/env node
@@ -39,6 +39,10 @@ process.stdin.on("end", () => {
   const session = resume || "aaaaaaaa-0000-0000-0000-00000000000" + runs;
   const say = (o) => console.log(JSON.stringify({ ...o, session_id: session }));
   if (prompt.includes("SLOW")) return setTimeout(() => {}, 60000);
+  if (prompt.includes("EXPIRED")) {
+    say({ type: "assistant", error: "authentication_failed", message: { model: "<synthetic>", content: [{ type: "text", text: "Failed to authenticate: this login reached its time limit." }] } });
+    return say({ type: "result", is_error: true, result: "Failed to authenticate: this login reached its time limit." });
+  }
   if (prompt.includes("NOT_SIGNED_IN")) return say({ type: "result", is_error: true, result: "Not logged in · Please run /login" });
   if (prompt.includes("FAIL") && !(prompt.includes("FAIL_ONCE") && runs > 1)) { process.stderr.write("boom"); process.exit(1); }
   say({ type: "system", subtype: "init" });
@@ -365,6 +369,13 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     expect(page.job("s1")?.error).toEqual({ title: "Claude Code isn't signed in", detail: "Run claude auth login in a terminal, then send again." });
     // No second try: it can't work until the designer signs in.
     expect(runs()).toHaveLength(1);
+
+    // Its sign-in expired: the error it also prints as a message is never the agent's reply.
+    await page.post("/jobs", { id: "s2", changeSet: changeSet("s2", { note: "EXPIRED" }) });
+    await until(() => page.job("s2")?.status === "done");
+    expect(page.job("s2")?.error?.title).toBe("Claude Code isn't signed in");
+    expect(page.job("s2")?.notes).toBeUndefined();
+    expect(runs()).toHaveLength(2);
   });
 
   it("stops a run when the designer takes the job back", async () => {
@@ -562,6 +573,10 @@ describe("a run's reply", () => {
 
   it("explains a failed run", () => {
     expect(errorFor(AGENTS.codex, "401 Unauthorized").title).toBe("Codex isn't signed in");
+    // A sign-in that expired, in the agents' words.
+    for (const said of ["Your access token could not be refreshed. Please log out and sign in again.", "Session expired", "Your login has expired"]) {
+      expect(errorFor(AGENTS.codex, said).title).toBe("Codex isn't signed in");
+    }
     expect(errorFor(AGENTS.cursor, "stream disconnected").detail).toMatch(/^stream disconnected/);
     // The agent's own error, not the generic line before it.
     expect(errorFor(AGENTS.cursor, "The agent printed nothing.\nerror: unknown option '--trust'").detail).toMatch(/^error: unknown option '--trust'/);

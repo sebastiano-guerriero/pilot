@@ -144,7 +144,12 @@ function parseStream(stdout: string): RunOutput {
     if (typeof event.session_id === "string") session = event.session_id;
     if (event.type === "assistant") {
       const text = textOf(event.message);
-      if (text.trim()) reply = text.trim();
+      // An error dressed as a message (Claude Code's expired sign-in: `error` set, its model `<synthetic>`): the
+      // run's error, never the agent's reply.
+      const model = (event.message as { model?: unknown } | undefined)?.model;
+      if (event.error || model === "<synthetic>") {
+        if (text.trim()) error = text.trim();
+      } else if (text.trim()) reply = text.trim();
     }
     if (event.type === "result") {
       if (event.is_error) error = String(event.result ?? event.error ?? "The agent stopped with an error.");

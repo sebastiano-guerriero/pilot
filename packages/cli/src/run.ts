@@ -568,6 +568,9 @@ async function runAgent(
     ...(options.onOutput ? { onStdout: options.onOutput } : {}),
   });
   const parsed = cli.parse(run.stdout);
+  // Signed out (or its sign-in expired), whatever the agent printed besides: no reply, so the page says to sign in
+  // rather than showing the error as the agent's answer (Claude Code prints it as a message too, 2026-12-18).
+  if (signInProblem(parsed.error)) delete parsed.reply;
   if (!parsed.reply && !parsed.error) parsed.error = run.stderr.trim().split("\n").slice(-3).join("\n") || `exit code ${run.code}`;
   if (!parsed.reply && run.stderr && !parsed.error?.includes(run.stderr.trim().slice(0, 40))) parsed.error = `${parsed.error}\n${run.stderr.trim().slice(-500)}`;
   // Nothing on either stream: the exit code is all there is to say.
@@ -666,8 +669,12 @@ async function whileActive<T>(active: () => void, promise: Promise<T>): Promise<
   }
 }
 
+/** A run's error that means the agent isn't signed in, or its sign-in expired: every agent's wording. */
 function signInProblem(error: string | undefined): boolean {
-  return !!error && /not (logged|signed) in|log ?in required|please (run )?\/?login|authenticat|unauthori[sz]ed|\b401\b|api key/i.test(error);
+  return (
+    !!error &&
+    /not (logged|signed) in|log ?in required|please (run )?\/?login|authenticat|unauthori[sz]ed|\b401\b|api key|(sign|log) ?in again|(login|session|token) (has )?expired|expired (login|session|token)|refresh token/i.test(error)
+  );
 }
 
 /**

@@ -283,7 +283,7 @@ describe("Toolbar: right-click menus", () => {
   it("Send's: Discard, with how many; picked, the changes are discarded", () => {
     const onDiscard = vi.fn();
     draw({ canSend: true, sendCount: 2, discardCount: 3, onDiscard } as Partial<typeof props>);
-    expect(tip(send())?.textContent).toContain("Right-click to discard");
+    expect(tip(send())?.textContent).toContain("Rt. click to discard");
     rightClick(send());
     expect(items()).toEqual(["Discard changes"]);
     act(() => (container.querySelector(".context-item") as HTMLElement).click());
@@ -303,7 +303,7 @@ describe("Toolbar: right-click menus", () => {
   it("the comments button's: Mark all as solved, with how many", () => {
     const onSolveAll = vi.fn();
     draw({ attention: 1, onSolveAll } as Partial<typeof props>);
-    expect(tip(comments())?.textContent).toContain("Right-click to solve all");
+    expect(tip(comments())?.textContent).toContain("Rt. click to solve all");
     rightClick(comments());
     expect(items()).toEqual(["Mark all as solved"]);
     expect(container.querySelector(".context-item svg")).not.toBeNull(); // the comment box's check
