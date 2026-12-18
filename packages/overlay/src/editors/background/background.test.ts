@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, NEW_NOISE, noiseOf, noiseUrl, parseBackground, placeStop, withStop } from "./background.ts";
+import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, NEW_NOISE, NEW_STOPS, noiseOf, noiseUrl, parseBackground, placeStop, withStop } from "./background.ts";
 
 /** The layers of a value that has some (not none, not nothing). */
 const layersOf = (value: string): BgLayer[] => {
@@ -222,5 +222,36 @@ describe("noise", () => {
     const octaves = noiseUrl(NEW_NOISE).replace("stitchTiles", "numOctaves='3' stitchTiles");
     expect(noiseOf(octaves)).toBeNull();
     expect(parseBackground(`url("${octaves}")`)).toEqual([{ type: "image", url: octaves }]);
+  });
+});
+
+describe("an eased gradient", () => {
+  it("is written with the easing's stops between the designer's, mixed in its space, and reads back as them and the easing", () => {
+    for (const layer of [
+      { type: "linear-gradient", direction: "to right", angle: "", stops: NEW_STOPS, space: "", hue: "", easing: "cubic-bezier(0.42, 0, 0.58, 1)" },
+      { type: "linear-gradient", direction: "to bottom", angle: "", stops: [{ color: "oklch(0.7 0.2 20)", position: "" }, { color: "#2563eb", position: "80%" }], space: "", hue: "", easing: "cubic-bezier(0, 0, 0.58, 1)" },
+      { type: "radial-gradient", at: "top", stops: [{ color: "red", position: "" }, { color: "white", position: "" }, { color: "blue", position: "" }], space: "oklch", hue: "longer", easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
+    ] as BgLayer[]) {
+      const value = formatBackground([layer]);
+      expect(value).toContain("color-mix(");
+      expect(parseBackground(value), value).toEqual([layer]);
+    }
+  });
+
+  it("mixes in sRGB with the browser's legacy colors and no space named, in oklab with any other, as CSS blends them", () => {
+    expect(formatBackground([{ type: "linear-gradient", direction: "to right", angle: "", stops: NEW_STOPS, space: "", hue: "", easing: "cubic-bezier(0.42, 0, 1, 1)" }])).toContain(
+      "color-mix(in srgb, #ffffff ",
+    );
+    expect(
+      formatBackground([
+        { type: "linear-gradient", direction: "to right", angle: "", stops: [{ color: "oklch(0 0 0)", position: "" }, NEW_STOPS[1]!], space: "", hue: "", easing: "cubic-bezier(0.42, 0, 1, 1)" },
+      ]),
+    ).toContain("color-mix(in oklab, #ffffff ");
+  });
+
+  it("linear writes the stops as they are; another type keeps the easing", () => {
+    const layer: BgLayer = { type: "linear-gradient", direction: "to right", angle: "", stops: NEW_STOPS, space: "", hue: "", easing: "cubic-bezier(0.42, 0, 1, 1)" };
+    expect(formatBackground([{ ...layer, easing: "linear" }])).toBe("linear-gradient(to right, #000000, #ffffff)");
+    expect(asType(layer, "radial-gradient")).toMatchObject({ easing: "cubic-bezier(0.42, 0, 1, 1)" });
   });
 });

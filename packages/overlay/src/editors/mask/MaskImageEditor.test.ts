@@ -295,3 +295,48 @@ describe("mask: from-opacity and to-opacity", () => {
     expect((container.querySelector('input[aria-label="mask to opacity"]') as HTMLInputElement).value).toBe("100%");
   });
 });
+
+describe("mask: easing", () => {
+  const pick = (label: string, name: string) => {
+    act(() => (container.querySelector(`[role="combobox"][aria-label="${label}"]`) as HTMLButtonElement).click());
+    const option = [...container.querySelectorAll('[role="option"]')].find((o) => o.querySelector(".label")?.firstChild?.textContent === name);
+    act(() => (option as HTMLElement).click());
+  };
+
+  it("linear with none set: the two stops, no graph; eased, the stops in between are written on sine in-out and only the easing shows", () => {
+    mount();
+    add();
+    const select = () => container.querySelector('[role="combobox"][aria-label="mask easing"]');
+    expect(select()?.textContent).toContain("linear");
+    expect(container.querySelector('[aria-label="mask easing curve"]')).toBeNull();
+    pick("mask easing", "eased");
+    expect(declared["mask-image"]?.startsWith("linear-gradient(to bottom, black, rgb(0 0 0 / 0.98) 9.03%, ")).toBe(true);
+    expect(declared["mask-image"]?.endsWith(", transparent)")).toBe(true);
+    expect(select()?.textContent).toContain("eased");
+    expect(container.querySelector('[aria-label="mask easing curve"]')).not.toBeNull();
+    // From and to still show what the designer set: empty, at their defaults.
+    expect((container.querySelector('input[aria-label="mask from"]') as HTMLInputElement).value).toBe("");
+    expect((container.querySelector('input[aria-label="mask to"]') as HTMLInputElement).value).toBe("");
+    expect(chips()).toEqual(["linear"]);
+    pick("mask easing", "linear");
+    expect(declared["mask-image"]).toBe("linear-gradient(to bottom, black, transparent)");
+    expect(container.querySelector('[aria-label="mask easing curve"]')).toBeNull();
+  });
+
+  it("the curve's numbers typed shape it, still eased, its y held to 0–1", () => {
+    mount();
+    add();
+    pick("mask easing", "eased");
+    const input = container.querySelector('input[aria-label="mask easing curve numbers"]') as HTMLInputElement;
+    act(() => input.focus());
+    act(() => {
+      input.value = "0.65, -0.5, 0.35, 1.4";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(container.querySelector('[role="combobox"][aria-label="mask easing"]')?.textContent).toContain("eased");
+    expect((container.querySelector('input[aria-label="mask easing curve numbers"]') as HTMLInputElement).value).toBe("0.65, 0, 0.35, 1");
+  });
+});

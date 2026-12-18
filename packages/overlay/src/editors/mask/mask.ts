@@ -1,6 +1,7 @@
 import { splitTopLevel } from "../../dom/declared.ts";
 import { parseLayer as parseBgLayer, urlText } from "../background/background.ts";
 import { optionList, optionsOf } from "../background/layers.ts";
+import { easedSamples, fitEasing, gradientCurve, positionAt, progressOf } from "../gradient-easing/easing.ts";
 
 /**
  * mask-image as masks the panel edits, and back (MaskImageEditor). The
@@ -53,9 +54,17 @@ export interface StopOpacities {
   toOpacity?: string;
 }
 
+/**
+ * How the fade goes from its from to its to: an easing (`ease-in-out`, a `cubic-bezier(…)`), written as the stops
+ * it samples (gradient-easing/easing.ts); left out for linear, the fade as CSS draws it, two stops.
+ */
+export interface FadeEasing {
+  easing?: string;
+}
+
 export type Mask =
-  | ({ type: "linear"; direction: Direction; angle: string; from: string; to: string } & StopOpacities)
-  | ({ type: "radial"; at: Position; from: string; to: string } & StopOpacities)
+  | ({ type: "linear"; direction: Direction; angle: string; from: string; to: string } & StopOpacities & FadeEasing)
+  | ({ type: "radial"; at: Position; from: string; to: string } & StopOpacities & FadeEasing)
   | ({ type: "image"; url: string } & ImageOptions)
   | { type: BoxMaskType }
   | { type: "custom"; text: string };
@@ -166,7 +175,7 @@ const OPPOSITE: Record<string, [string, Direction]> = {
 
 function axisOf(a: Mask, b: Mask): Direction | null {
   if (a.type !== "linear" || b.type !== "linear" || a.from !== b.from || a.to !== b.to) return null;
-  if (a.fromOpacity !== b.fromOpacity || a.toOpacity !== b.toOpacity) return null;
+  if (a.fromOpacity !== b.fromOpacity || a.toOpacity !== b.toOpacity || a.easing !== b.easing) return null;
   const pair = OPPOSITE[a.direction];
   return pair && pair[0] === b.direction ? pair[1] : null;
 }
@@ -202,11 +211,9 @@ function parseLayer(layer: string): Mask | null {
   const m = /^(linear|radial)-gradient\((.*)\)$/is.exec(layer);
   if (!m) return null;
   const args = splitTopLevel(m[2] as string, ",").map((a) => a.trim().replace(/\s+/g, " "));
-  const stops = args.slice(-2);
-  const lead = args.slice(0, -2);
-  if (stops.length !== 2 || lead.length > 1) return null;
-  const [start, end] = stops.map((s) => splitTopLevel(s, " ")) as [string[], string[]];
-  if (start.length > 2 || end.length > 2) return null;
+  const fade = args.length > 3 ? easedFade(args) : twoStops(args);
+  if (!fade) return null;
+  const { lead, start, end, easing } = fade;
   const startOpacity = opacityOf(start[0] ?? "");
   const endOpacity = opacityOf(end[0] ?? "");
   if (startOpacity === null || endOpacity === null) return null;
@@ -215,9 +222,10 @@ function parseLayer(layer: string): Mask | null {
   const from = start[1] ?? "";
   const to = end[1] ?? "";
   // The opacities that aren't the usual, kept on the mask (StopOpacities).
-  const opacities: StopOpacities = {
+  const opacities: StopOpacities & FadeEasing = {
     ...(startOpacity !== "100%" ? { fromOpacity: startOpacity } : {}),
     ...(endOpacity !== "0%" ? { toOpacity: endOpacity } : {}),
+    ...(easing ? { easing } : {}),
   };
   const first = lead[0]?.toLowerCase();
   if (m[1]?.toLowerCase() === "linear") {
@@ -231,6 +239,55 @@ function parseLayer(layer: string): Mask | null {
   const at = /^at (.+)$/.exec(first);
   const position = at ? normalizePosition(at[1] as string) : null;
   return position ? { type: "radial", at: position, from, to, ...opacities } : null;
+}
+
+interface Fade {
+  /** The direction or position before the stops, if any. */
+  lead: string[];
+  /** The first and last stops, as their words: a color and its position, if it has one. */
+  start: string[];
+  end: string[];
+  easing?: string;
+}
+
+/** A gradient's two stops, after a direction or position, if any. */
+function twoStops(args: string[]): Fade | null {
+  const stops = args.slice(-2);
+  const lead = args.slice(0, -2);
+  if (stops.length !== 2 || lead.length > 1) return null;
+  const [start, end] = stops.map((s) => splitTopLevel(s, " ")) as [string[], string[]];
+  if (start.length > 2 || end.length > 2) return null;
+  return { lead, start, end };
+}
+
+/**
+ * An eased fade: stops that sample an easing between the first and the last (as `stops` writes them), each black
+ * or white at an opacity, those in between with a position. Its two ends and the easing; null for stops on no
+ * curve (a custom mask).
+ */
+function easedFade(args: string[]): Fade | null {
+  const lead = opacityOf(splitTopLevel(args[0] as string, " ")[0] ?? "") === null ? args.slice(0, 1) : [];
+  const words = args.slice(lead.length).map((s) => splitTopLevel(s, " "));
+  if (words.some((w) => w.length > 2)) return null;
+  const opacities = words.map((w) => opacityOf(w[0] ?? ""));
+  if (opacities.some((o) => o === null)) return null;
+  const alphas = opacities.map((o) => Number((o as string).slice(0, -1)));
+  const last = words.length - 1;
+  const start = words[0] as string[];
+  const end = words[last] as string[];
+  const span = (alphas[last] as number) - (alphas[0] as number);
+  if (!span) return null;
+  const from = start[1] || "0%";
+  const to = end[1] || "100%";
+  const points: Array<[number, number]> = [];
+  for (let i = 0; i <= last; i++) {
+    const x = i === 0 ? 0 : i === last ? 1 : progressOf(words[i]?.[1] ?? "", from, to);
+    if (x === null) return null;
+    points.push([x, ((alphas[i] as number) - (alphas[0] as number)) / span]);
+  }
+  const easing = fitEasing(points);
+  if (!easing) return null;
+  return { lead, start, end, ...(easing !== "linear" ? { easing } : {}) };
 }
 
 /** `to right top` as the list names it (`to top right`); null for anything else. */
@@ -255,9 +312,27 @@ function normalizePosition(text: string): Position | null {
   return [vertical, horizontal].filter(Boolean).join(" ") as Position;
 }
 
-/** The fade's stops: opaque at `from`, clear at `to` (none: the gradient's own ends), or as opaque as each says. */
-function stops(from: string, to: string, { fromOpacity, toOpacity }: StopOpacities = {}): string {
-  return `${stopColor(fromOpacity, "black")}${from ? ` ${from}` : ""}, ${stopColor(toOpacity, "transparent")}${to ? ` ${to}` : ""}`;
+/**
+ * The fade's stops: opaque at `from`, clear at `to` (none: the gradient's own ends), or as opaque as each says.
+ * Eased, the stops in between too: the easing sampled, each at its x between from and to, its opacity at its y.
+ */
+function stops(from: string, to: string, { fromOpacity, toOpacity, easing }: StopOpacities & FadeEasing = {}): string {
+  const first = `${stopColor(fromOpacity, "black")}${from ? ` ${from}` : ""}`;
+  const last = `${stopColor(toOpacity, "transparent")}${to ? ` ${to}` : ""}`;
+  const curve = gradientCurve(easing);
+  if (!curve) return `${first}, ${last}`;
+  const alpha = (opacity: string | undefined, usual: number) => (opacity ? Number(opacity.slice(0, -1)) : usual) / 100;
+  const a = alpha(fromOpacity, 100);
+  const b = alpha(toOpacity, 0);
+  // Ends as opaque as each other: nothing changes, nothing to ease.
+  if (a === b) return `${first}, ${last}`;
+  const samples = easedSamples(curve);
+  const between = samples.slice(1, -1).map(([x, y]) => {
+    const opacity = Number((a + (b - a) * y).toFixed(3));
+    const color = opacity >= 1 ? "black" : opacity <= 0 ? "transparent" : `rgb(0 0 0 / ${opacity})`;
+    return `${color} ${positionAt(from || "0%", to || "100%", x)}`;
+  });
+  return [first, ...between, last].join(", ");
 }
 
 /** A mask's CSS: one layer, or two for both edges of an axis (as Tailwind's mask-x). */

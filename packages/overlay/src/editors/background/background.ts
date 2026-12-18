@@ -1,4 +1,5 @@
 import { splitTopLevel } from "../../dom/declared.ts";
+import { easedColorStops, easingOfStops } from "../gradient-easing/easing.ts";
 import { POSITIONS, type Position } from "../mask/mask.ts";
 
 /**
@@ -65,11 +66,20 @@ export interface Noise {
   saturation: number;
 }
 
+/**
+ * How a gradient goes from each stop to the next: an easing (`ease-in-out`, a `cubic-bezier(…)`), written as the
+ * stops it samples between them (gradient-easing/easing.ts), never shown; left out for linear, the gradient as CSS
+ * draws it.
+ */
+export interface GradientEasing {
+  easing?: string;
+}
+
 export type BgLayer =
   | { type: "image"; url: string }
   | ({ type: "noise" } & Noise)
-  | ({ type: "linear-gradient"; direction: BgDirection; angle: string; stops: Stop[] } & Blend)
-  | ({ type: "radial-gradient"; at: Position; stops: Stop[] } & Blend)
+  | ({ type: "linear-gradient"; direction: BgDirection; angle: string; stops: Stop[] } & Blend & GradientEasing)
+  | ({ type: "radial-gradient"; at: Position; stops: Stop[] } & Blend & GradientEasing)
   | { type: "custom"; text: string };
 
 /** A new gradient's stops: black to white, spread by the browser. */
@@ -174,13 +184,16 @@ export function parseLayer(layer: string): BgLayer | null {
   const stops = (lead ? args.slice(1) : args).map(parseStop);
   // Two stops at least, each a color with one position at most (no hints, no double positions).
   if (stops.length < 2 || stops.some((s) => !s)) return null;
-  const parsed = stops as Stop[];
   const how: Blend = { space: blend?.space ?? "", hue: blend?.hue ?? "" };
+  // Eased: the designer's stops and the easing, the stops sampled between them left out.
+  const eased = easingOfStops(stops as Stop[], mixSpace(how, stops as Stop[]));
+  const parsed = eased?.stops ?? (stops as Stop[]);
+  const ease: GradientEasing = eased ? { easing: eased.easing } : {};
   if (linear) {
     const line = lead && "direction" in lead ? lead : { direction: "to bottom" as const, angle: "" };
-    return { type: "linear-gradient", ...line, stops: parsed, ...how };
+    return { type: "linear-gradient", ...line, stops: parsed, ...how, ...ease };
   }
-  return { type: "radial-gradient", at: lead && "at" in lead ? lead.at : "center", stops: parsed, ...how };
+  return { type: "radial-gradient", at: lead && "at" in lead ? lead.at : "center", stops: parsed, ...how, ...ease };
 }
 
 /**
@@ -209,6 +222,20 @@ export function blendOf(part: string): (Blend & { rest: string }) | null | undef
 export function blendText({ space, hue }: Blend): string {
   if (!space) return "";
   return ` in ${space}${hue && POLAR.includes(space) ? ` ${hue} hue` : ""}`;
+}
+
+/** Colors CSS blends in sRGB when a gradient names no space; any other makes it oklab (CSS Images 4). */
+const LEGACY = /^(#|rgba?\(|hsla?\(|[a-z]+$|var\()/i;
+
+/**
+ * The space an eased gradient's stops are mixed in, as color-mix() names it: the gradient's own (`in oklch longer
+ * hue`), else the one CSS blends it in, so the stops in between look as the gradient would.
+ */
+export function mixSpace(blend: Blend, stops: readonly Stop[]): string {
+  if (blend.space) return blendText(blend).trim();
+  // The designer's stops: those an easing wrote between them are color-mix()es of them.
+  const own = stops.filter((s) => !/^color-mix\(/i.test(s.color.trim()));
+  return own.every((s) => LEGACY.test(s.color.trim())) ? "in srgb" : "in oklab";
 }
 
 /** A stop as `color [position]`; null for anything else (a hint, two positions). */
@@ -275,7 +302,7 @@ export function layerText(layer: BgLayer): string {
   if (layer.type === "custom") return layer.text.trim();
   if (layer.type === "image") return urlText(layer.url);
   if (layer.type === "noise") return urlText(noiseUrl(layer));
-  const stops = layer.stops.map(stopText).join(", ");
+  const stops = easedColorStops(layer.stops, layer.easing, mixSpace(layer, layer.stops)).map(stopText).join(", ");
   const blend = blendText(layer);
   if (layer.type === "radial-gradient") {
     // Its center (`at top`) and its interpolation, before the stops; neither when it's the default.
@@ -296,9 +323,9 @@ export function formatBackground(layers: BgLayer[] | "none"): string {
 export function asType(layer: BgLayer | "none", type: BgType): BgLayer | "none" {
   if (type === "none") return "none";
   const gradient = layer !== "none" && (layer.type === "linear-gradient" || layer.type === "radial-gradient") ? layer : null;
-  // A gradient keeps its stops and its interpolation.
+  // A gradient keeps its stops, its interpolation and its easing.
   const stops = gradient?.stops ?? NEW_STOPS;
-  const how: Blend = { space: gradient?.space ?? "", hue: gradient?.hue ?? "" };
+  const how: Blend & GradientEasing = { space: gradient?.space ?? "", hue: gradient?.hue ?? "", ...(gradient?.easing ? { easing: gradient.easing } : {}) };
   if (type === "linear-gradient") return { type: "linear-gradient", direction: "to bottom", angle: "", stops, ...how };
   if (type === "radial-gradient") return { type: "radial-gradient", at: "center", stops, ...how };
   if (type === "image") return { type: "image", url: layer !== "none" && layer.type === "image" ? layer.url : "" };

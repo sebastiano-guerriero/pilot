@@ -3,6 +3,7 @@ import { parseValue } from "../../css/values.ts";
 import { Icon, type IconName } from "../../ui/components/Icon/Icon.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
 import { LayerList } from "../../ui/components/LayerList/LayerList.tsx";
+import { GradientEasingRows } from "../gradient-easing/EasingRows.tsx";
 import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { tokensFor } from "../../ui/components/TokenMenu/tokens.ts";
@@ -106,10 +107,16 @@ function asType(mask: Mask | "none", type: MaskType): Mask | "none" {
     const url = mask !== "none" && mask.type === "custom" && /^url\(/i.test(mask.text.trim()) ? urlOf(mask.text) : "";
     return { type: "image", url, size: "", position: "", repeat: "" };
   }
-  // A fade keeps its stops and their opacities.
+  // A fade keeps its stops, their opacities and its easing.
   const stops =
     mask !== "none" && "from" in mask
-      ? { from: mask.from, to: mask.to, ...(mask.fromOpacity ? { fromOpacity: mask.fromOpacity } : {}), ...(mask.toOpacity ? { toOpacity: mask.toOpacity } : {}) }
+      ? {
+          from: mask.from,
+          to: mask.to,
+          ...(mask.fromOpacity ? { fromOpacity: mask.fromOpacity } : {}),
+          ...(mask.toOpacity ? { toOpacity: mask.toOpacity } : {}),
+          ...(mask.easing ? { easing: mask.easing } : {}),
+        }
       : { from: "", to: "" };
   if (type === "linear") return { type: "linear", direction: "to bottom", angle: "", ...stops };
   if (type === "radial") return { type: "radial", at: "center", ...stops };
@@ -394,6 +401,16 @@ function MaskRows({
       {opacityRow("from")}
       {stopRow("to", "100%")}
       {opacityRow("to")}
+      {mask !== "none" && (mask.type === "linear" || mask.type === "radial") && (
+        <GradientEasingRows
+          value={mask.easing}
+          of="mask"
+          onSet={(next, gesture) => {
+            const { easing: _, ...rest } = mask;
+            onUpdate(next === "linear" ? rest : { ...rest, easing: next }, gesture);
+          }}
+        />
+      )}
       {mask !== "none" && mask.type === "custom" && (
         <PropertyRow label="value">
           <PropertyInputText

@@ -154,6 +154,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] An image's url picked from a list: the images the page loaded, then the project's served folder's (`public/`), behind the variables button ([property-dialog.md](property-dialog.md), *Images*)
 - [x] An image's Image section: its `src` (with that list) and `alt`, not CSS, shown through the preview stylesheet and checked by what the image shows ([edits.md](edits.md), *Image attributes*). Not yet: an empty `alt` on purpose, Firefox tried
 - [x] mask-image: chips and + in the row, a panel per mask (PropertyPanel), linear (sides, corners, axes, angle) and radial (nine positions) fades, custom and none; mask-composite: intersect with them
+- [x] Easing gradients (2026-12-18): an easing row in a gradient's panel, written as the curve's stops, never shown, read back as the two stops and the easing ([editors.md](editors.md), *mask*, *Easing*; *Background image*, *Easing*)
+  - [x] The mask's fades
+  - [x] background-image's linear and radial gradients, between each two color stops
 - [ ] Clip-path and other properties about what's drawn
 - [ ] **Glass** (2026-12-13, prototyped): Liquid Glass's look in Chrome, Firefox and Safari, from any framework ([labs/glass](../labs/glass/README.md)). A script, installed in the project by an agent job, bends what's behind the elements whose CSS sets `--glass: liquid`; Pilot edits its `--glass-*` variables like any CSS, with no Chrome-only preview
   - [x] The lab: kube.io's refraction (a squircle rim, a lip, the light on the rim), through a copy of the background kept in step with the page in every browser (its changes, scrolls, animations, videos, canvases and form fields)

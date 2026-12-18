@@ -3,6 +3,7 @@ import { parseValue } from "../../css/values.ts";
 import { Icon } from "../../ui/components/Icon/Icon.tsx";
 import { LayerList } from "../../ui/components/LayerList/LayerList.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
+import { GradientEasingRows } from "../gradient-easing/EasingRows.tsx";
 import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { ColorChip } from "../../ui/components/ColorChip/ColorChip.tsx";
@@ -395,6 +396,14 @@ function LayerRows({
               <Icon name="plus" />
             </button>
           </PropertyRow>
+          <GradientEasingRows
+            value={gradient.easing}
+            of="gradient"
+            onSet={(next, gesture) => {
+              const { easing: _, ...rest } = gradient;
+              onUpdate(next === "linear" ? rest : { ...rest, easing: next }, gesture);
+            }}
+          />
         </>
       )}
       {layer !== "none" && layer.type === "custom" && (

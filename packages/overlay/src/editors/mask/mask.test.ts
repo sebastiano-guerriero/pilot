@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { urlOf } from "../background/background.ts";
-import { angleText, boxMaskOf, formatMask, maskChanges, NEW_MASK, parseMask, readMasks, stopText } from "./mask.ts";
+import { angleText, boxMaskOf, formatMask, type Mask, maskChanges, NEW_MASK, parseMask, readMasks, stopText } from "./mask.ts";
 
 describe("mask-image as masks", () => {
   it("what + adds is a fade to the bottom over the whole element, from and to left to their defaults", () => {
@@ -40,6 +40,43 @@ describe("mask-image as masks", () => {
     expect(parseMask("radial-gradient(circle at top, black, transparent)")?.[0]).toMatchObject({ type: "custom" });
     expect(parseMask("none")).toBe("none");
     expect(parseMask("")).toBeNull();
+  });
+});
+
+describe("an eased fade", () => {
+  it("is written as the easing's stops between from and to, and reads back as the two stops and its easing", () => {
+    for (const mask of [
+      { type: "linear", direction: "to bottom", angle: "", from: "", to: "", easing: "cubic-bezier(0.42, 0, 0.58, 1)" },
+      { type: "linear", direction: "to top", angle: "", from: "20%", to: "80%", easing: "cubic-bezier(0, 0, 0.58, 1)" },
+      { type: "linear", direction: "left and right", angle: "", from: "70%", to: "", easing: "cubic-bezier(0.42, 0, 1, 1)" },
+      { type: "linear", direction: "to right", angle: "", from: "24px", to: "", easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
+      { type: "radial", at: "center", from: "30%", to: "70%", fromOpacity: "80%", toOpacity: "10%", easing: "cubic-bezier(0.25, 0.1, 0.25, 1)" },
+    ] as Mask[]) {
+      const value = formatMask([mask]);
+      expect(value.split(", rgb(").length, value).toBeGreaterThan(5);
+      expect(parseMask(value), value).toEqual([mask]);
+    }
+  });
+
+  it("keeps black and transparent at its ends, with their positions as the designer set them", () => {
+    const value = formatMask([{ type: "linear", direction: "to bottom", angle: "", from: "", to: "", easing: "cubic-bezier(0.42, 0, 0.58, 1)" }]);
+    expect(value).toMatch(/^linear-gradient\(to bottom, black, rgb\(0 0 0 \/ 0\.98\) 9\.99%, .* transparent\)$/);
+    expect(formatMask([{ type: "linear", direction: "to bottom", angle: "", from: "24px", to: "", easing: "cubic-bezier(0.42, 0, 1, 1)" }])).toContain("calc(24px + (100% - 24px) * ");
+  });
+
+  it("linear writes the two stops only", () => {
+    expect(formatMask([{ type: "linear", direction: "to bottom", angle: "", from: "", to: "", easing: "linear" }])).toBe(
+      "linear-gradient(to bottom, black, transparent)",
+    );
+  });
+
+  it("the page's own eased stops read too, written with rgba() and their own count", () => {
+    const value =
+      "linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.98) 10%, rgba(0,0,0,0.92) 20%, rgba(0,0,0,0.81) 30%, rgba(0,0,0,0.5) 50%, rgba(0,0,0,0.19) 70%, rgba(0,0,0,0.08) 80%, rgba(0,0,0,0.02) 90%, rgba(0,0,0,0) 100%)";
+    expect((parseMask(value) as Mask[])[0]).toMatchObject({ type: "linear", direction: "to top", easing: expect.stringMatching(/^cubic-bezier\(/) });
+    expect(parseMask("linear-gradient(black, rgb(0 0 0 / 0.2) 10%, rgb(0 0 0 / 0.9) 50%, rgb(0 0 0 / 0.1) 60%, transparent)")?.[0]).toMatchObject({
+      type: "custom",
+    });
   });
 });
 

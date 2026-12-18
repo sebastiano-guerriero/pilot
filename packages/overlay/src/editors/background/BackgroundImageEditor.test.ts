@@ -110,6 +110,21 @@ describe("background-image", () => {
     expect(button("Remove color stop 1")).toBeNull();
   });
 
+  it("easing: linear with none set; picked, the stops in between are written, and only the designer's two show", () => {
+    mount();
+    add();
+    pickType("linear-gradient");
+    expect(panel()?.querySelector('[role="combobox"][aria-label="gradient easing"]')?.textContent).toContain("linear");
+    pick(panel(), "gradient easing", "eased");
+    expect(last()?.startsWith("linear-gradient(to bottom, #000000, color-mix(in srgb, #ffffff 1.97%, #000000) 9.03%, ")).toBe(true);
+    expect(input("stop 1 position")).toBeTruthy();
+    expect(input("stop 2 position")).toBeTruthy();
+    expect(input("stop 3 position")).toBeFalsy();
+    expect(panel()?.querySelector('[aria-label="gradient easing curve"]')).not.toBeNull();
+    pick(panel(), "gradient easing", "linear");
+    expect(last()).toBe("linear-gradient(to bottom, #000000, #ffffff)");
+  });
+
   it("interpolation: a space picked is written after the line; a polar one shows the hue; cleared, none", () => {
     declared["background-image"] = "linear-gradient(to right, red, blue)";
     mount();
