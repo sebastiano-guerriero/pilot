@@ -23,7 +23,7 @@
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-serif: Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, Menlo, monospace;
   --leading-normal: 1.5;
@@ -38,122 +38,137 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   color: var(--color-ink);
-  background: var(--color-canvas);
+  background: #111111;
 }
 
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 80px 24px;
-}
-
-.hero {
-  margin-bottom: 64px;
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: var(--color-brand);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.8rem;
-}
-
-h1 {
-  margin: 0 0 16px;
-  font-size: 3rem;
-  line-height: 1.1;
-}
-
-.lead {
-  margin: 0 0 24px;
-  font-size: 1.125rem;
-  color: var(--color-muted);
-}
-
-code {
-  padding: 2px 6px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  background: #fff;
-  font-size: 0.85em;
-}
-
-/* Playground-only: opens Pilot, as `npx usepilot` starting for the site does. */
-.dev-launch {
-  position: fixed;
-  top: 16px;
-  left: 16px;
-  padding: 6px 10px;
-  border: 1px dashed #94a3b8;
-  border-radius: 6px;
-  background: #fff;
-  color: #475569;
-  font: 12px ui-monospace, monospace;
-  cursor: pointer;
-}
-
-.actions {
+/* The page: its content centered in the window. */
+.page {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: var(--space-6);
 }
 
-.button {
-  padding: 10px 18px;
-  border-radius: var(--radius-md);
-  border: 1px solid #cbd5e1;
+/* A clickable card: the whole card is one link. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 344px;
+  max-width: 100%;
+  height: 450px;
+  isolation: isolate;
   color: inherit;
   text-decoration: none;
-  font-weight: 500;
-  background: #fff;
-}
-
-.button--primary {
-  background: #0f172a;
-  border-color: #0f172a;
-  color: #fff;
-}
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-4);
-}
-
-.card {
-  padding: 20px;
-  border-radius: var(--radius-lg);
   background: var(--color-surface);
+  border-radius: 26px;
+  corner-shape: superellipse(1.33);
+  transition: transform 300ms;
+  --card-image: url("/tokyo-tower.png");
 }
 
-/* A shadow set through a variable, as design systems do: the box-shadow
-   editor shows it as one chip it can't split (to try that case). */
-.card:nth-child(2) {
-  box-shadow: var(--shadow-card);
+/* The card's glow: its image again, blurred, under the card and a little lower. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--card-image) center / cover no-repeat;
+  border-radius: inherit;
+  corner-shape: inherit;
+  filter: blur(24px);
+  opacity: 100%;
+  translate: 0 22px;
+  scale: 0.9;
 }
 
-.card h2 {
-  margin: 0 0 8px;
-  font-size: 1.125rem;
+/* A thin light ring inside the card's edge, over the image. */
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+  border-radius: inherit;
+  corner-shape: inherit;
 }
 
-.card p {
+.card:hover {
+  transform: translateY(-2px);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* The card's background image, filling the card behind its text. */
+.card-media {
+  position: absolute;
+  inset: 0;
+  background: var(--color-border) var(--card-image) center / cover no-repeat;
+  border-radius: inherit;
+  corner-shape: inherit;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* The text over the image's bottom, on a dark fade so it reads. */
+.card-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: var(--space-6);
+  padding-top: var(--space-8);
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: var(--color-surface);
+  background: linear-gradient(to top, rgb(0 0 0 / 0.7), transparent);
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
+/* The round arrow in the card's bottom corner. */
+.card-arrow {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--color-surface);
+  background: rgb(255 255 255 / 0.16);
+  border-radius: var(--radius-full);
+  translate: 0 66px;
+  opacity: 0%;
+  filter: blur(4px);
+  transition:
+    translate 300ms cubic-bezier(0.36, 0, 0.19, 1),
+    opacity 300ms cubic-bezier(0.36, 0, 0.19, 1),
+    filter 300ms cubic-bezier(0.36, 0, 0.19, 1);
+}
+
+/* Hidden below the card, the arrow comes up when the card is hovered. */
+.card:hover .card-arrow {
+  translate: 0 0;
+  opacity: 100%;
+  filter: blur(0px);
+}
+
+.card-title {
   margin: 0;
-  color: #475569;
+  font-size: var(--text-lg);
+  font-weight: 600;
 }
 
-/* Breakpoints, so the ruler has some to show (hover the top edge with Pilot
-   running): one in Tailwind v4's syntax (rem, range), one classic. */
-@media (width >= 40rem) {
-  main {
-    padding-inline: 32px;
-  }
-}
-
-@media (min-width: 960px) {
-  .hero {
-    margin-bottom: 80px;
-  }
+.card-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  opacity: 42%;
 }
 

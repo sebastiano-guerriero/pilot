@@ -4,37 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pilot Playground</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <main>
-      <!-- Naming examples for the selection label (see dom/name.ts): hover
-           these to see what Pilot calls them. -->
-      <section class="hero" data-testid="hero">
-        <p class="eyebrow">Playground</p>
-        <h1 id="title" data-testid="hero-title">Ship the design you meant</h1>
-        <p class="lead">A sample page for developing Pilot. In a real project, <code>npx usepilot</code> launches it.</p>
-        <div class="actions" data-block="cta">
-          <a class="button button--primary" href="#">Get started</a>
-          <a class="button" href="#">Learn more</a>
+    <main class="page">
+      <a class="card" href="#">
+        <div class="card-media" data-has-image></div>
+        <div class="card-body">
+          <h2 class="card-title">Tokyo</h2>
+          <p class="card-text">120 activities</p>
+          <span class="card-arrow" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+              <line x1="15.25" y1="9" x2="2.75" y2="9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" data-color="color-2"></line>
+              <polyline points="11 4.75 15.25 9 11 13.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></polyline>
+            </svg>
+          </span>
         </div>
-      </section>
-      <section class="cards" id="features">
-        <article class="card" data-slot="card" data-state="active">
-          <h2>Select</h2>
-          <p>Click any element on the page to start editing it.</p>
-        </article>
-        <article class="card">
-          <h2>Search</h2>
-          <p>Type a property name to bring up its editor.</p>
-        </article>
-        <article class="card">
-          <h2>Hand off</h2>
-          <p>Send the changes to your agent, or copy them as a prompt.</p>
-        </article>
-      </section>
+      </a>
     </main>
-    <button type="button" class="dev-launch" data-launch-pilot>Launch Pilot</button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

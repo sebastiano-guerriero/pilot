@@ -1,0 +1,39 @@
+/* One square in the middle of the page, to try Pilot on. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  place-items: start center;
+  background: #f4f4f4;
+}
+
+/* The square and the one to its right: a row that wraps on narrow screens. */
+.squares {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 19px;
+}
+
+.square,
+.square-next {
+  width: 222px;
+  height: 200px;
+  background: #f4f4f4;
+}
+
+.square {
+  width: 226px;
+  height: 202px;
+  background: #f4f4f4cf;
+}
+
+.square-next {
+  width: 120px;
+  height: 110px;
+  rotate: 90deg;
+}

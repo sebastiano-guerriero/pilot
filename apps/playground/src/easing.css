@@ -1,0 +1,88 @@
+/* Easing gradients: plain elements to add a mask to and ease it. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 48px 32px;
+  font: 16px/1.6 system-ui, sans-serif;
+  color: #1f1f1f;
+  background: #f4f4f4;
+}
+
+.demo {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: 420px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.card {
+  height: 420px;
+  padding: 24px;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 12px;
+}
+
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.card p {
+  margin: 0;
+  font-size: 22px;
+}
+
+.banner {
+  height: 420px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f43f5e, #2563eb);
+}
+
+/* A caption over a photo, on a scrim: a dark fade behind the text, the case easing is made for. */
+.story {
+  position: relative;
+  grid-column: span 2;
+  height: 520px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.story img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scrim {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 70%;
+  padding: 32px;
+  color: #fff;
+  background-image: linear-gradient(to top, rgb(0 0 0 / 0.85), transparent);
+}
+
+.scrim strong {
+  font-size: 32px;
+  line-height: 1.2;
+}

@@ -68,6 +68,21 @@
       "port": 5190
     },
     {
+      "name": "playground-glass",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "../pilot-glass",
+        "--filter",
+        "playground",
+        "dev",
+        "--port",
+        "5191",
+        "--strictPort"
+      ],
+      "port": 5191
+    },
+    {
       "name": "lab-responsive",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
@@ -81,7 +96,12 @@
     {
       "name": "lab-bench",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "../pilot-lab-bench", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "../pilot-lab-bench",
+        "run",
+        "dev"
+      ],
       "port": 5188
     },
     {
@@ -135,6 +155,37 @@
         "dev"
       ],
       "port": 5188
+    },
+    {
+      "name": "lab-shaders",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5193",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "../pilot-lab-shaders"
+      ],
+      "port": 5193
+    },
+    {
+      "name": "lab-glass",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "../pilot-lab-glass/serve.py"
+      ],
+      "port": 5196
+    },
+    {
+      "name": "lab-glass-lan",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "../pilot-lab-glass/serve.py",
+        "--lan"
+      ],
+      "port": 5196
     },
     {
       "name": "lab-modes",
