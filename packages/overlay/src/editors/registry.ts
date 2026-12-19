@@ -92,6 +92,7 @@ import {
 import { visibilityEditor } from "./visibility/VisibilityEditor.tsx";
 import { contentEditor } from "./content/ContentEditor.tsx";
 import { imageAltEditor, imageSrcEditor } from "./image/ImageEditors.tsx";
+import { clipPathEditor } from "./clip-path/ClipPathEditor.tsx";
 import { maskCompositeEditor } from "./mask/MaskCompositeEditor.tsx";
 import { maskImageEditor } from "./mask/MaskImageEditor.tsx";
 import { zIndexEditor } from "./z-index/ZIndexEditor.tsx";
@@ -180,6 +181,7 @@ export const editors: PropertyEditor[] = [
   visibilityEditor,
   maskImageEditor,
   maskCompositeEditor,
+  clipPathEditor,
   fontFamilyEditor,
   fontSizeEditor,
   fontStyleEditor,

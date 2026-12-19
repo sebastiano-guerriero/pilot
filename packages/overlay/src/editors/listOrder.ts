@@ -159,9 +159,9 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
     entries: ["fill", "stroke", "stroke-width"],
   },
   {
-    // What's drawn of the element (mask, clip-path… will join it).
+    // What's drawn of the element.
     group: "Visibility",
-    entries: ["visibility", "mask-image", "mask-composite"],
+    entries: ["visibility", "mask-image", "mask-composite", "clip-path"],
   },
 ];
 
@@ -208,8 +208,8 @@ export function groupEntries(query: string): string[] | undefined {
  * clear, as it will be. The owner's call, per group.
  */
 const CLEAR_VIEW_GROUPS = new Set(["Appearance", "Effects", "Transform"]);
-/** Editors that do too, outside those groups: the mask's (in Visibility, which `visibility` itself shares). */
-const CLEAR_VIEW_EDITORS = new Set(["mask-image", "mask-composite"]);
+/** Editors that do too, outside those groups: the mask's and clip-path (in Visibility, which `visibility` itself shares). */
+const CLEAR_VIEW_EDITORS = new Set(["mask-image", "mask-composite", "clip-path"]);
 
 /** Whether using this editor hides the page's highlights (CLEAR_VIEW_GROUPS, CLEAR_VIEW_EDITORS). */
 export function clearsView(id: string): boolean {

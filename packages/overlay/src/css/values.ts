@@ -328,6 +328,8 @@ function parseOther(kind: NonLengthKind, negative: boolean, t: string): string |
       if (parts.length > 4) return null;
       return parts.every((p) => /^[a-z][a-z-]*$/.test(p) || /^[a-z-]+\(.+\)$/.test(p)) ? parts.join(" ") : null;
     }
+    case "clip":
+      return normalizeClip(t);
     case "percent": {
       // `50` and `50%` are 50%; a fraction of 1 written with a point (`0.5`,
       // `.25`, `1.0`) is that share, as CSS would read it. Within 0–100.
@@ -338,6 +340,41 @@ function parseOther(kind: NonLengthKind, negative: boolean, t: string): string |
       return `${round2(Math.min(100, fraction ? n * 100 : n))}%`;
     }
   }
+}
+
+/**
+ * A clip-path (the clip kind) written one way, so a shape typed or read from the page shows as the preset it is:
+ * one space after commas and none inside parentheses (`polygon(50% 0, 100% 100%, 0 100%)`), and a zero bare
+ * (`0%`, `0px` → `0`: the same point anywhere in a shape), except in math, where it needs its unit
+ * (`calc(50% - 0px)`). Checked by the browser after.
+ */
+export function normalizeClip(t: string): string {
+  const spaced = t
+    .replace(/\s*,\s*/g, ", ")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")");
+  return outsideMath(spaced, (s) => s.replace(/(^|[\s(,])-?0*\.?0+(?:px|%)?(?=[\s),]|$)/g, "$10"));
+}
+
+/** `t` with `change` applied to all but its math functions (`calc(…)`, `min(…)`, `max(…)`, `clamp(…)`), kept as they are. */
+function outsideMath(t: string, change: (s: string) => string): string {
+  const kept: string[] = [];
+  let out = "";
+  let from = 0;
+  const math = /\b(?:calc|min|max|clamp)\(/g;
+  for (let m = math.exec(t); m; m = math.exec(t)) {
+    let depth = 0;
+    let end = m.index + m[0].length - 1;
+    for (; end < t.length; end++) {
+      if (t[end] === "(") depth++;
+      else if (t[end] === ")" && --depth === 0) break;
+    }
+    out += `${t.slice(from, m.index)}\u0000${kept.length}\u0000`;
+    kept.push(t.slice(m.index, end + 1));
+    from = end + 1;
+    math.lastIndex = from;
+  }
+  return change(out + t.slice(from)).replace(/\u0000(\d+)\u0000/g, (_, k: string) => kept[Number(k)] as string);
 }
 
 type NonLengthKind =
@@ -354,7 +391,8 @@ type NonLengthKind =
   | "scale"
   | "position"
   | "pair"
-  | "shapes";
+  | "shapes"
+  | "clip";
 
 const POSITION_KEYWORDS = ["top", "right", "bottom", "left", "center"];
 
@@ -482,6 +520,7 @@ function stepOther(
     case "position":
     case "pair":
     case "shapes":
+    case "clip":
       return null;
     case "scale": {
       // By hundredths of a factor (Shift: tenths), a percentage by whole percents; from empty, from 1.

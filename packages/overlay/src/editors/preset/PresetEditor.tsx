@@ -37,9 +37,34 @@ export interface PresetConfig {
    * in the function; ↑/↓ step it by `step` (Shift: ×10), and its drag handle by `drag` a pixel. Listed in
    * `presets` by the function's name.
    */
-  functions?: Record<string, { initial: string; label: string; step: number; drag: number }>;
+  functions?: Record<string, PresetFunction>;
   /** The editor this one is shown with when the search lands on that one (corner-shape with border-radius). */
   family?: string;
+  /**
+   * What a preset writes, where it isn't its name (clip-path's `triangle` → `polygon(50% 0, 100% 100%, 0 100%)`),
+   * as parseValue writes it: the select shows the name, and the value, set any way, shows as it.
+   */
+  values?: Record<string, string>;
+}
+
+/** A preset that's a function of one number (see PresetConfig's `functions`). */
+export interface PresetFunction {
+  /** The number it's picked with ("" for none: clip-path's circle, `circle()`). */
+  initial: string;
+  /** The field's accessible name. */
+  label: string;
+  step: number;
+  drag: number;
+  /** The field's placeholder, for "" (clip-path's inset: `0`). */
+  placeholder?: string;
+  /**
+   * The value for a number, where it isn't `name(n)` (clip-path's circle, inset `1` → `circle(calc(50% - 1px))`);
+   * given "" for none. A number's unit, typed or stepped, is kept (`1rem`). `element`, the one edited, for a value
+   * that depends on its size (a circle's inset on a rectangle).
+   */
+  write?(arg: string, element?: Element): string;
+  /** The number back from a value (parseValue's), "" for none, or null when the value isn't this preset. With `write`. */
+  read?(value: string, element?: Element): string | null;
 }
 
 export const CUSTOM = "custom";
@@ -48,20 +73,52 @@ export const CUSTOM = "custom";
  * What the select shows for a value: "" (none), a preset, or custom. A value
  * written another way that means a preset (`16/9`, `1.0`) shows as it.
  */
-export function presetOption(config: Pick<PresetConfig, "property" | "presets" | "functions">, value: string): string {
+export function presetOption(
+  config: Pick<PresetConfig, "property" | "presets" | "functions" | "values">,
+  value: string,
+  element?: Element,
+): string {
   const v = value.trim();
   if (!v) return "";
-  const fn = functionOf(config, v);
+  const fn = functionOf(config, v, element);
   if (fn) return fn.name;
   const parsed = parseValue(config.property, v) ?? v;
-  return config.presets.includes(parsed) ? parsed : CUSTOM;
+  return config.presets.find((p) => presetValue(config, p) === parsed) ?? CUSTOM;
+}
+
+/** What picking a preset writes: its value (`values`), or its name. */
+export function presetValue(config: Pick<PresetConfig, "values">, preset: string): string {
+  return config.values?.[preset] ?? preset;
 }
 
 /** A value that's one of the config's functions (`superellipse(2)`): its name and its number, as written. */
-export function functionOf(config: Pick<PresetConfig, "functions">, value: string): { name: string; arg: string } | null {
-  const m = value.trim().match(/^([a-z-]+)\((.+)\)$/i);
+export function functionOf(
+  config: Pick<PresetConfig, "property" | "functions">,
+  value: string,
+  element?: Element,
+): { name: string; arg: string } | null {
+  const v = value.trim();
+  const parsed = config.property ? (parseValue(config.property, v) ?? v) : v;
+  for (const [name, fn] of Object.entries(config.functions ?? {})) {
+    const arg = fn.read?.(parsed, element);
+    if (arg != null) return { name, arg };
+  }
+  const m = v.match(/^([a-z-]+)\((.+)\)$/i);
   const name = m?.[1]?.toLowerCase();
-  return m && name && config.functions?.[name] ? { name, arg: (m[2] as string).trim() } : null;
+  return m && name && config.functions?.[name] && !config.functions[name].read ? { name, arg: (m[2] as string).trim() } : null;
+}
+
+/** A function preset's value for a number (`write`, or `name(n)`). */
+export function functionValue(config: Pick<PresetConfig, "functions">, name: string, arg: string, element?: Element): string {
+  const fn = config.functions?.[name];
+  return fn?.write ? fn.write(arg.trim(), element) : `${name}(${arg.trim()})`;
+}
+
+/** `text`'s number moved by `by`, its unit kept (`1rem` → `2rem`); from `from` when it has none. */
+function movedBy(text: string, by: number, from: string): string {
+  const n = Number.parseFloat(text);
+  const unit = Number.isFinite(n) ? (text.trim().match(/[a-z%]+$/i)?.[0] ?? "") : "";
+  return `${round2((Number.isFinite(n) ? n : Number.parseFloat(from) || 0) + by)}${unit}`;
 }
 
 /** `n` to 2 decimals, without trailing zeros. */
@@ -93,7 +150,7 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
   // Custom, picked before a value is typed. Any change of value clears it.
   const [pickedCustom, setPickedCustom] = useState(false);
   useEffect(() => setPickedCustom(false), [value]);
-  const option = pickedCustom ? CUSTOM : presetOption(config, value);
+  const option = pickedCustom ? CUSTOM : presetOption(config, value, props.element);
   // A function's number (superellipse), shown in the field instead of the whole value.
   const fn = pickedCustom ? undefined : config.functions?.[option];
   const custom = option === CUSTOM || !!fn;
@@ -141,35 +198,35 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
           const picked = config.functions?.[next];
           if (picked) {
             // A function already set keeps its number.
-            if (functionOf(config, value)?.name !== next) onChange(property, `${next}(${picked.initial})`);
+            if (functionOf(config, value, props.element)?.name !== next) onChange(property, functionValue(config, next, picked.initial, props.element));
             // Into its field, to tune the number, as custom does.
             requestAnimationFrame(focusField);
             return;
           }
-          if (next !== value) onChange(property, next);
+          if (presetOption(config, value, props.element) !== next) onChange(property, presetValue(config, next));
         }}
         onTab={(direction) => (direction > 0 && custom ? focusField() : tabOut(direction))}
       />
       {custom && (
         <PropertyInputText
-          value={fn ? (functionOf(config, value)?.arg ?? "") : presetOption(config, value) === CUSTOM ? value : ""}
-          placeholder={isMixed(props, property) ? MIXED : fn ? undefined : config.placeholder}
+          value={fn ? (functionOf(config, value, props.element)?.arg ?? "") : presetOption(config, value, props.element) === CUSTOM ? value : ""}
+          placeholder={isMixed(props, property) ? MIXED : fn ? fn.placeholder : config.placeholder}
           label={fn ? fn.label : config.customLabel}
           inputRef={fieldRef}
           tokens={tokensFor(property)}
           computed={fn ? undefined : props.values?.[property]}
           math={mathFor(property)}
           onCommit={(text) => {
-            if (!text.trim()) return onChange(property, "");
-            const next = parseValue(property, fn ? `${option}(${text.trim()})` : text);
+            // Emptied, a function with its own form is written without its number (`circle()`); else it's cleared.
+            if (!text.trim() && !fn?.write) return onChange(property, "");
+            const next = parseValue(property, fn ? functionValue(config, option, text, props.element) : text);
             if (next && next !== value) onChange(property, next);
           }}
           onStep={
             fn
               ? (delta, text, gesture) => {
-                  const n = Number.parseFloat(text);
-                  const next = round2((Number.isFinite(n) ? n : Number.parseFloat(fn.initial)) + delta * fn.step);
-                  onChange(property, `${option}(${next})`, { gesture });
+                  const next = parseValue(property, functionValue(config, option, movedBy(text, delta * fn.step, fn.initial), props.element));
+                  if (next) onChange(property, next, { gesture });
                 }
               : undefined
           }
@@ -179,9 +236,8 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
             fn
               ? (steps, startText, gesture) => {
                   if (steps === 0) return props.onRevert?.(property, gesture);
-                  const n = Number.parseFloat(startText);
-                  const next = round2((Number.isFinite(n) ? n : Number.parseFloat(fn.initial)) + steps * fn.drag);
-                  onChange(property, `${option}(${next})`, { gesture });
+                  const next = parseValue(property, functionValue(config, option, movedBy(startText, steps * fn.drag, fn.initial), props.element));
+                  if (next) onChange(property, next, { gesture });
                 }
               : undefined
           }

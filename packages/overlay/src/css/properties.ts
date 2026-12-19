@@ -109,6 +109,10 @@ export interface CssPropertyInfo {
    *   (corner-shape's `round bevel`, `superellipse(2)`), by spaces or `_`,
    *   one per corner as border-radius's values are. Checked by the browser.
    *   Not stepped.
+   * - "clip": a clip-path, a shape (`circle()`, `polygon(…)`), a box or both,
+   *   as typed, spaces after commas and zeros written one way, so the page's
+   *   own shape reads as Pilot's (`normalizeClip()`). Checked by the browser.
+   *   Not stepped.
    */
   kind?:
     | "length"
@@ -126,7 +130,8 @@ export interface CssPropertyInfo {
     | "scale"
     | "position"
     | "pair"
-    | "shapes";
+    | "shapes"
+    | "clip";
 }
 
 const SIZE_KEYWORDS = ["auto", "fit-content", "min-content", "max-content", "stretch"];
@@ -407,6 +412,12 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "z-index": { initial: "auto", keywords: ["auto"], negative: true, kind: "integer" },
   visibility: { initial: "visible", keywords: [...VISIBILITY_VALUES], negative: false },
   "mask-image": { initial: "none", keywords: ["none"], negative: false },
+  "clip-path": {
+    initial: "none",
+    keywords: ["none", "border-box", "padding-box", "content-box", "margin-box", "fill-box", "stroke-box", "view-box"],
+    negative: false,
+    kind: "clip",
+  },
   "background-image": { initial: "none", keywords: ["none"], negative: false },
   "background-size": { initial: "auto", keywords: [...BACKGROUND_SIZE_VALUES], negative: false, kind: "pair" },
   "background-position": {

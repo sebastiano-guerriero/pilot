@@ -157,7 +157,8 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] Easing gradients (2026-12-18): an easing row in a gradient's panel, written as the curve's stops, never shown, read back as the two stops and the easing ([editors.md](editors.md), *mask*, *Easing*; *Background image*, *Easing*)
   - [x] The mask's fades
   - [x] background-image's linear and radial gradients, between each two color stops
-- [ ] Clip-path and other properties about what's drawn
+- [x] clip-path: one row, a few shapes by name, custom and none
+- [ ] Other properties about what's drawn
 - [ ] **Glass** (2026-12-13, prototyped): Liquid Glass's look in Chrome, Firefox and Safari, from any framework ([labs/glass](../labs/glass/README.md)). A script, installed in the project by an agent job, bends what's behind the elements whose CSS sets `--glass: liquid`; Pilot edits its `--glass-*` variables like any CSS, with no Chrome-only preview
   - [x] The lab: kube.io's refraction (a squircle rim, a lip, the light on the rim), through a copy of the background kept in step with the page in every browser (its changes, scrolls, animations, videos, canvases and form fields)
   - [x] The Pilot side, first part: the glass row in Effects (the owner's design: +, a chip, a panel of the settings), Pilot's own copy of the script for the preview, the prompt asking for the `usepilot-glass` package, Pilot's page reads clear of the script's elements
