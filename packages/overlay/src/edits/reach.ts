@@ -86,7 +86,7 @@ function candidatesOf(element: EditableElement, property: string, states: readon
     out.push({ key: keyOf(range), range, value: placed.declared.value, important: placed.declared.important, match: placed.match });
   }
   if (!states?.length) {
-    const inline = resolve(property, (element as HTMLElement).style as CSSStyleDeclaration | undefined, []);
+    const inline = resolve(property, (element as HTMLElement).style as CSSStyleDeclaration | undefined, [], element);
     if (inline) out.push({ key: "base", range: {}, value: inline.value, important: inline.important, inline: true });
   }
   const sets = (c: RecordedChange) => c.property === property || longhandsOf(c.property).includes(property);

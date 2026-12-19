@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beats,
   declaredValue,
@@ -338,6 +338,48 @@ describe("background-color out of a background shorthand", () => {
     expect(backgroundPart(text, "repeat")).toBe("no-repeat, repeat");
     expect(backgroundPart("var(--surface)", "image")).toBeNull();
     expect(backgroundPart('url("a.jpg") var(--surface)', "size")).toBeNull();
+  });
+
+  it("tells variables apart by what they hold on the element: the one holding an image, the one holding a color", () => {
+    // happy-dom takes any word as a color: only real ones, as browsers do.
+    vi.stubGlobal("CSS", { supports: (_property: string, value?: string) => /^(?:red|blue|white|black)$/.test(value ?? "") });
+    const held: Record<string, string> = { "--border": "#e5e5e5", "--photo": 'url("/tokyo.png")', "--fade": "linear-gradient(red, blue)" };
+    const holds = (token: string) => held[token.match(/^var\((--[\w-]+)\)$/)?.[1] ?? ""];
+    const text = "var(--border) var(--photo) center / cover no-repeat";
+    expect(backgroundColor(text, holds)).toBe("var(--border)");
+    expect(backgroundPart(text, "image", holds)).toBe("var(--photo)");
+    expect(backgroundPart(text, "size", holds)).toBe("cover");
+    expect(backgroundPart(text, "position", holds)).toBe("center");
+    expect(backgroundPart(text, "repeat", holds)).toBe("no-repeat");
+    // A lone var() holding an image is the image, not the color; one holding nothing known stays the color.
+    expect(backgroundColor("var(--fade)", holds)).toBeNull();
+    expect(backgroundPart("var(--fade)", "image", holds)).toBe("var(--fade)");
+    expect(backgroundColor("var(--brand)", holds)).toBe("var(--brand)");
+    expect(backgroundPart("var(--brand)", "image", holds)).toBeNull();
+    // Without the element's values, still no telling.
+    expect(backgroundColor(text)).toBeNull();
+    expect(backgroundPart(text, "image")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads them with what the element's variables hold, as a browser leaves such a shorthand (no longhands)", () => {
+    const style = {
+      cssText: "background: var(--border) var(--photo) center / cover no-repeat;",
+      getPropertyValue: (p: string) => (p === "background" ? "var(--border) var(--photo) center / cover no-repeat" : ""),
+      getPropertyPriority: () => "",
+    } as unknown as CSSStyleDeclaration;
+    const rules = [{ style, selector: ".card", specificity: [0, 1, 0] as [number, number, number], layer: [Infinity], order: 0 }];
+    // happy-dom computes no custom properties, and takes any word as a color: what a browser gives.
+    const held: Record<string, string> = { "--border": "#e5e5e5", "--photo": 'url("/tokyo.png")' };
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ getPropertyValue: (name: string) => held[name] ?? "" } as CSSStyleDeclaration);
+    vi.stubGlobal("CSS", { supports: () => false });
+    const element = document.createElement("div");
+    expect(resolve("background-image", undefined, rules, element)?.value).toBe("var(--photo)");
+    expect(resolve("background-color", undefined, rules, element)?.value).toBe("var(--border)");
+    expect(resolve("background-size", undefined, rules, element)?.value).toBe("cover");
+    expect(resolve("background-image", undefined, rules)).toBeNull();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("is where background-color reads from, after itself", () => {

@@ -155,7 +155,7 @@ interface Source {
    * `property`'s part out of its text, null when it can't tell (see
    * backgroundColor).
    */
-  pick?: (text: string) => string | null;
+  pick?: (text: string, holds?: Holds) => string | null;
   /** Reads the value from the declarations itself, when CSSOM's own reading of `property` is wrong (see positionOf). */
   read?: (style: CSSStyleDeclaration) => string;
 }
@@ -167,7 +167,7 @@ export function sourcesOf(property: string): Source[] {
   if (property in BACKGROUND_PARTS) {
     const part = BACKGROUND_PARTS[property] as BackgroundPart;
     const own: Source = part === "position" ? { property, read: positionOf } : { property };
-    return [own, { property: "background", pick: (text) => backgroundPart(text, part) }];
+    return [own, { property: "background", pick: (text, holds) => backgroundPart(text, part, holds) }];
   }
   const box = property.match(/^(padding|margin)-(top|right|bottom|left)$/);
   if (box) {
@@ -220,20 +220,50 @@ export function sourcesOf(property: string): Source[] {
 }
 
 /**
+ * What a `var(--name)` holds on the element (its custom property's value there, other variables in it resolved),
+ * undefined for anything else. Only to tell what a variable stands for in a shorthand the browser couldn't split:
+ * the field still shows the var() as written.
+ */
+export type Holds = (token: string) => string | undefined;
+
+/** What the element's variables hold (see Holds), read once it's asked. */
+export function holdsOn(element: Element): Holds {
+  let style: CSSStyleDeclaration | undefined;
+  return (token) => {
+    const name = token.match(/^var\(\s*(--[\w-]+)\s*(?:,[^]*)?\)$/)?.[1];
+    if (!name) return undefined;
+    style ??= element.ownerDocument.defaultView?.getComputedStyle(element);
+    return style?.getPropertyValue(name).trim() || undefined;
+  };
+}
+
+/** Whether a variable in a `background` shorthand holds an image or a color, or neither as far as Pilot can tell. */
+function heldKind(token: string, holds?: Holds): "image" | "color" | undefined {
+  const value = holds?.(token);
+  if (!value) return undefined;
+  if (IMAGE_FUNCTION.test(value)) return "image";
+  return isColorLiteral(value) ? "color" : undefined;
+}
+
+/**
  * The color out of a `background` shorthand's text, when CSSOM couldn't
  * expand it (it holds a var()): the one color in its last layer (only the
- * last layer has one), or the last layer when it's a lone var(), the way
- * tokens set a background (`var(--color-brand)`; it could stand for an
- * image, rarely). Null when there's no telling (`var(--a) var(--b)`, no
- * color).
+ * last layer has one), else the one variable there that holds a color
+ * (`var(--border) var(--photo) center`), or the last layer when it's a lone
+ * var() holding no image, the way tokens set a background
+ * (`var(--color-brand)`). Null when there's no telling (`var(--a) var(--b)`
+ * with nothing to look up, no color).
  */
-export function backgroundColor(text: string): string | null {
+export function backgroundColor(text: string, holds?: Holds): string | null {
   const last = splitTopLevel(text, ",").at(-1)?.trim() ?? "";
   const parts = splitTopLevel(last, " ").filter(Boolean);
   const colors = parts.filter(isColorLiteral);
   if (colors.length === 1) return colors[0] as string;
-  if (!colors.length && parts.length === 1 && /^var\(/.test(parts[0] as string)) return parts[0] as string;
-  return null;
+  if (colors.length) return null;
+  const held = parts.filter((p) => heldKind(p, holds) === "color");
+  if (held.length === 1) return held[0] as string;
+  const lone = parts.length === 1 ? (parts[0] as string) : "";
+  return /^var\(/.test(lone) && heldKind(lone, holds) !== "image" ? lone : null;
 }
 
 /** The `background` longhands a layer sets, read out of the shorthand's text by backgroundPart(), and their initial values. */
@@ -269,17 +299,18 @@ const POSITION_PART = /^(?:left|right|top|bottom|center|-?\d*\.?\d+(?:[a-z]+|%)?
 /**
  * A layer longhand's part of a `background` shorthand's text, when CSSOM couldn't expand it (it holds a var()):
  * the images, or the size, position or repeat of each layer that has one (a list, CSS's own value where a layer
- * writes none). A layer with no image it can tell (the color, a lone var()) isn't one. Null when no layer has the
- * part.
+ * writes none). A layer's image is written out, or a variable that holds one (`var(--photo) center / cover`). A
+ * layer with no image it can tell (the color, a variable holding a color or nothing known) isn't one. Null when no
+ * layer has the part.
  */
-export function backgroundPart(text: string, part: BackgroundPart): string | null {
+export function backgroundPart(text: string, part: BackgroundPart, holds?: Holds): string | null {
   const values: string[] = [];
   for (const layer of splitTopLevel(text.trim(), ",")) {
     const tokens = splitTopLevel(layer.trim(), " ")
       .flatMap((t) => (t.includes("(") ? [t] : t.split(/(\/)/)))
       .map((t) => t.trim())
       .filter(Boolean);
-    const image = tokens.find((t) => IMAGE_FUNCTION.test(t) || /^none$/i.test(t));
+    const image = tokens.find((t) => IMAGE_FUNCTION.test(t) || /^none$/i.test(t)) ?? tokens.find((t) => heldKind(t, holds) === "image");
     if (!image) continue;
     const rest = tokens.filter((t) => t !== image);
     const slash = rest.indexOf("/");
@@ -332,7 +363,7 @@ export function pickSide(text: string, side: { of: "box" | "pair"; index: number
 export function declaredValues(element: Element, properties: string[], states?: readonly ElementState[]): Record<string, Declared | null> {
   const rules = matchedRules(element, states?.length ? { states, mode: "exact" } : undefined);
   const inline = (element as HTMLElement).style as CSSStyleDeclaration | undefined;
-  return Object.fromEntries(properties.map((p) => [p, resolve(p, inline, rules)]));
+  return Object.fromEntries(properties.map((p) => [p, resolve(p, inline, rules, element)]));
 }
 
 /** The declared value of one property, or null. */
@@ -357,7 +388,7 @@ export function declaredValue(element: Element, property: string, states?: reado
 export function baseValues(element: Element, properties: string[], states?: readonly ElementState[]): Record<string, Declared | null> {
   const rules = matchedRules(element, states?.length ? { states, mode: "exact" } : undefined, { base: true });
   const inline = states?.length ? undefined : ((element as HTMLElement).style as CSSStyleDeclaration | undefined);
-  return Object.fromEntries(properties.map((p) => [p, resolve(p, inline, rules)]));
+  return Object.fromEntries(properties.map((p) => [p, resolve(p, inline, rules, element)]));
 }
 
 /** The base value of one property (see baseValues), or null. */
@@ -417,7 +448,7 @@ export function declarationsOf(element: Element, property: string, states?: read
   const rules = matchedRules(element, states?.length ? { states, mode: "exact" } : undefined, { anyMedia: true });
   const out: Placed[] = [];
   for (const rule of rules) {
-    const found = resolve(property, undefined, [rule]);
+    const found = resolve(property, undefined, [rule], element);
     if (!found?.rule || found.source === "inline") continue;
     const media = mediaOf(found.rule);
     out.push({ declared: found as Placed["declared"], ...(media ? { media } : {}), match: rule });
@@ -443,7 +474,7 @@ export function declaredWithout(
   // A state's rules come on top of the element's own: without them, it's the
   // element's value (not "nothing"), so no inline style for a state.
   const inline = without.inline || states?.length ? undefined : ((element as HTMLElement).style as CSSStyleDeclaration | undefined);
-  return resolve(property, inline, rules);
+  return resolve(property, inline, rules, element);
 }
 
 /**
@@ -462,8 +493,10 @@ export function resolve(
   property: string,
   inline: CSSStyleDeclaration | undefined,
   rules: MatchedRule[],
+  element?: Element,
 ): Declared | null {
   const sources = sourcesOf(property);
+  const holds = element && sources.some((s) => s.pick) ? holdsOn(element) : undefined;
   const read = (style: CSSStyleDeclaration) => {
     for (const source of sources) {
       // CSSOM's reading, or the block as written where CSSOM lost it (a var() shorthand a longhand follows: dom/written.ts).
@@ -471,7 +504,7 @@ export function resolve(
       const found = own ? { value: own, important: style.getPropertyPriority(source.property) === "important" } : declaredIn(style, source.property, property);
       const text = found?.value.trim();
       if (!found || !text) continue;
-      const value = source.pick ? source.pick(text) : source.side ? pickSide(text, source.side) : text;
+      const value = source.pick ? source.pick(text, holds) : source.side ? pickSide(text, source.side) : text;
       if (value) return { value, important: found.important, implicit: isImplicitReset(style, source.property, value) };
     }
     return null;
@@ -853,7 +886,7 @@ export function conditionValue(
   widths?: WidthRange,
 ): Declared | null {
   const found = conditionFound(element, condition, states, widths);
-  return found ? resolve(property, undefined, found.rules) : null;
+  return found ? resolve(property, undefined, found.rules, element) : null;
 }
 
 /** A Tailwind variant name without its breakpoints (`md:group-hover/hero` → `group-hover/hero`), when the width chip says them. */
