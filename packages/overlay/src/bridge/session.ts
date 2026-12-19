@@ -7,7 +7,7 @@ import { loadWrittenSources } from "../dom/written.ts";
 import { attributeOf } from "../dom/attributes.ts";
 import { stressTest } from "../checks/stress.ts";
 import { craftProblems } from "../checks/craft.ts";
-import { addedSince, type Around, aroundOf } from "../dom/added.ts";
+import { addedSince, type Around, aroundOf, inSight } from "../dom/added.ts";
 import { componentProps } from "../dom/component.ts";
 import { similarOf } from "../dom/similar.ts";
 import { type ChangeCounts, countChanges } from "../ui/changesLabel.ts";
@@ -2193,14 +2193,16 @@ export class PilotSession {
   /**
    * A quiet job, checked: its thread closes as a Send ends (no reply, no icon; the "done" cue plays as the job is
    * checked, sounds/cues.ts), its agent session kept for the element's next comment (resumes). Only when the change is
-   * on the page (Pilot's guard: the agent can be wrong), and the designer's message for it is still the thread's last.
-   * False when it can't: the reply shows instead.
+   * on the page (Pilot's guard: the agent can be wrong), the designer's message for it is still the thread's last, and
+   * what it added can be seen (the owner's call, 2026-12-19: an element added out of sight, empty or hidden, needs its
+   * reply's Show in DOM, or the designer is left searching for it). False when it can't: the reply shows instead.
    */
   private endQuietly(job: JobRecord): boolean {
     const thread = this.threads.find((t) => t.messages.some((m) => m.jobId === job.id));
     if (!thread) return true;
     const last = thread.messages.at(-1);
     if (last?.from !== "designer" || last.jobId !== job.id || !this.lookChanged(job)) return false;
+    if (job.around && addedSince(job.around, this.present.get(job.id)).some((e) => !inSight(e))) return false;
     this.resolve(thread.id, job);
     return true;
   }

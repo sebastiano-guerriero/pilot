@@ -1748,6 +1748,38 @@ describe("PilotSession", () => {
       s.destroy();
     });
 
+    it("done, but what it added can't be seen (empty, out of the window, a layer that draws nothing yet): the reply shows, with Show in DOM; in sight, it closes", async () => {
+      vi.useFakeTimers();
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      const outcomes: Array<[string, boolean, number]> = [];
+      const inWindow = { top: 10, left: 10, width: 200, height: 40 };
+      for (const [box, text] of [[null, "Note"], [{ top: 2000, left: 0, width: 200, height: 40 }, "Note"], [inWindow, ""], [inWindow, "Note"]] as const) {
+        const { thread, job: sent } = s.comment(el, "Add a note under it");
+        await vi.advanceTimersByTimeAsync(0);
+        hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Done.", done: true }) });
+        await vi.advanceTimersByTimeAsync(0);
+        // The agent's element, on the page with its code (happy-dom draws no box: the box is given).
+        const added = document.createElement("p");
+        added.textContent = text;
+        if (box) added.getBoundingClientRect = () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top, toJSON: () => ({}) });
+        el.after(added);
+        sheet.textContent = `.card { padding-top: ${20 + outcomes.length}px; }`;
+        await vi.advanceTimersByTimeAsync(3_500);
+        const open = s.threads.find((t) => t.id === thread.id);
+        outcomes.push([box ? `${box.top}${text ? "" : ", nothing drawn"}` : "no box", !!open, open?.messages.at(-1)?.added?.length ?? 0]);
+        if (open) s.resolve(thread.id);
+        added.remove();
+      }
+      expect(outcomes).toEqual([
+        ["no box", true, 1],
+        ["2000", true, 1],
+        ["10, nothing drawn", true, 1],
+        ["10", false, 0],
+      ]);
+      s.destroy();
+    });
+
     it("never quiet: a question, something to allow, a comment with a skill", async () => {
       vi.useFakeTimers();
       const s = session();

@@ -103,6 +103,60 @@ export function addedSince(around: Around, present?: WeakSet<Element>): Element[
   return outermost.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 
+/**
+ * Whether the designer can see `el` now: drawn (not `display: none`, hidden or fully transparent, itself or an
+ * ancestor), with a box, at least partly in the window, and drawing something there, itself or what's inside it (a
+ * layer with no style yet, `position: absolute; inset: 0` and nothing else, has a box but shows nothing). What a job
+ * added that isn't keeps its reply, so its Show in DOM finds it (a quiet reply would leave the designer searching for
+ * it). The page as the designer sees it, Pilot's zoom included, on purpose: it's about their view, not something
+ * measured for the agent.
+ */
+export function inSight(el: Element): boolean {
+  if (!el.isConnected) return false;
+  if (typeof el.checkVisibility === "function" && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const box = el.getBoundingClientRect();
+  if (box.width < 1 || box.height < 1) return false;
+  if (!(box.bottom > 0 && box.right > 0 && box.top < window.innerHeight && box.left < window.innerWidth)) return false;
+  return drawsSomething(el, DEPTH);
+}
+
+/** Elements that show content of their own, whatever their style. */
+const REPLACED = new Set(["IMG", "SVG", "VIDEO", "CANVAS", "IFRAME", "INPUT", "TEXTAREA", "SELECT", "BUTTON", "PICTURE", "OBJECT", "EMBED", "PROGRESS", "METER", "HR"]);
+
+/** Whether a color has any opacity (`transparent`, `rgba(0, 0, 0, 0)` have none). */
+const opaque = (color: string) => !!color && color !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(color) && !/\/\s*0\)$/.test(color);
+
+/** Whether a box's own style draws something: a background, a border, a shadow, an outline, a filter. */
+function styleDraws(style: CSSStyleDeclaration): boolean {
+  if (opaque(style.backgroundColor) || (style.backgroundImage && style.backgroundImage !== "none")) return true;
+  if (style.boxShadow && style.boxShadow !== "none") return true;
+  if (style.backdropFilter && style.backdropFilter !== "none") return true;
+  if (parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== "none" && opaque(style.outlineColor)) return true;
+  return (["Top", "Right", "Bottom", "Left"] as const).some(
+    (side) => parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none" && opaque(style[`border${side}Color`]),
+  );
+}
+
+/** Whether `el`, its `::before` or `::after`, or something inside it (a few levels down) draws anything. */
+function drawsSomething(el: Element, depth: number): boolean {
+  if (REPLACED.has(el.tagName.toUpperCase())) return true;
+  const view = el.ownerDocument.defaultView;
+  if (!view) return true;
+  if (styleDraws(view.getComputedStyle(el))) return true;
+  for (const pseudo of ["::before", "::after"]) {
+    const style = view.getComputedStyle(el, pseudo);
+    if (style.content && style.content !== "none" && style.content !== "normal" && (style.content !== '""' || styleDraws(style))) return true;
+  }
+  for (const node of el.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
+    if (node.nodeType !== Node.ELEMENT_NODE || depth <= 0) continue;
+    const child = node as Element;
+    if (typeof child.checkVisibility === "function" && !child.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (drawsSomething(child, depth - 1)) return true;
+  }
+  return false;
+}
+
 /** An element's text, its spaces evened, as a short hash: plain data to save, a few characters each. */
 function textKey(el: Element): string {
   const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
