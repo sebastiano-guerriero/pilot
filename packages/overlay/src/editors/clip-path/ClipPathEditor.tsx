@@ -1,5 +1,12 @@
+import { useState } from "preact/hooks";
+import { parseValue } from "../../css/values.ts";
 import { withoutZoom } from "../../dom/pageZoom.ts";
+import { PolygonCanvas } from "../../ui/components/PolygonCanvas/PolygonCanvas.tsx";
+import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
+import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { type PresetConfig, type PresetFunction, presetEditor } from "../preset/PresetEditor.tsx";
+import type { PropertyEditorProps } from "../types.ts";
+import { addPoint, formatPolygon, type Point, parsePolygon } from "./polygon.ts";
 
 /** What the polygons write, as the clip kind writes them (css/values.ts, `normalizeClip()`): corner to corner. */
 export const CLIP_POLYGONS: Record<string, string> = {
@@ -32,11 +39,10 @@ const RADIUS = String.raw`calc\(50% ([-+]) ([^()]+)\)`;
 const round2 = (n: number) => String(Math.round(n * 100) / 100);
 
 /**
- * Half the element's shortest side (px), what `circle()` is as wide as, or null for a square (and an element that
- * can't be measured): there `calc(50% - …)` is exact. The border box, clip-path's: the layout's, which neither a
+ * The element's border box, clip-path's (px), or null when it can't be measured: the layout's, which neither a
  * transform nor Pilot's zoom changes; read at 100% all the same, as all that's sent to the agent.
  */
-export function closestSide(element: Element | undefined): number | null {
+export function borderBox(element: Element | undefined): { width: number; height: number } | null {
   if (!(element instanceof HTMLElement)) return null;
   return withoutZoom(() => {
     const style = getComputedStyle(element);
@@ -50,9 +56,18 @@ export function closestSide(element: Element | undefined): number | null {
       width += n(style.paddingLeft) + n(style.paddingRight) + n(style.borderLeftWidth) + n(style.borderRightWidth);
       height += n(style.paddingTop) + n(style.paddingBottom) + n(style.borderTopWidth) + n(style.borderBottomWidth);
     }
-    if (!(width > 0 && height > 0) || Math.abs(width - height) < 0.5) return null;
-    return Math.min(width, height) / 2;
+    return width > 0 && height > 0 ? { width, height } : null;
   });
+}
+
+/**
+ * Half the element's shortest side (px), what `circle()` is as wide as, or null for a square (and an element that
+ * can't be measured): there `calc(50% - …)` is exact.
+ */
+export function closestSide(element: Element | undefined): number | null {
+  const box = borderBox(element);
+  if (!box || Math.abs(box.width - box.height) < 0.5) return null;
+  return Math.min(box.width, box.height) / 2;
 }
 
 /**
@@ -107,17 +122,75 @@ const ellipse: PresetFunction = {
 };
 
 /**
+ * The polygon's canvas, under the row for `polygon` and the shapes that are polygons (triangle…): their corners,
+ * to add, drag and remove (PolygonCanvas), written as a polygon in percent, so it follows the element. Picked with
+ * no polygon set, it starts empty: corners clicked are kept here, not written, until there are three (fewer clip the
+ * whole element away); from then on it keeps three at least. Under it, the polygon as CSS, to read and type, as the
+ * easing curve's numbers under its graph (the owner's ask, 2026-12-19): any clip-path typed there is taken (a
+ * polygon in px goes to custom, the canvas with it); emptied, the element sets none.
+ */
+function PolygonRows({
+  value,
+  tab,
+  element,
+  onChange,
+  onHint,
+  onReturnToSearch,
+}: { value: string; tab(direction: 1 | -1): void } & PropertyEditorProps) {
+  const written = value ? (parseValue(PROPERTY, value) ?? value) : "";
+  const polygon = parsePolygon(written);
+  const [draft, setDraft] = useState<Point[]>([]);
+  const box = borderBox(element);
+  return (
+    <>
+      <PolygonCanvas
+        points={polygon?.points ?? draft}
+        aspect={box ? box.width / box.height : null}
+        add={addPoint}
+        min={polygon ? 3 : 0}
+        label="clip-path polygon"
+        onHint={onHint}
+        onPoints={(points, gesture) => {
+          if (points.length < 3) return setDraft(points);
+          setDraft([]);
+          onChange(PROPERTY, formatPolygon({ ...polygon, points }), { gesture });
+        }}
+      />
+      <PropertyRow label="function">
+        <PropertyInputText
+          value={polygon ? written : ""}
+          label="clip-path polygon function"
+          placeholder="polygon(…)"
+          onCommit={(text) => {
+            if (!text.trim()) return polygon && onChange(PROPERTY, "");
+            const next = parseValue(PROPERTY, text);
+            if (next && next !== written) onChange(PROPERTY, next);
+          }}
+          onSubmit={onReturnToSearch}
+          onTab={tab}
+        />
+      </PropertyRow>
+    </>
+  );
+}
+
+const PROPERTY = "clip-path";
+
+/**
  * clip-path: one shape the element is cut to, so one row, not a list (a mask's chips and +: CSS takes a single
  * clip-path). A select with a few shapes by name: circle and ellipse with their inset beside them, then the
- * polygons; then custom, for any other value (`inset(0 0 20% 0)`, `polygon(…)`, `url(#clip)`), then none (to
+ * polygons, `polygon` first, any of them drawn on a canvas under the row (PolygonRows); then custom, for any other value (`inset(0 0 20% 0)`, `polygon(…)`, `url(#clip)`), then none (to
  * take a clip off at a width). See PresetEditor. Tailwind has no classes for it.
  */
 const config: PresetConfig = {
-  property: "clip-path",
+  property: PROPERTY,
   label: "Clip path",
-  presets: ["circle", "ellipse", ...Object.keys(CLIP_POLYGONS), "none"],
+  presets: ["circle", "ellipse", "polygon", ...Object.keys(CLIP_POLYGONS), "none"],
   values: CLIP_POLYGONS,
   functions: { circle, ellipse },
+  matches: { polygon: (value) => parsePolygon(value) !== null },
+  below: (option, value, props, tab) =>
+    option === "polygon" || option in CLIP_POLYGONS ? <PolygonRows {...props} value={value} tab={tab} /> : null,
   placeholder: "polygon(…)",
   customLabel: "custom clip-path",
 };

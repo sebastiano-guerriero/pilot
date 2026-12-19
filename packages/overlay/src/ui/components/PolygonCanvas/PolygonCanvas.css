@@ -1,0 +1,50 @@
+/* A clip-path polygon (PolygonCanvas): the easing curve's square (EasingGraph.css), as wide as a row's value area, at
+   its right edge, on the + button's background; the element's box dotted as the curve's lines, filled at 5% (the owner's, 2026-12-19), the shape and its dots
+   in contrast-high, the one picked in the accent. Its look is the owner's to review. */
+@scope (.polygon-canvas) {
+  :scope {
+    width: 140px;
+    margin-inline-start: auto;
+    border-radius: 6px;
+    background: var(--plt-color-background-dark);
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    cursor: crosshair;
+    touch-action: none;
+    outline: none;
+  }
+
+  .box {
+    fill: hsl(from var(--plt-color-contrast-high) h s l / 0.05);
+    stroke: hsl(from var(--plt-color-contrast-high) h s l / 0.225);
+    stroke-dasharray: 1 2;
+  }
+
+  .shape {
+    fill: hsl(from var(--plt-color-contrast-high) h s l / 0.12);
+    stroke: var(--plt-color-contrast-high);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  .edge {
+    fill: none;
+    stroke: var(--plt-color-contrast-high);
+    stroke-width: 1.5;
+  }
+
+  .dot {
+    fill: var(--plt-color-contrast-high);
+    cursor: grab;
+
+    &[data-picked] {
+      fill: var(--plt-color-accent);
+    }
+  }
+}

@@ -1,0 +1,9 @@
+/* A preset editor with something under its row (clip-path's polygon canvas): spaced like the dialog's editors (8px),
+   as display's revealed rows. */
+@scope (.preset-editor) {
+  :scope {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}

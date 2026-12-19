@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { mathFor, parseValue } from "../../css/values.ts";
 import { Icon, type IconName } from "../../ui/components/Icon/Icon.tsx";
@@ -45,6 +46,18 @@ export interface PresetConfig {
    * as parseValue writes it: the select shows the name, and the value, set any way, shows as it.
    */
   values?: Record<string, string>;
+  /**
+   * Presets that stand for any value they match, after those written exactly (clip-path's `polygon`: any polygon its
+   * canvas draws; a triangle's is still `triangle`). Shown with no field; picked, they write nothing, as custom: what's
+   * under the row (`below`) writes the value.
+   */
+  matches?: Record<string, (value: string) => boolean>;
+  /**
+   * What's drawn under the row for the option shown (clip-path's polygon canvas and its field), with the value and the
+   * editor's props. Its fields are in the Tab order after the row's: `tab` moves on from them, back to the row's (-1)
+   * or on to the next editor (1).
+   */
+  below?(option: string, value: string, props: PropertyEditorProps, tab: (direction: 1 | -1) => void): ComponentChildren;
 }
 
 /** A preset that's a function of one number (see PresetConfig's `functions`). */
@@ -74,7 +87,7 @@ export const CUSTOM = "custom";
  * written another way that means a preset (`16/9`, `1.0`) shows as it.
  */
 export function presetOption(
-  config: Pick<PresetConfig, "property" | "presets" | "functions" | "values">,
+  config: Pick<PresetConfig, "property" | "presets" | "functions" | "values" | "matches">,
   value: string,
   element?: Element,
 ): string {
@@ -83,7 +96,11 @@ export function presetOption(
   const fn = functionOf(config, v, element);
   if (fn) return fn.name;
   const parsed = parseValue(config.property, v) ?? v;
-  return config.presets.find((p) => presetValue(config, p) === parsed) ?? CUSTOM;
+  return (
+    config.presets.find((p) => !config.matches?.[p] && presetValue(config, p) === parsed) ??
+    Object.keys(config.matches ?? {}).find((p) => config.matches?.[p]?.(parsed)) ??
+    CUSTOM
+  );
 }
 
 /** What picking a preset writes: its value (`values`), or its name. */
@@ -147,12 +164,12 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
   const selectRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
 
-  // Custom, picked before a value is typed. Any change of value clears it.
-  const [pickedCustom, setPickedCustom] = useState(false);
-  useEffect(() => setPickedCustom(false), [value]);
-  const option = pickedCustom ? CUSTOM : presetOption(config, value, props.element);
+  // Custom (or a `matches` preset), picked before a value is written. Any change of value clears it.
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => setPicked(null), [value]);
+  const option = picked ?? presetOption(config, value, props.element);
   // A function's number (superellipse), shown in the field instead of the whole value.
-  const fn = pickedCustom ? undefined : config.functions?.[option];
+  const fn = picked ? undefined : config.functions?.[option];
   const custom = option === CUSTOM || !!fn;
 
   const focusSelect = () => selectRef.current?.focus();
@@ -162,14 +179,25 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
   };
   useLayoutEffect(() => {
     if (!focusRequest) return;
-    if (focusRequest.edge === "last" && custom) focusField();
+    if (focusRequest.edge === "last" && belowField()) belowField()?.focus();
+    else if (focusRequest.edge === "last" && custom) focusField();
     else focusSelect();
   }, [focusRequest]);
 
   // Past the row: on to the next editor (or back to the search).
   const tabOut = (direction: 1 | -1) => (onTabOut ? onTabOut(direction) : onReturnToSearch?.());
+  // Past the row's last control: into what's under it (its first field), else on to the next editor.
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const belowField = () => wrapperRef.current?.querySelector<HTMLInputElement>(":scope > :not(:first-child) input") ?? null;
+  const pastRow = () => {
+    const field = belowField();
+    if (!field) return tabOut(1);
+    field.focus();
+    field.select();
+  };
 
-  return (
+  const below = config.below?.(option, value, props, (direction) => (direction > 0 ? tabOut(1) : custom ? focusField() : focusSelect()));
+  const row = (
     <PropertyRow label={config.name ?? property}>
       <PropertySelect
         value={option}
@@ -189,12 +217,14 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
         hintFor={config.hints ? (v) => config.hints?.[v] : undefined}
         onChange={(next) => {
           if (next === CUSTOM) {
-            setPickedCustom(true);
+            setPicked(CUSTOM);
             // Straight into the field, to type the value.
             requestAnimationFrame(focusField);
             return;
           }
-          setPickedCustom(false);
+          // What's under the row writes it.
+          if (config.matches?.[next]) return setPicked(next);
+          setPicked(null);
           const picked = config.functions?.[next];
           if (picked) {
             // A function already set keeps its number.
@@ -205,7 +235,7 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
           }
           if (presetOption(config, value, props.element) !== next) onChange(property, presetValue(config, next));
         }}
-        onTab={(direction) => (direction > 0 && custom ? focusField() : tabOut(direction))}
+        onTab={(direction) => (direction > 0 ? (custom ? focusField() : pastRow()) : tabOut(direction))}
       />
       {custom && (
         <PropertyInputText
@@ -242,10 +272,18 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
               : undefined
           }
           onSubmit={onReturnToSearch}
-          onTab={(direction) => (direction < 0 ? focusSelect() : tabOut(1))}
+          onTab={(direction) => (direction < 0 ? focusSelect() : pastRow())}
         />
       )}
     </PropertyRow>
+  );
+  return below ? (
+    <div class="preset-editor" ref={wrapperRef}>
+      {row}
+      {below}
+    </div>
+  ) : (
+    row
   );
 }
 

@@ -21,9 +21,9 @@ const mount = () =>
         element,
         values: { "clip-path": "none" },
         declared: { "clip-path": history.valueOf(element, "clip-path") ?? pageValue },
-        onChange: (p: string, v: string) => {
+        onChange: (p: string, v: string, options?: { gesture?: object }) => {
           changes.push([p, v]);
-          history.apply(element, p, v);
+          history.apply(element, p, v, options?.gesture);
           mount(); // the dialog re-renders after a change
         },
       }),
@@ -77,6 +77,7 @@ describe("clip-path", () => {
       "Select",
       "circle",
       "ellipse",
+      "polygon",
       "triangle",
       "diamond",
       "hexagon",
@@ -85,12 +86,13 @@ describe("clip-path", () => {
     ]);
   });
 
-  it("a shape picked writes its CSS, shown by its name, with no field", () => {
+  it("a shape picked writes its CSS, shown by its name; its polygon under it, on the canvas and as CSS", () => {
     mount();
     pick("triangle");
     expect(changes).toEqual([["clip-path", "polygon(50% 0, 100% 100%, 0 100%)"]]);
     expect(shown()).toBe("triangle");
-    expect(field()).toBeNull();
+    expect(container.querySelectorAll(".polygon-canvas .dot")).toHaveLength(3);
+    expect([...container.querySelectorAll("input")].map((i) => i.value)).toEqual(["polygon(50% 0, 100% 100%, 0 100%)"]);
     // Picked again, nothing is written.
     pick("triangle");
     expect(changes).toHaveLength(1);
@@ -222,6 +224,147 @@ describe("clip-path", () => {
     expect(parseValue("clip-path", "circle(calc(50% - 0px) at 0% 0px)")).toBe("circle(calc(50% - 0px) at 0 0)");
     expect(parseValue("clip-path", "padding-box")).toBe("padding-box");
     expect(parseValue("clip-path", "none")).toBe("none");
+  });
+
+  describe("polygon's canvas", () => {
+    const canvas = () => container.querySelector(".polygon-canvas svg") as SVGSVGElement | null;
+    const dots = () => [...container.querySelectorAll(".polygon-canvas .dot")].map((d) => [Number(d.getAttribute("cx")), Number(d.getAttribute("cy"))]);
+    // The square's 140px, drawn at 140px; an element happy-dom can't measure is a square box, 12px in: 1% is 1.16px.
+    const at = (x: number, y: number) => [12 + (x / 100) * 116, 12 + (y / 100) * 116];
+    const pointer = (type: string, [clientX, clientY]: number[]) =>
+      act(() => {
+        const svg = canvas() as SVGSVGElement;
+        svg.getBoundingClientRect = () => new DOMRect(0, 0, 140, 140);
+        svg.dispatchEvent(new PointerEvent(type, { clientX, clientY, button: 0, bubbles: true, cancelable: true }));
+      });
+    const click = (x: number, y: number) => {
+      pointer("pointerdown", at(x, y));
+      pointer("pointerup", at(x, y));
+    };
+
+    it("picked with none set: it starts empty, and is written from the third corner", () => {
+      mount();
+      pick("polygon");
+      expect(changes).toEqual([]);
+      expect([shown(), dots(), field()?.value, field()?.placeholder]).toEqual(["polygon", [], "", "polygon(…)"]);
+      click(50, 0);
+      click(100, 100);
+      expect(changes).toEqual([]);
+      expect(dots()).toHaveLength(2);
+      click(0, 100);
+      expect(changes).toEqual([["clip-path", "polygon(50% 0, 100% 100%, 0 100%)"]]);
+      // A triangle's corners: the triangle, still on the canvas.
+      expect([shown(), dots()]).toEqual(["triangle", [at(50, 0), at(100, 100), at(0, 100)]]);
+      expect(field()?.value).toBe("polygon(50% 0, 100% 100%, 0 100%)");
+    });
+
+    it("a corner added goes on the nearest edge; dragged, it's one change, to whole percents", () => {
+      pageValue = "polygon(50% 0, 100% 100%, 0 100%)";
+      mount();
+      pointer("pointerdown", at(80, 40));
+      pointer("pointermove", at(90.4, 33.3));
+      pointer("pointermove", at(91.6, 20.2));
+      pointer("pointerup", at(91.6, 20.2));
+      expect(changes.map(([, v]) => v)).toEqual([
+        "polygon(50% 0, 80% 40%, 100% 100%, 0 100%)",
+        "polygon(50% 0, 90% 33%, 100% 100%, 0 100%)",
+        "polygon(50% 0, 92% 20%, 100% 100%, 0 100%)",
+      ]);
+      expect(shown()).toBe("polygon");
+      // One drag, one undo step: back to the triangle.
+      act(() => void history.undo());
+      expect(history.valueOf(element, "clip-path") ?? null).toBeNull();
+    });
+
+    it("a dragged corner snaps to the box's edges and middle, and to the other corners' lines", () => {
+      pageValue = "polygon(50% 0, 100% 100%, 0 100%)";
+      mount();
+      pointer("pointerdown", at(50, 0));
+      pointer("pointermove", at(52.5, 97.5));
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(50% 100%, 100% 100%, 0 100%)"]);
+      pointer("pointermove", at(30, 47));
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(30% 50%, 100% 100%, 0 100%)"]);
+    });
+
+    it("double-click or Delete removes a corner, down to three", () => {
+      pageValue = "polygon(0 0, 100% 0, 100% 100%, 0 100%)";
+      mount();
+      pointer("pointerdown", at(100, 0));
+      pointer("pointerup", at(100, 0));
+      act(() => void canvas()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(0 0, 100% 100%, 0 100%)"]);
+      const [x, y] = at(0, 0);
+      act(() => void canvas()?.dispatchEvent(new MouseEvent("dblclick", { clientX: x, clientY: y, bubbles: true })));
+      expect(changes).toHaveLength(1);
+    });
+
+    it("arrows move the corner picked a percent, Shift ten", () => {
+      pageValue = "polygon(50% 0, 100% 100%, 0 100%)";
+      mount();
+      pointer("pointerdown", at(0, 100));
+      pointer("pointerup", at(0, 100));
+      const key = (k: string, shiftKey = false) =>
+        act(() => void canvas()?.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true })));
+      key("ArrowRight");
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(50% 0, 100% 100%, 1% 100%)"]);
+      key("ArrowUp", true);
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(50% 0, 100% 100%, 1% 90%)"]);
+    });
+
+    it("under it, the polygon as CSS: typed, it's taken, any clip-path; emptied, none is set", () => {
+      pageValue = "polygon(50% 0, 100% 100%, 0 100%)";
+      mount();
+      expect(field()?.value).toBe("polygon(50% 0, 100% 100%, 0 100%)");
+      typeAndEnter("polygon(0% 0%,100% 0%, 50% 100%)");
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(0 0, 100% 0, 50% 100%)"]);
+      expect([shown(), dots()]).toEqual(["polygon", [at(0, 0), at(100, 0), at(50, 100)]]);
+      // In px: custom, the canvas gone.
+      typeAndEnter("polygon(0 0, 10px 0, 0 10px)");
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(0 0, 10px 0, 0 10px)"]);
+      expect([shown(), canvas()]).toEqual(["custom", null]);
+    });
+
+    it("Tab: the select, then the function, then on to the next editor; Shift+Tab back", () => {
+      pageValue = "polygon(50% 0, 100% 100%, 0 100%)";
+      const out: number[] = [];
+      act(() => {
+        render(
+          h(clipPathEditor.component, {
+            element,
+            values: { "clip-path": "none" },
+            declared: { "clip-path": pageValue },
+            onChange: () => {},
+            onTabOut: (d: 1 | -1) => void out.push(d),
+          }),
+          container,
+        );
+      });
+      const tab = (from: Element, shiftKey = false) =>
+        act(() => void from.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true })));
+      act(() => select().focus());
+      tab(select());
+      expect(document.activeElement).toBe(field());
+      tab(field() as HTMLInputElement);
+      expect(out).toEqual([1]);
+      tab(field() as HTMLInputElement, true);
+      expect(document.activeElement).toBe(select());
+    });
+
+    it("the function emptied: the element sets no clip-path", () => {
+      mount();
+      pick("triangle");
+      typeAndEnter("");
+      expect(changes.at(-1)).toEqual(["clip-path", ""]);
+    });
+
+    it("only polygons in percent: in px it's custom, with no canvas", () => {
+      pageValue = "polygon(0 0, 10px 0, 0 10px)";
+      mount();
+      expect([shown(), canvas()]).toEqual(["custom", null]);
+      pageValue = "circle()";
+      mount();
+      expect(canvas()).toBeNull();
+    });
   });
 
   it("is found by its label and its property", () => {

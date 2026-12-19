@@ -50,8 +50,10 @@
 @import "../../editors/split/SplitEditor.css" layer(components);
 @import "../../editors/size/SizeEditor.css" layer(components);
 @import "../../editors/reveal/RevealEditor.css" layer(components);
+@import "../../editors/preset/PresetEditor.css" layer(components);
 @import "../../editors/transition/TransitionEditor.css" layer(components);
 @import "../components/EasingGraph/EasingGraph.css" layer(components);
+@import "../components/PolygonCanvas/PolygonCanvas.css" layer(components);
 @import "../../editors/color/ColorEditor.css" layer(components);
 @import "../../editors/mask/MaskImageEditor.css" layer(components);
 @import "../../editors/glass/GlassEditor.css" layer(components);
