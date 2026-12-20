@@ -34,13 +34,13 @@ const SNAP = 4;
 const DOT = 4;
 const HIT = 7;
 
-const HINT = "Click to add a point, double-click to remove one";
+const HINT = "Click to add a point, Delete to remove one";
 
 /**
  * A clip-path polygon drawn on a square (the owner's design, 2026-12-19: the easing curve's): the element's box in
  * it at its own shape, fitted, its corners as dots, and the shape filled once there are three. Click to add a corner
  * (on the edge nearest it; held, it drags straight away), drag one to move it (to whole percents, snapping to the
- * box's edges and middle and to the other corners' lines), double-click or Delete to remove it; arrows move the one
+ * box's edges and middle and to the other corners' lines), Delete removes the one picked (no double-click: the owner's call, 2026-12-19); arrows move it
  * picked a percent (Shift: 10).
  */
 export function PolygonCanvas({ points, aspect, onPoints, add, min, label, onHint }: PolygonCanvasProps) {
@@ -169,11 +169,6 @@ export function PolygonCanvas({ points, aspect, onPoints, add, min, label, onHin
         aria-label={label}
         tabIndex={-1}
         onPointerDown={onPointerDown as unknown as (e: PointerEvent) => void}
-        onDblClick={(e) => {
-          if (!svg.current) return;
-          const index = nearest(spotOf(e as unknown as PointerEvent));
-          if (index !== null) remove(index);
-        }}
         onKeyDown={onKeyDown}
         onPointerEnter={() => onHint?.(HINT)}
         onPointerLeave={() => onHint?.(null)}

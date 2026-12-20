@@ -6,6 +6,8 @@ import { PropertyInputText } from "../../ui/components/PropertyInputText/Propert
 import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { type PresetConfig, type PresetFunction, presetEditor } from "../preset/PresetEditor.tsx";
 import type { PropertyEditorProps } from "../types.ts";
+import { parseInset } from "./inset.ts";
+import { InsetRows } from "./InsetRows.tsx";
 import { addPoint, formatPolygon, type Point, parsePolygon } from "./polygon.ts";
 
 /** What the polygons write, as the clip kind writes them (css/values.ts, `normalizeClip()`): corner to corner. */
@@ -156,10 +158,10 @@ function PolygonRows({
           onChange(PROPERTY, formatPolygon({ ...polygon, points }), { gesture });
         }}
       />
-      <PropertyRow label="function">
+      <PropertyRow label="clip-function">
         <PropertyInputText
           value={polygon ? written : ""}
-          label="clip-path polygon function"
+          label="clip-function"
           placeholder="polygon(…)"
           onCommit={(text) => {
             if (!text.trim()) return polygon && onChange(PROPERTY, "");
@@ -177,20 +179,32 @@ function PolygonRows({
 const PROPERTY = "clip-path";
 
 /**
+ * The boxes, each the whole value: the element cut to its border box (its border-radius's curves too, with its
+ * shadow and outline cut off), its padding box (the border cut off) or its content box (the padding too). A shape
+ * with a box after it (`inset(1px) padding-box`) is custom.
+ */
+const BOXES = ["border-box", "padding-box", "content-box"];
+
+/**
  * clip-path: one shape the element is cut to, so one row, not a list (a mask's chips and +: CSS takes a single
  * clip-path). A select with a few shapes by name: circle and ellipse with their inset beside them, then the
- * polygons, `polygon` first, any of them drawn on a canvas under the row (PolygonRows); then custom, for any other value (`inset(0 0 20% 0)`, `polygon(…)`, `url(#clip)`), then none (to
+ * polygons, `polygon` first, any of them drawn on a canvas under the row (PolygonRows), with inset before them, its sides and
+ * radius in rows under it (InsetRows); then the boxes; then custom, for any other value (`inset(0 0 20% 0)`, `polygon(…)`, `url(#clip)`), then none (to
  * take a clip off at a width). See PresetEditor. Tailwind has no classes for it.
  */
 const config: PresetConfig = {
   property: PROPERTY,
   label: "Clip path",
-  presets: ["circle", "ellipse", "polygon", ...Object.keys(CLIP_POLYGONS), "none"],
+  presets: ["circle", "ellipse", "inset", "polygon", ...Object.keys(CLIP_POLYGONS), ...BOXES, "none"],
   values: CLIP_POLYGONS,
   functions: { circle, ellipse },
-  matches: { polygon: (value) => parsePolygon(value) !== null },
+  matches: { inset: (value) => parseInset(value) !== null, polygon: (value) => parsePolygon(value) !== null },
   below: (option, value, props, tab) =>
-    option === "polygon" || option in CLIP_POLYGONS ? <PolygonRows {...props} value={value} tab={tab} /> : null,
+    option === "inset" ? (
+      <InsetRows {...props} value={value} tab={tab} />
+    ) : option === "polygon" || option in CLIP_POLYGONS ? (
+      <PolygonRows {...props} value={value} tab={tab} />
+    ) : null,
   placeholder: "polygon(…)",
   customLabel: "custom clip-path",
 };

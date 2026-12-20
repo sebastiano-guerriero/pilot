@@ -355,12 +355,12 @@ describe("border-radius", () => {
     ]);
     expect(inputs().map((i) => i.value)).toEqual(["8px", "4px", "8px", "4px"]);
     expect(icons()).toBe(4);
-    // Each row labeled by its corner.
+    // Each row labeled by its corner's initials, after the property: top-left alone didn't say what it was of.
     expect([...container.querySelectorAll(".row-labels > span")].map((l) => l.textContent)).toEqual([
-      "top-left",
-      "top-right",
-      "bottom-right",
-      "bottom-left",
+      "border-radius-tl",
+      "border-radius-tr",
+      "border-radius-br",
+      "border-radius-bl",
     ]);
   });
 

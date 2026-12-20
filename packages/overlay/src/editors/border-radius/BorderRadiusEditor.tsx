@@ -49,8 +49,13 @@ export const borderRadiusEditor = splitEditor({
     property: `border-${key}-radius`,
     label: `border-radius ${key.replace("-", " ")}`,
     icon: `corner-${key}` as const,
-    // Split, each row labeled by its corner (border-top-left-radius… doesn't fit the label column).
-    rowLabel: key,
+    // Split, each row labeled by its corner's initials (`border-radius-tl`): `top-left` alone, in the list of every
+    // property set, didn't say what it was of (the owner's call, 2026-12-20), and border-top-left-radius… doesn't fit
+    // the label column.
+    rowLabel: `border-radius-${key
+      .split("-")
+      .map((w) => w[0])
+      .join("")}`,
     aliases: [tailwind, `rounded-${logical}`, `border-${LOGICAL[logical]}-radius`],
   })),
   pairs: [

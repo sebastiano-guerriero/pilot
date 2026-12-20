@@ -159,6 +159,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] background-image's linear and radial gradients, between each two color stops
 - [x] clip-path: one row, a few shapes by name, custom and none
 - [x] clip-path polygons drawn on a canvas under the row
+- [x] clip-path inset (split sides and radius, variables) and the box keywords
 - [ ] Other properties about what's drawn
 - [ ] **Glass** (2026-12-13, prototyped): Liquid Glass's look in Chrome, Firefox and Safari, from any framework ([labs/glass](../labs/glass/README.md)). A script, installed in the project by an agent job, bends what's behind the elements whose CSS sets `--glass: liquid`; Pilot edits its `--glass-*` variables like any CSS, with no Chrome-only preview
   - [x] The lab: kube.io's refraction (a squircle rim, a lip, the light on the rim), through a copy of the background kept in step with the page in every browser (its changes, scrolls, animations, videos, canvases and form fields)

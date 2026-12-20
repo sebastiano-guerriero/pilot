@@ -186,6 +186,32 @@ const insets = (...names: Array<keyof typeof INSET_BARS>) => ({
 });
 
 /**
+ * The clip-inset icons (the owner's, 2026-12-20): the element, a filled rounded square (contrast-high at 20%), and in
+ * the accent what the clip keeps of it. All sides cut in, and one side cut, are designed (the top); the other sides
+ * turn the top one.
+ */
+const CLIP_FRAME =
+  "M9.5 0H2.5C1.11929 0 0 1.11929 0 2.5V9.5C0 10.8807 1.11929 12 2.5 12H9.5C10.8807 12 12 10.8807 12 9.5V2.5C12 1.11929 10.8807 0 9.5 0Z";
+const CLIP_TURNS = { top: 0, right: 90, bottom: 180, left: 270 };
+const clipInset = (side?: keyof typeof CLIP_TURNS) => ({
+  size: 12,
+  body: (
+    <>
+      <path opacity="0.2" d={CLIP_FRAME} fill="var(--plt-color-contrast-high)" />
+      {side ? (
+        <path
+          d="M12 3H0V9.5C0 10.8807 1.11929 12 2.5 12H9.5C10.8807 12 12 10.8807 12 9.5V3Z"
+          fill="var(--plt-color-accent)"
+          transform={CLIP_TURNS[side] ? `rotate(${CLIP_TURNS[side]} 6 6)` : undefined}
+        />
+      ) : (
+        <path d="M9 3H3V9H9V3Z" fill="var(--plt-color-accent)" />
+      )}
+    </>
+  ),
+});
+
+/**
  * A gap icon: the cells (contrast-high at 20%, 1px rounded corners: the owner's, 2026-11-28) on either side of each gap,
  * and an accent bar (2px) through the middle for each gap it stands for: a
  * horizontal one for the gap between rows (gap-y), a vertical one for the
@@ -921,6 +947,12 @@ export const ICONS = {
   "inset-right": insets("right"),
   "inset-bottom": insets("bottom"),
   "inset-left": insets("left"),
+  // clip-path's inset (clip-inset's split button): all sides and the top are the owner's; right, bottom and left turn the top.
+  "clip-inset-all": clipInset(),
+  "clip-inset-top": clipInset("top"),
+  "clip-inset-right": clipInset("right"),
+  "clip-inset-bottom": clipInset("bottom"),
+  "clip-inset-left": clipInset("left"),
   // Gaps: both and the row gap (gap-y) are designed; the column gap (gap-x) rotates the row gap.
   "gap-all": gap("all"),
   "gap-row": gap("row"),

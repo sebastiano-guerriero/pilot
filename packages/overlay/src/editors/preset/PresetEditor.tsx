@@ -49,7 +49,7 @@ export interface PresetConfig {
   /**
    * Presets that stand for any value they match, after those written exactly (clip-path's `polygon`: any polygon its
    * canvas draws; a triangle's is still `triangle`). Shown with no field; picked, they write nothing, as custom: what's
-   * under the row (`below`) writes the value.
+   * under the row (`below`) writes the value. A value set that they don't match is cleared (it would stay applied).
    */
   matches?: Record<string, (value: string) => boolean>;
   /**
@@ -166,7 +166,12 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
 
   // Custom (or a `matches` preset), picked before a value is written. Any change of value clears it.
   const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => setPicked(null), [value]);
+  // A `matches` preset picked over another shape clears it, and stays picked through that change (`keepPicked`).
+  const keepPicked = useRef(false);
+  useEffect(() => {
+    if (keepPicked.current) keepPicked.current = false;
+    else setPicked(null);
+  }, [value]);
   const option = picked ?? presetOption(config, value, props.element);
   // A function's number (superellipse), shown in the field instead of the whole value.
   const fn = picked ? undefined : config.functions?.[option];
@@ -222,8 +227,16 @@ export function PresetEditor({ config, ...props }: PropertyEditorProps & { confi
             requestAnimationFrame(focusField);
             return;
           }
-          // What's under the row writes it.
-          if (config.matches?.[next]) return setPicked(next);
+          // What's under the row writes it. Another value set (clip-path's ellipse) is cleared, so it doesn't stay
+          // applied under an empty canvas (the owner's report, 2026-12-19); one it matches (a triangle) is kept.
+          if (config.matches?.[next]) {
+            const parsed = value ? (parseValue(property, value) ?? value) : "";
+            if (parsed && !config.matches[next]?.(parsed)) {
+              keepPicked.current = true;
+              onChange(property, "");
+            }
+            return setPicked(next);
+          }
           setPicked(null);
           const picked = config.functions?.[next];
           if (picked) {

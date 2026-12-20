@@ -77,10 +77,14 @@ describe("clip-path", () => {
       "Select",
       "circle",
       "ellipse",
+      "inset",
       "polygon",
       "triangle",
       "diamond",
       "hexagon",
+      "border-box",
+      "padding-box",
+      "content-box",
       "custom",
       "none",
     ]);
@@ -210,10 +214,10 @@ describe("clip-path", () => {
     mount();
     pick("custom");
     expect(changes).toEqual([]);
-    typeAndEnter("inset(0 0 20% 0 round 12px)");
-    expect(changes).toEqual([["clip-path", "inset(0 0 20% 0 round 12px)"]]);
+    typeAndEnter("inset(10px) padding-box");
+    expect(changes).toEqual([["clip-path", "inset(10px) padding-box"]]);
     expect(shown()).toBe("custom");
-    expect(field()?.value).toBe("inset(0 0 20% 0 round 12px)");
+    expect(field()?.value).toBe("inset(10px) padding-box");
   });
 
   it("parses shapes one way: commas, parentheses and zeros", () => {
@@ -258,6 +262,26 @@ describe("clip-path", () => {
       expect(field()?.value).toBe("polygon(50% 0, 100% 100%, 0 100%)");
     });
 
+    it("picked over another shape: that shape is cleared, the canvas empty; over a polygon, it's kept", () => {
+      mount();
+      pick("ellipse");
+      pick("polygon");
+      expect(changes).toEqual([
+        ["clip-path", "ellipse()"],
+        ["clip-path", ""],
+      ]);
+      expect([shown(), dots()]).toEqual(["polygon", []]);
+      click(50, 0);
+      click(100, 100);
+      click(0, 100);
+      expect(changes.at(-1)).toEqual(["clip-path", "polygon(50% 0, 100% 100%, 0 100%)"]);
+      // A triangle is a polygon: picked, nothing changes.
+      pick("polygon");
+      expect(changes).toHaveLength(3);
+      expect(shown()).toBe("polygon");
+      expect(dots()).toHaveLength(3);
+    });
+
     it("a corner added goes on the nearest edge; dragged, it's one change, to whole percents", () => {
       pageValue = "polygon(50% 0, 100% 100%, 0 100%)";
       mount();
@@ -286,15 +310,20 @@ describe("clip-path", () => {
       expect(changes.at(-1)).toEqual(["clip-path", "polygon(30% 50%, 100% 100%, 0 100%)"]);
     });
 
-    it("double-click or Delete removes a corner, down to three", () => {
+    it("Delete removes the corner picked, down to three; double-click doesn't", () => {
       pageValue = "polygon(0 0, 100% 0, 100% 100%, 0 100%)";
       mount();
+      const [x, y] = at(100, 100);
+      act(() => void canvas()?.dispatchEvent(new MouseEvent("dblclick", { clientX: x, clientY: y, bubbles: true })));
+      expect(changes).toEqual([]);
       pointer("pointerdown", at(100, 0));
       pointer("pointerup", at(100, 0));
-      act(() => void canvas()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
+      const del = () => act(() => void canvas()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
+      del();
       expect(changes.at(-1)).toEqual(["clip-path", "polygon(0 0, 100% 100%, 0 100%)"]);
-      const [x, y] = at(0, 0);
-      act(() => void canvas()?.dispatchEvent(new MouseEvent("dblclick", { clientX: x, clientY: y, bubbles: true })));
+      pointer("pointerdown", at(0, 0));
+      pointer("pointerup", at(0, 0));
+      del();
       expect(changes).toHaveLength(1);
     });
 
@@ -364,6 +393,89 @@ describe("clip-path", () => {
       pageValue = "circle()";
       mount();
       expect(canvas()).toBeNull();
+    });
+  });
+
+  it("the boxes are options of their own, each the whole value", () => {
+    mount();
+    pick("padding-box");
+    expect(changes).toEqual([["clip-path", "padding-box"]]);
+    expect([shown(), field()]).toEqual(["padding-box", null]);
+    pageValue = "content-box";
+    changes = [];
+    history = new EditHistory(inlinePreview());
+    mount();
+    expect(shown()).toBe("content-box");
+  });
+
+  describe("inset", () => {
+    const input = (label: string) => container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement | null;
+    const typeIn = (label: string, text: string) => {
+      const el = input(label) as HTMLInputElement;
+      act(() => el.focus());
+      act(() => {
+        el.value = text;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => void el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    };
+
+    it("picked, its two rows under it, nothing written until a value is typed; then one inset()", () => {
+      mount();
+      pick("inset");
+      expect(changes).toEqual([]);
+      expect([shown(), input("clip-inset")?.value, input("clip-radius")?.value]).toEqual(["inset", "", ""]);
+      // Empty, they read 0px, dimmed: what inset() takes when it's not given.
+      expect([input("clip-inset")?.placeholder, input("clip-radius")?.placeholder]).toEqual(["0px", "0px"]);
+      typeIn("clip-inset", "10");
+      expect(changes.at(-1)).toEqual(["clip-path", "inset(10px)"]);
+      typeIn("clip-radius", "8");
+      expect(changes.at(-1)).toEqual(["clip-path", "inset(10px round 8px)"]);
+      expect([shown(), input("clip-inset")?.value, input("clip-radius")?.value]).toEqual(["inset", "10px", "8px"]);
+    });
+
+    it("sides that differ show split, each its own field; one typed changes just it", () => {
+      pageValue = "inset(0 0 20% 0 round 12px 0)";
+      mount();
+      expect([input("clip-inset top")?.value, input("clip-inset right")?.value, input("clip-inset bottom")?.value, input("clip-inset left")?.value]).toEqual([
+        "",
+        "",
+        "20%",
+        "",
+      ]);
+      expect([input("clip-radius top left")?.value, input("clip-radius top right")?.value]).toEqual(["12px", ""]);
+      expect([input("clip-inset top")?.placeholder, input("clip-inset bottom")?.placeholder]).toEqual(["0px", ""]);
+      // Each row named for the clip, to read in the list of every property set.
+      expect([...container.querySelectorAll(".row-labels span")].map((l) => l.textContent)).toEqual([
+        "clip-top",
+        "clip-right",
+        "clip-bottom",
+        "clip-left",
+        // A corner's radius, by its initials: clip-top-left would read as an inset.
+        "clip-radius-tl",
+        "clip-radius-tr",
+        "clip-radius-br",
+        "clip-radius-bl",
+      ]);
+      typeIn("clip-inset top", "4");
+      expect(changes.at(-1)).toEqual(["clip-path", "inset(4px 0 20% round 12px 0)"]);
+    });
+
+    it("takes variables, as any length field", () => {
+      mount();
+      pick("inset");
+      typeIn("clip-inset", "var(--space-2)");
+      typeIn("clip-radius", "var(--radius-md)");
+      expect(changes.at(-1)).toEqual(["clip-path", "inset(var(--space-2) round var(--radius-md))"]);
+      expect(input("clip-radius")?.value).toBe("--radius-md");
+    });
+
+    it("picked over another shape, that shape is taken off", () => {
+      pageValue = "circle()";
+      mount();
+      pick("inset");
+      expect(changes).toEqual([["clip-path", ""]]);
+      expect(shown()).toBe("inset");
     });
   });
 
