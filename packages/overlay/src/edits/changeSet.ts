@@ -1,4 +1,4 @@
-import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, NameRequest, StyleChange, SystemLevel } from "@pilot/protocol";
+import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, FindRequest, NameRequest, StyleChange, SystemLevel } from "@pilot/protocol";
 import { pageBreakpoints } from "../dom/breakpoints.ts";
 import { componentProps } from "../dom/component.ts";
 import { fileTokensNow } from "../dom/tokens.ts";
@@ -8,6 +8,7 @@ import { currentStyle, tokensNow } from "../dom/currentStyle.ts";
 import { similarOf } from "../dom/similar.ts";
 import { innerElements } from "../dom/inside.ts";
 import { namingOutline } from "../dom/naming.ts";
+import { aroundSelection } from "../dom/around.ts";
 import { describeElement } from "../dom/target.ts";
 import { attributeOf, attributeValue, pageAttribute } from "../dom/attributes.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
@@ -146,7 +147,7 @@ function requestOf(
   // Several selected together: one request about all of them, `element` first.
   const selected = [element, ...(options.others ?? []).filter((e) => e !== element)];
   // Its style now, for what the comment or task changes (see currentStyle); `/props` changes props, a name job names.
-  const unstyled = kind === "props" || kind === "name";
+  const unstyled = kind === "props" || kind === "name" || kind === "find";
   const styled = (e: Element) => (unstyled ? {} : { style: currentStyle(e) });
   const [target, ...others] = selected.map((e) => ({ ...describeElement(e), ...lookAlikes(e, selected), ...styled(e) })) as [
     ElementTarget,
@@ -178,6 +179,8 @@ function requestOf(
           ? { kind, target, ...several, breakpoints, ...extras, ...insideOf(selected), ...(options.picture ? { picture: options.picture } : {}), ...(options.level ? { level: options.level } : {}) }
           : kind === "name"
             ? { kind, target, ...several, breakpoints, ...extras, ...namingOf(selected, options.nameAttributes) }
+            : kind === "find"
+              ? { kind, target, ...several, breakpoints, ...extras, ...findingOf(selected, options.nameAttributes) }
             : { kind, target, ...several, breakpoints, ...extras };
   return {
     id: options.id ?? `cs_${Date.now().toString(36)}`,
@@ -201,6 +204,12 @@ function insideOf(selected: Element[]): { inside?: InnerElement[]; insideMore?: 
 }
 
 /** pilot-name-elements: what's named and what isn't, in and under the selected ones (dom/naming.ts). */
+/** pilot-find-element: the elements around the selection, with what each paints (dom/around.ts). */
+function findingOf(selected: Element[], nameAttributes: readonly string[] = []): Pick<FindRequest, "around" | "aroundMore"> {
+  const { around, more } = aroundSelection(selected, nameAttributes);
+  return { around, ...(more ? { aroundMore: more } : {}) };
+}
+
 function namingOf(selected: Element[], nameAttributes: readonly string[] = []): Pick<NameRequest, "outline" | "outlineMore" | "nameAttributes"> {
   const { outline, more } = namingOutline(selected, nameAttributes);
   return { outline, ...(more ? { outlineMore: more } : {}), ...(nameAttributes.length ? { nameAttributes: [...nameAttributes] } : {}) };

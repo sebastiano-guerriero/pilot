@@ -8,7 +8,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] Names: `pilot-name-elements`, the agent names the element and what's inside in the code (`data-name`, or the project's own), for the hover label and the DOM tree ([handoff.md](handoff.md), *Tasks: Name elements*)
   - [x] What each paints: a swatch before each row's tag in the DOM tree, its own background color, gradient or image ([page.md](page.md), *The DOM tree*)
   - [x] Reaching an element under others: Cmd/Ctrl+right-click lists everything under the pointer, as Figma does ([page.md](page.md), *Selecting*)
-  - [ ] The next angle: finding the one that has a property (the shadow: a mark in the swatch column, maybe)
+  - [x] Asking for it: pilot-find-element, the agent finds the element you describe, Edit manually goes there with the property in the search ([handoff.md](handoff.md), *Tasks: Find an element*)
 - [ ] **The toolbar, simpler** (the owner's design, 2026-12-17; [page.md](page.md), *The toolbar*):
   - [x] One Select tool; the panel beside the selection has **Design** and **Chat** tabs, Select opening the one used last; the toolbar starts with Select, Hide and Close, the threads, Send and the jobs showing only while there's something for them, its width animating; Discard off it for now
   - [ ] Which tab a fresh page starts with (Design for now), and whether to remember it across reloads

@@ -30,6 +30,8 @@ export interface Action {
   author?: string;
   /** Other words that find it, besides its name's (`versions` for pilot-variants). */
   also?: string[];
+  /** It needs the designer's words (Send waits for them): the field's placeholder, saying what to write, with an example. */
+  asks?: string;
 }
 
 export const ACTIONS: Action[] = [
@@ -82,6 +84,17 @@ export const ACTIONS: Action[] = [
     description: "Name it and what's inside, to tell them apart in the DOM tree",
     notOnPage: true,
     also: ["layers"],
+  },
+  {
+    // The designer says what they're looking for, the agent says which element it is (the owner's ask, 2026-12-21:
+    // the one with the shadow is hard to tell, and often not the one selected); Edit manually selects it. On the page
+    // too: anything on it.
+    id: "find",
+    command: "pilot-find-element",
+    name: "pilot-find-element",
+    description: "Say what you're looking for: the agent finds the element, to edit it here",
+    also: ["where", "locate", "search", "select"],
+    asks: "What are you looking for? E.g. the card's shadow",
   },
 ];
 
@@ -138,4 +151,9 @@ export function matchSkills<T extends { name: string }>(skills: readonly T[], ty
   const starts = skills.filter((s) => words(s.name).some((w) => w.startsWith(query)));
   const contains = skills.filter((s) => !starts.includes(s) && s.name.toLowerCase().includes(query));
   return [...starts, ...contains];
+}
+
+/** What an action asks the designer to write, when it can't go without words (pilot-find-element). */
+export function actionAsks(id: CommentAction | null | undefined): string | undefined {
+  return id ? ACTIONS.find((a) => a.id === id)?.asks : undefined;
 }

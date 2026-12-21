@@ -19,8 +19,8 @@ describe("the comment box's / menu", () => {
   });
 
   it("Pilot's own: its tasks always, pilot-props only on a component's instance (first, pilot-variants after); the previews left", () => {
-    expect(matchActions("").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "name"]);
-    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible", "name"]);
+    expect(matchActions("").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "name", "find"]);
+    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible", "name", "find"]);
     expect(matchActions("vers").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("variants").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("prop").map((a) => a.id)).toEqual([]);
@@ -30,13 +30,17 @@ describe("the comment box's / menu", () => {
     expect(matchActions("resp").map((a) => a.id)).toEqual(["responsive"]);
     expect(matchActions("break").map((a) => a.id)).toEqual(["break-and-fix"]);
     expect(matchActions("access").map((a) => a.id)).toEqual(["accessible"]);
-    expect(matchActions("pilot").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "name"]);
-    expect(matchActions("pilot", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible", "name"]);
+    expect(matchActions("pilot").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "name", "find"]);
+    expect(matchActions("pilot", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible", "name", "find"]);
     expect(matchActions("container")).toEqual([]);
     // pilot-name-elements, by its words or a design tool's (`layers`); not on the page itself (the whole app).
     expect(matchActions("name").map((a) => a.id)).toEqual(["name"]);
     expect(matchActions("layers").map((a) => a.id)).toEqual(["name"]);
-    expect(matchActions("", { page: true }).map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible"]);
+    expect(matchActions("", { page: true }).map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "find"]);
+    // pilot-find-element, by its words or where people look (`where`, `select`); on the page too.
+    expect(matchActions("find").map((a) => a.id)).toEqual(["find"]);
+    expect(matchActions("where").map((a) => a.id)).toEqual(["find"]);
+    expect(actionName("find")).toBe("pilot-find-element");
     expect(actionName("name")).toBe("pilot-name-elements");
     expect(actionName("responsive")).toBe("pilot-make-responsive");
     expect(actionName("accessible")).toBe("pilot-make-accessible");

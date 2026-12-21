@@ -996,6 +996,22 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
                 setLatest(first);
                 setDomOpen(true);
               }}
+              // What pilot-find-element found: that element alone, in Design, its search set to the property asked about
+              // (the owner's ask, 2026-12-21), with its state's modifier on where that's where the element declares it.
+              onEditFound={(found) => {
+                const element = findTarget(found.target);
+                if (!isEditable(element)) return;
+                onReattach?.();
+                // The window only, never the page's own containers (dom/reveal.ts).
+                void revealInWindow(element);
+                lastQuery.current = found.property ?? "";
+                setSelected((prev) => ({ element, key: (prev?.key ?? 0) + 1 }));
+                setOthers([]);
+                setLatest(element);
+                setStates(found.state ? [found.state] : []);
+                setReading(false);
+                setTool("select");
+              }}
               onClose={dismiss}
               autoFocus={selected.from !== "dom" || focusPanel.current}
               focusRef={typeTarget}

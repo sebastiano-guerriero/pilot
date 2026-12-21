@@ -1166,6 +1166,40 @@ describe("PilotSession", () => {
     s.resolve(thread.id);
   });
 
+  it("pilot-find-element: the elements around it go; the agent's pick, checked on the page, gets Edit manually", async () => {
+    vi.useFakeTimers();
+    // The shadow is on a wrapper, not on what was selected.
+    const wrapper = document.createElement("section");
+    wrapper.className = "shell";
+    wrapper.style.boxShadow = "0 4px 12px rgb(0 0 0 / 0.2)";
+    el.replaceWith(wrapper);
+    wrapper.append(el);
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const ask = async (located: unknown) => {
+      const { job: sent } = s.comment(el, "the card's shadow", [], "find");
+      const posted = posts.at(-1)?.body as { changeSet: { request: { kind: string; around: Array<{ relation: string; tag: string; paints?: Array<{ property: string }> }> } } };
+      hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "It's on the card's wrapper.", located } as Partial<Job> & { id: string }) });
+      await vi.advanceTimersByTimeAsync(0);
+      return { around: posted.changeSet.request.around, reply: s.threadFor(el)?.messages.at(-1) };
+    };
+    const { around, reply } = await ask({ element: 2, property: "box-shadow" });
+    // Numbered from the page down: the body, the wrapper (with its shadow), then what's selected.
+    expect(around.slice(0, 3).map((e) => [e.relation, e.tag])).toEqual([["ancestor", "body"], ["ancestor", "section"], ["selected", "div"]]);
+    expect(around[1]?.paints?.map((p) => p.property)).toContain("box-shadow");
+    expect(reply).toMatchObject({ from: "agent", text: "It's on the card's wrapper.", found: { property: "box-shadow" } });
+    expect(findTarget(reply!.found!.target)).toBe(wrapper);
+    // A property it doesn't declare: the element still, the search left empty.
+    expect((await ask({ element: 2, property: "text-shadow" })).reply?.found).toEqual({ target: expect.objectContaining({ tag: "section" }) });
+    // None of the elements sent: the agent's words alone.
+    expect((await ask({ element: 99 })).reply?.found).toBeUndefined();
+    // One that wasn't sent, by a selector: only when it matches that one alone on the page.
+    expect(findTarget((await ask({ selector: "section.shell", property: "box-shadow" })).reply!.found!.target)).toBe(wrapper);
+    expect((await ask({ selector: "section, .card" })).reply?.found).toBeUndefined(); // two
+    expect((await ask({ selector: "[[nope" })).reply?.found).toBeUndefined();
+    wrapper.replaceWith(el);
+  });
+
   it("/props again on a component listed before: its list at once, then the agent's reply updates it (new props show)", async () => {
     vi.useFakeTimers();
     instance.props = { tone: "light" };

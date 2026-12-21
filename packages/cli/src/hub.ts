@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, CommentAttachment, ConditionResult, Job, JobError, LookRequest, LookResult, OpenPage, PageEvent, PropSpec, ProjectTheme, Variant, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentSession, ChangeResult, ChangeSet, CommentAttachment, ConditionResult, Found, Job, JobError, LookRequest, LookResult, OpenPage, PageEvent, PropSpec, ProjectTheme, Variant, WidthCheck } from "@pilot/protocol";
 import { canEndQuietly, originKey, setupOf } from "@pilot/protocol";
 import { AGENTS, type AgentKind, isAgentKind } from "./agents.ts";
 import { skillFolders } from "./skills.ts";
@@ -65,6 +65,8 @@ export interface DoneExtra {
   theme?: ProjectTheme;
   /** The agent did just what the comment asked (Job.done). */
   done?: boolean;
+  /** A `find` job's answer (Job.located). */
+  located?: Found;
 }
 
 interface Agent {
@@ -299,6 +301,8 @@ export class Hub {
       ...(extra.conditions?.length && !asks.question ? { conditions: extra.conditions } : {}),
       // A `variants` job's versions, for the page to show (not with a question: they come with its answer).
       ...(extra.variants?.length && !asks.question && job.changeSet.request?.kind === "variants" ? { variants: extra.variants, ...(extra.theme ? { theme: extra.theme } : {}) } : {}),
+      // A `find` job's element, for the page to check and select (set on every run: a follow-up's says it again or not).
+      located: extra.located && !asks.question && job.changeSet.request?.kind === "find" ? extra.located : undefined,
       // Done as asked: only a plain comment's, with nothing else for the designer (a question, something to allow).
       // Set on every run, so a follow-up's says it again or not.
       done: extra.done === true && !asks.question && !extra.allow && canEndQuietly(job.changeSet) ? true : undefined,

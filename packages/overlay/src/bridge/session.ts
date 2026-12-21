@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, FindRequest, Found, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
 import { asksToMake, attachmentType, canEndQuietly, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
@@ -23,6 +23,7 @@ import { type FontProblem, fontKey, versionFonts, WebFonts } from "../dom/webFon
 import { type CheckProblem, compareProblems, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
 import { domTextPreview, textRunOf } from "../dom/text.ts";
 import { isEditable } from "../dom/target.ts";
+import { declaredValue, isFromReset } from "../dom/declared.ts";
 import { changedLook, type Look, looksOf } from "../edits/look.ts";
 import { settleLanded, watchJob } from "../edits/verify.ts";
 import { BridgeClient, type BridgeState } from "./client.ts";
@@ -126,6 +127,8 @@ export interface JobRecord {
   variants?: Variant[];
   /** With them, the project's theme, for the check of their values (Job.theme). */
   theme?: ProjectTheme;
+  /** pilot-find-element: the element the agent found, by its number in the job's list (Job.located). */
+  located?: Found;
 }
 
 /**
@@ -237,6 +240,12 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
    */
   named?: ElementTarget[];
   /**
+   * A pilot-find-element reply: the element the agent found, checked on the page, and the property asked about when
+   * the element declares it (and where: `hover`, `before`, `after`). Edit manually shows under it: it selects the
+   * element, in Design, its search set to the property (the owner's ask, 2026-12-21).
+   */
+  found?: FoundElement;
+  /**
    * The run was refused an MCP server or a site the designer can allow: the
    * request for their agent's chat (Job.allow), copied by the reply's Copy
    * instructions button, never shown or done by Pilot.
@@ -331,6 +340,42 @@ export interface SessionOptions {
   onQuit?(): void;
   /** Where versions' typefaces load (tests pass their own). */
   webFonts?: WebFonts;
+}
+
+/** What a pilot-find-element reply points at (ThreadMessage.found): plain data, found again by its target after a reload. */
+export interface FoundElement {
+  target: ElementTarget;
+  /** The property asked about, declared on it (there, when `state`): what the property search starts with. */
+  property?: string;
+  state?: "hover" | "before" | "after";
+}
+
+/**
+ * The agent's answer to a `find` job, checked on the page: one of the elements it was sent, there now; the property
+ * only when that element declares it (in that state), so the search it fills shows a value, not an empty field. An
+ * answer that names no listed element, or one gone from the page, is none: no button, the agent's words alone. One
+ * that wasn't sent, by a selector: the page's only match, never Pilot's own UI.
+ */
+export function foundOnPage(request: FindRequest, found: Found | undefined): FoundElement | null {
+  if (!found) return null;
+  const entry = found.element ? request.around[found.element - 1] : undefined;
+  const element = entry ? findTarget(entry.target) : found.selector ? onlyMatch(found.selector) : null;
+  if (!isEditable(element)) return null;
+  const property = found.property;
+  const states = found.state ? [found.state] : undefined;
+  const declared = property ? declaredValue(element, property, states) : null;
+  const kept = property && declared && !isFromReset(declared, property) ? { property, ...(found.state ? { state: found.state } : {}) } : {};
+  return { target: describeElement(element), ...kept };
+}
+
+/** The one element on the page a selector matches (not in Pilot's UI); null for none, several or a selector that isn't one. */
+function onlyMatch(selector: string): Element | null {
+  try {
+    const all = [...document.querySelectorAll(selector)].filter((e) => !e.closest("pilot-root"));
+    return all.length === 1 ? (all[0] as Element) : null;
+  } catch {
+    return null;
+  }
 }
 
 export class PilotSession {
@@ -1054,6 +1099,10 @@ export class PilotSession {
     if (copies.length > 1) reply.allCopies = copies.map((e) => describeElement(e));
     if (job.props?.length) reply.propList = job.props;
     if (request?.kind === "name") reply.named = requestTargets(request);
+    if (request?.kind === "find") {
+      const found = foundOnPage(request, job.located);
+      if (found) reply.found = found;
+    }
     if (request?.kind === "variants") {
       if (job.variants?.length) {
         // Numbered as the prompt numbers them: the selected ones, then the ones inside.
@@ -1536,6 +1585,7 @@ export class PilotSession {
       ...(job.props ? { props: job.props } : {}),
       ...(job.variants ? { variants: job.variants } : {}),
       ...(job.theme ? { theme: job.theme } : {}),
+      ...(job.located ? { located: job.located } : {}),
       session: job.session ?? mine.session,
       error: job.error,
       ...(job.allow ? { allow: job.allow } : {}),
@@ -2017,7 +2067,7 @@ export class PilotSession {
     const comment = job.changeSet.request?.kind === "comment";
     // `/props`: the agent's list is its reply, with nothing to check (it changed no code). pilot-name-elements: the
     // names it added are its reply, taken on its word (the hover label and the DOM tree show them after hot reload).
-    if (job.changeSet.request?.kind === "props" || job.changeSet.request?.kind === "name") {
+    if (job.changeSet.request?.kind === "props" || job.changeSet.request?.kind === "name" || job.changeSet.request?.kind === "find") {
       this.reply(job);
       return this.accept(job.id);
     }

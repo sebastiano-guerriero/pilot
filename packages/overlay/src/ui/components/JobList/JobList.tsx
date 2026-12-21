@@ -44,6 +44,7 @@ export function whatText(job: JobRecord): string {
   if (job.changeSet.request?.kind === "comment") return "Comment";
   if (job.changeSet.request?.kind === "props") return "Props";
   if (job.changeSet.request?.kind === "name") return "Name elements";
+  if (job.changeSet.request?.kind === "find") return "Find an element";
   return changesLabel(changeCounts(job));
 }
 
@@ -87,7 +88,7 @@ export function statusText(job: JobRecord): string {
   if (job.status === "queued") return "Queued";
   if (job.status === "working") return `${job.agent?.label ?? "The agent"} is ${job.changeSet.request ? "working" : "applying"}${elapsed(job.takenAt)}`;
   if (job.status === "cancelled") return "Cancelled";
-  if (job.changeSet.request?.kind === "comment" || job.changeSet.request?.kind === "props" || job.changeSet.request?.kind === "name") return "Done";
+  if (job.changeSet.request?.kind === "comment" || job.changeSet.request?.kind === "props" || job.changeSet.request?.kind === "name" || job.changeSet.request?.kind === "find") return "Done";
   if (job.changeSet.request?.kind === "accessible") return job.checked ? "Done" : "Auditing it again";
   if (job.changeSet.request?.kind === "break-and-fix") return job.checked ? "Done" : "Stress-testing it again";
   if (job.changeSet.request) return job.checked ? "Done" : "Checking widths";

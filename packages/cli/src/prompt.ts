@@ -38,6 +38,7 @@ const QUESTION_CHOICES = 'A question\'s choices are its buttons: a few words eac
 function runFooter(job: Job): string {
   const props = job.changeSet.request?.kind === "props";
   const variants = job.changeSet.request?.kind === "variants";
+  const find = job.changeSet.request?.kind === "find";
   const { request, edits } = job.changeSet;
   // Typefaces from Google Fonts, when the level allows new ones.
   const newFonts = request?.kind === "variants" && request.level !== "system";
@@ -50,6 +51,8 @@ function runFooter(job: Job): string {
     "",
     props
       ? "Put the props in a block at the very end of your reply, after your notes, as JSON:"
+      : find
+        ? "Put the element you found in a block at the very end of your reply, after your notes, as JSON (`property` and `state` only when they apply):"
       : variants
         ? "Put the versions in a block at the very end of your reply, after your notes, as JSON:"
         : "If you ask the designer a question (only where this job says to), put it in a block at the very end of your reply, after your notes, as JSON:",
@@ -57,6 +60,8 @@ function runFooter(job: Job): string {
     "```pilot",
     props
       ? '{"props": [{"name": "tone", "type": "options", "options": ["light", "dark"], "default": "light", "description": "a few words, when the name doesn\'t say"}]}'
+      : find
+        ? '{"found": {"element": 3, "property": "box-shadow", "state": "hover"}}'
       : variants
         ? `{"variants": [{"name": "Compact", "description": "A few words: what it changes", "changes": [{"element": 1, "property": "padding", "value": "var(--spacing-4, 16px) var(--spacing-6, 24px)"}, {"element": 2, "property": "font-size", "value": "var(--text-2xl, 1.5rem)", "widths": {"min": 768}}], "texts": [{"element": 2, "from": "the text on the page now", "to": "the new text"}]${newFonts ? ', "fonts": [{"family": "Fraunces", "weights": [400, 600]}]' : ""}}, {"name": "…"}, {"name": "…"}]}`
         : several
@@ -70,7 +75,7 @@ function runFooter(job: Job): string {
           "`element`: the number of the element the change styles (the selected ones' and the ones inside them, as numbered above). `widths` and `states` only when a change needs them; `texts` only when a version changes words" + (newFonts ? "; `fonts` only when it uses a typeface from Google Fonts" : "") + ". Three versions, each with its changes. If you ask the designer a question instead (only where this job says to), put `question` in that block: `{\"question\": {\"text\": \"One short sentence?\", \"choices\": [\"Your suggestion\"]}}`.",
         ]
       : []),
-    ...(!props && !variants && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
+    ...(!props && !variants && !find && several ? ["", "`element`: the number of the element it's about (its heading's), so the designer sees it there; leave it out when it's about all of them."] : []),
     // The choices are buttons, side by side in a narrow box: an agent's own long ones wrapped to a line each (the owner, 2026-12-10).
     ...(!props ? ["", QUESTION_CHOICES] : []),
     // A plain comment done as asked ends like a Send, its thread closed (the owner's call, 2026-12-18): most replies
@@ -366,8 +371,10 @@ export function notesFor(job: Job): string {
       return "your reply in the designer's comment thread: what you changed, a short line per fix, grouped, each color change old → new; then anything for the designer to decide";
     case "props":
       return "one short sentence for the designer, like a chat message; the props go in `props`";
+    case "find":
+      return "one short line for the designer's comment thread saying which element it is, as they'd see it on the page (`The shadow is on the card's wrapper, not the image.`), or that it isn't there and where it is; no intro";
     case "name":
-      return "your reply in the designer's comment thread: the names you added, a line per component (`- Card: card-media, card-title`), then anything left unnamed and why; no intro or recap";
+      return "your reply in the designer's comment thread: the names you added, a line per component (`- Card: card-media, card-title`), then anything left unnamed and why, then names to change, one per line (`- \\`hero-image\\` → \\`hero-video\\``); no intro or recap";
     case "variants":
       return "your reply in the designer's comment thread: one short line per version, by its name, saying how it differs; the versions go in `variants`";
     default:

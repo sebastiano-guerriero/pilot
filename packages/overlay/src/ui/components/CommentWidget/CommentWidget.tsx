@@ -15,7 +15,7 @@ import {
 import { LEVEL_NAMES, setVariantLevel, variantLevel } from "../../../edits/variants.ts";
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { CommentThread } from "../../../bridge/session.ts";
+import type { CommentThread, FoundElement } from "../../../bridge/session.ts";
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
@@ -33,7 +33,7 @@ import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { isPage } from "../Highlight/Highlight.tsx";
-import { actionAt, actionCommand, actionName, matchActions, matchSkills, withoutQuery } from "./actions.ts";
+import { actionAsks, actionAt, actionCommand, actionName, matchActions, matchSkills, withoutQuery } from "./actions.ts";
 import { renderMarkdown } from "./markdown.tsx";
 import { propsInText } from "./propLines.ts";
 import { PanelFrame, type PanelTab } from "../PanelFrame/PanelFrame.tsx";
@@ -99,6 +99,8 @@ interface CommentWidgetProps {
    * on it, Comment still on (the comment box opens on it).
    */
   onShowAdded?(added: ElementTarget[]): void;
+  /** A pilot-find-element reply's Edit manually: select what the agent found, in Design, its search set to the property. */
+  onEditFound?(found: FoundElement): void;
   /**
    * Sends the comment: its words, the files attached, and the action picked
    * from the `/` menu (Make responsive) or the agent's skill picked there;
@@ -289,6 +291,7 @@ export function CommentWidget({
   onResolve,
   onAdjust,
   onShowAdded,
+  onEditFound,
   onClose,
   autoFocus = true,
   focusRef,
@@ -650,6 +653,14 @@ export function CommentWidget({
   const menuOpen = menuCount > 0;
   const [active, setActive] = useState(0);
   useEffect(() => setActive(0), [text]);
+  // A row the pointer is on is the active one, but the list doesn't scroll to it: under the fade, it jumped up under
+  // the pointer. Only the arrow keys (and a new search) bring the active row into view.
+  const hovered = useRef(false);
+  const hover = (i: number) => {
+    if (i === active) return;
+    hovered.current = true;
+    setActive(i);
+  };
   // The open list (`/`, `@`) scrolls past its max height (CommentWidget.css), as the property dialog's `/`
   // menu: the highlighted row kept in view, and a fade on each edge with more to scroll to.
   const menuRef = useRef<HTMLDivElement>(null);
@@ -665,6 +676,10 @@ export function CommentWidget({
   useLayoutEffect(() => {
     const list = menuRef.current;
     if (!list) return;
+    if (hovered.current) {
+      hovered.current = false;
+      return;
+    }
     const rows = list.querySelectorAll("[role=option]");
     // The first and last rows: to the very edge, past the padding, so no fade lies over them.
     if (active === 0) list.scrollTop = 0;
@@ -775,7 +790,9 @@ export function CommentWidget({
 
   // Words, files, a `/` pick, or just the edits chip (then they go as a Send of their own: App's sendComment; a version
   // picked from the agent's goes as the thread's reply, pilot-variants).
-  const canSend = agentOn && !sending && (!!text.trim() || attachments.length > 0 || !!action || !!skill || editsGo);
+  // An action that asks for words (pilot-find-element: what to find) waits for them.
+  const asks = actionAsks(action);
+  const canSend = agentOn && !sending && (asks ? !!text.trim() : !!text.trim() || attachments.length > 0 || !!action || !!skill || editsGo);
   const send = async () => {
     if (!canSend) return;
     setSending(true);
@@ -1026,11 +1043,18 @@ export function CommentWidget({
                           const adjust = onAdjust && latestDone && m.restyled;
                           // What the job added, or what a pilot-name-elements job named: shown in the DOM tree, names and all.
                           const added = onShowAdded && latestDone ? (m.added?.length ? m.added : m.named?.length ? m.named : null) : null;
-                          return adjust || added || m.allow ? (
+                          // What a pilot-find-element job found: Edit manually goes there.
+                          const found = onEditFound && latestDone && m.found ? m.found : null;
+                          return adjust || added || found || m.allow ? (
                             <div class="choices">
                               {added && (
                                 <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onShowAdded?.(added)}>
                                   Show in DOM
+                                </button>
+                              )}
+                              {found && (
+                                <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onEditFound?.(found)}>
+                                  Edit manually
                                 </button>
                               )}
                               {adjust && (
@@ -1164,7 +1188,7 @@ export function CommentWidget({
                 data-reply={count > 0 || undefined}
                 rows={1}
                 value={text}
-                placeholder={placeholder(!!action || !!skill, count > 0, !!mentions)}
+                placeholder={asks ?? placeholder(!!action || !!skill, count > 0, !!mentions)}
                 aria-label="Comment"
                 onInput={(e) => {
                   const field = e.currentTarget as HTMLTextAreaElement;
@@ -1208,7 +1232,7 @@ export function CommentWidget({
                         role="option"
                         aria-selected={i === active}
                         data-active={i === active || undefined}
-                        onPointerEnter={() => setActive(i)}
+                        onPointerEnter={() => hover(i)}
                         // Keep focus in the field.
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => pickMention(i)}
@@ -1237,7 +1261,7 @@ export function CommentWidget({
                     role="option"
                     aria-selected={i === active}
                     data-active={i === active || undefined}
-                    onPointerEnter={() => setActive(i)}
+                    onPointerEnter={() => hover(i)}
                     // Keep focus in the field.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(i)}
@@ -1259,7 +1283,7 @@ export function CommentWidget({
                     role="option"
                     aria-selected={options.length + i === active}
                     data-active={options.length + i === active || undefined}
-                    onPointerEnter={() => setActive(options.length + i)}
+                    onPointerEnter={() => hover(options.length + i)}
                     // Keep focus in the field.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(options.length + i)}

@@ -462,6 +462,60 @@ export interface NamingEntry {
 /** Elements at most in a `name` job's outline: a section of a page, not a whole app. */
 export const MAX_NAMING = 80;
 
+/**
+ * pilot-find-element (the owner's ask, 2026-12-21: which element has the shadow is hard to tell, and the one selected
+ * is often not it): the designer says in their own words what they're looking for ("the card's shadow", "the
+ * element with the background image"), the agent says which element it is, and Pilot selects it for them to edit by
+ * hand. The agent reads what Pilot sends of the page around the selection (`around`), the code only when that isn't
+ * enough, and changes nothing. Its answer is one of those elements, by number (Job.found), checked on the page.
+ */
+export interface FindRequest {
+  kind: "find";
+  target: ElementTarget;
+  /** The other elements selected with `target` (see requestTargets). */
+  others?: ElementTarget[];
+  /** The page's breakpoints, as for ResponsiveRequest. */
+  breakpoints: number[];
+  /** Files the designer attached when asking, as on a comment. */
+  attachments?: CommentAttachment[];
+  /** What the designer mentioned with `@` in its note, as on a comment (see CommentReference). */
+  references?: CommentReference[];
+  /**
+   * The elements around the selection, numbered from 1 in this order: its ancestors from the page down, the selected
+   * ones, what's inside them, their siblings, and what else is under them on screen (an overlay, a backdrop).
+   */
+  around: AroundEntry[];
+  /** How many more are inside the selected ones, past the cap (MAX_AROUND): not listed. */
+  aroundMore?: number;
+}
+
+/** An element in a `find` job's list (FindRequest.around). */
+export interface AroundEntry {
+  /** To find it again on the page when the agent names it. */
+  target: ElementTarget;
+  /** Where it is from the selection. */
+  relation: "ancestor" | "selected" | "inside" | "sibling" | "under";
+  tag: string;
+  classes: string[];
+  /** Its name (a component's, `#id`, a naming attribute), when it has one. */
+  name?: string;
+  /** Its own words, on a line. */
+  text?: string;
+  /** What it paints, as its CSS declares it (`box-shadow`, `background-image`…), its `::before`, `::after` and hover's apart. */
+  paints?: AroundPaint[];
+}
+
+/** A property an element (in a state, or its pseudo-element) declares, in a `find` job's list. */
+export interface AroundPaint {
+  property: string;
+  value: string;
+  /** Only there: `hover`, `before`, `after`. */
+  state?: "hover" | "before" | "after";
+}
+
+/** Elements at most in a `find` job's list. */
+export const MAX_AROUND = 60;
+
 /** A task about one element (not edits, not a comment): Pilot checks it when it's done. */
 export type TaskRequest = ResponsiveRequest | BreakFixRequest | AccessibleRequest;
 
@@ -473,7 +527,7 @@ export const TASK_KINDS: readonly TaskRequest["kind"][] = ["responsive", "break-
  * a job of its own about the element, shown in the thread as the
  * designer's message. The words typed with it go as its note.
  */
-export type CommentAction = TaskRequest["kind"] | "props" | "variants" | "name";
+export type CommentAction = TaskRequest["kind"] | "props" | "variants" | "name" | "find";
 
 /** A prop's value as Pilot reads it from the page, or as the designer sets it. */
 export type PropValue = string | number | boolean;
@@ -664,7 +718,7 @@ export interface CommentRequest {
   breakpoints: number[];
 }
 
-export type AgentRequest = TaskRequest | CommentRequest | PropsRequest | VariantsRequest | NameRequest;
+export type AgentRequest = TaskRequest | CommentRequest | PropsRequest | VariantsRequest | NameRequest | FindRequest;
 
 /**
  * A session of the agent's command-line tool, when Pilot runs the agent for

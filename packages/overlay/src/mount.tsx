@@ -92,6 +92,19 @@ const STORAGE_KEY = "pilot:running";
 const HIDDEN_KEY = "pilot:hidden";
 
 /**
+ * Shown again, Pilot looks as it did when it was hidden. Hidden is `display: none` (base.css: a tooltip that's
+ * `visibility: visible` stayed in sight under `visibility: hidden`), and back from it the browser starts every CSS
+ * animation in it over: Send's arrival, a count's pop played again as if they'd just come (the owner's report,
+ * 2026-12-21). They had played: finished at once. Endless ones (a glow) go on.
+ */
+export function finishReplayed(root: DocumentOrShadowRoot): void {
+  for (const animation of root.getAnimations?.() ?? []) {
+    const iterations = animation.effect?.getComputedTiming().iterations ?? Infinity;
+    if (typeof CSSAnimation !== "undefined" && animation instanceof CSSAnimation && Number.isFinite(iterations)) animation.finish();
+  }
+}
+
+/**
  * Mount the Pilot overlay into the current page. Mounting is invisible:
  * Pilot stays dormant until launched (the shortcut, Alt+P by default, or
  * `launch()`). On the server it does nothing, and on a page that isn't on a
@@ -182,6 +195,7 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     container.toggleAttribute("data-hidden", next);
     followZoomKeys();
     draw();
+    if (!next) finishReplayed(shadow);
     if (!next && focusBefore?.isConnected) focusBefore.focus({ preventScroll: true });
     if (!next) focusBefore = null;
   };

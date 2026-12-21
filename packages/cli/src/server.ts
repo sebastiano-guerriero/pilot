@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AgentInfo, ChangeResult, PageEvent, WidthCheck } from "@pilot/protocol";
-import { BRIDGE_VERSION, allowOf, conditionResultsOf, jobErrorOf, lookResultsOf, looksOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
+import { BRIDGE_VERSION, allowOf, foundOf, conditionResultsOf, jobErrorOf, lookResultsOf, looksOf, originKey, projectNameOf, propsOf, questionOf, sessionOf, themeOf, variantsOf } from "@pilot/protocol";
 import { attachmentAt, attachmentsDir, extensionOf, MAX_ATTACHMENT_BYTES, saveAttachment, sweepAttachments, withAttachmentPaths } from "./attachments.ts";
 import { projectComponents } from "./components.ts";
 import { projectImages } from "./images.ts";
@@ -225,6 +225,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
     variants?: unknown;
     theme?: unknown;
     done?: unknown;
+    located?: unknown;
     looks?: unknown;
     timeoutMs?: number;
   };
@@ -261,6 +262,7 @@ async function handleAgent(hub: Hub, action: string, data: unknown, req: Incomin
           variants: variantsOf(d.variants),
           theme: themeOf(d.theme),
           done: d.done === true,
+          located: foundOf(d.located),
         }),
       });
     case "activity":

@@ -16,6 +16,7 @@ import type {
   ElementTarget,
   AgentRequest,
   NameRequest,
+  FindRequest,
   PropsRequest,
   PropValue,
   ResponsiveRequest,
@@ -50,6 +51,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
   if (changeSet.request?.kind === "props") return formatProps(changeSet, changeSet.request);
   if (changeSet.request?.kind === "variants") return formatVariants(changeSet, changeSet.request);
   if (changeSet.request?.kind === "name") return formatName(changeSet, changeSet.request);
+  if (changeSet.request?.kind === "find") return formatFind(changeSet, changeSet.request);
   const { page, edits, note } = changeSet;
   const lines: string[] = [
     "# Pilot design edits",
@@ -300,6 +302,7 @@ const ACTION_ASKED: Record<CommentAction, string> = {
   props: "asked for the component's props",
   variants: "asked you for versions to try",
   name: "asked you to name it and what's inside",
+  find: "asked you to find an element",
 };
 
 /** A prop's value as code reads it: a string quoted, a number or a boolean as is. */
@@ -344,10 +347,56 @@ function formatProps(changeSet: ChangeSet, request: PropsRequest): string {
 }
 
 /**
+ * pilot-find-element: the designer says what they're looking for, in their words; the agent says which of the
+ * elements around the selection it is, and the property they asked about, for Pilot to select it (Job.found). It
+ * changes nothing: the designer edits it themselves.
+ */
+function formatFind(changeSet: ChangeSet, request: FindRequest): string {
+  const { page, note } = changeSet;
+  const several = requestTargets(request).length > 1;
+  const lines = [
+    "# Pilot: find an element",
+    "",
+    `A designer selected ${several ? "the elements below" : "the element below"} in the browser with Pilot and is looking for an element near ${several ? "them" : "it"}, to edit it themselves: say which one it is. **Change no code.**`,
+    "",
+    `Page: ${page.url} (${page.title || "untitled"}), seen at ${page.viewport.width}x${page.viewport.height}`,
+    "",
+    `What they're looking for: ${note?.trim() || "(not said: the element that draws what they selected)"}`,
+    ...(request.attachments?.length ? ["", ...attachmentLines(request.attachments, `The designer attached ${countFiles(request.attachments.length)}:`)] : []),
+    ...(request.references?.length ? ["", ...referenceLines(request.references)] : []),
+    "",
+    ...elementsSection(request),
+    "",
+    "## Around it",
+    "",
+    "Numbered: its ancestors from the page down, what's selected, what's inside, its siblings, and what else is on screen under it. With what each paints, as its CSS declares it (on hover, on its `::before` or `::after`, said).",
+    "",
+    ...request.around.map((e, i) => {
+      const tag = `${e.tag}${e.classes.length ? `.${e.classes.slice(0, 8).join(".")}${e.classes.length > 8 ? "…" : ""}` : ""}`;
+      const paints = (e.paints ?? []).map((p) => `${p.state ? `${p.state} ` : ""}\`${p.property}: ${p.value}\``).join(", ");
+      return `${i + 1}. \`${tag}\` (${e.relation})${e.name ? ` named \`${e.name}\`` : ""}${e.text ? ` "${e.text}"` : ""}${paints ? `: ${paints}` : ""}`;
+    }),
+    ...(request.aroundMore ? [`- …and ${request.aroundMore} more inside, not listed.`] : []),
+    "",
+    "## How to answer",
+    "",
+    "- **Which:** the element they mean, by its number above. What they describe may be a property (a shadow, a gradient, rounded corners, an image) or a part (the card, the badge): read the list first, the code only when it doesn't say (a style set in a component, a class you need to look up).",
+    "- **The property:** when they ask about one, its CSS name as the element declares it (`box-shadow`, `background-image`, `filter`), and `state` when it's declared only there (`hover`, `before`, `after`). None when they asked for the element itself.",
+    "- **Not listed:** if it's on the page but not one of these, give `selector` instead of `element`: a CSS selector that matches it and nothing else on the page. If nothing on the page draws it (it's in an image, a canvas), say where it is, without `found`.",
+    "- **The designer doesn't see this list:** say where the element is as they'd see it on the page, never its number or \"the list\".",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/**
  * pilot-name-elements: the agent names the selected elements and what's inside them that has no name, in the code,
  * so Pilot's hover label and DOM tree say what each is. The outline shows what's named already, to leave, and what
  * isn't, to name; the attribute is the project's own, `data-name` where it has none.
  */
+/** A comment in a thread that started with pilot-name-elements: renaming (the names it suggested) reaches what reads them. */
+const RENAME =
+  "**Renaming an element** (a name you suggested): change it in its markup and everywhere the code reads it (CSS selectors, scripts, tests, other markup), so nothing that depends on it breaks; say what else you changed.";
+
 function formatName(changeSet: ChangeSet, request: NameRequest): string {
   const { page, note } = changeSet;
   const several = requestTargets(request).length > 1;
@@ -366,7 +415,7 @@ function formatName(changeSet: ChangeSet, request: NameRequest): string {
     "",
     "## What's there",
     "",
-    "Page order, indented by nesting. Those marked **no name** have none yet; the others have one (shown after them): leave it.",
+    "Page order, indented by nesting. Those marked **no name** have none yet; the others have one (shown after them).",
     "",
     ...request.outline.map((e) => {
       const tag = `${e.tag}${e.classes.length ? `.${e.classes.slice(0, 6).join(".")}${e.classes.length > 6 ? "…" : ""}` : ""}`;
@@ -382,6 +431,7 @@ function formatName(changeSet: ChangeSet, request: NameRequest): string {
     "- **Which:** the ones with no name whose tag and text don't say what they are: mostly the `div`s and `span`s that group, wrap or lay out. A heading, a paragraph, a button, a link, an image or an icon usually says it already: leave it, unless it's what the designer selected. On a selected icon (an `svg`), name its groups and shapes.",
     "- **Where:** in each element's own markup, in its component or template, so every copy gets it (a list's item once, in its loop). An element a component renders gets it inside that component, on the element itself. Skip what the project doesn't write (a library's component), and say so.",
     "- **What:** short, lowercase, hyphenated, in the project's words, saying what the element is, not how it looks: `price-badge`, `card-media`, `hero-title`, not `rounded-box` or `flex-row`. A part takes its component's name first (`card-title`), and names are unique within a component.",
+    `- **Names already there:** keep them${note?.trim() ? ", unless the designer's note asks to rename one: then do, as it says, and rename it too everywhere the code reads it" : ""}. One that no longer says what its element is, don't change: suggest a new name in your reply, so the designer can ask for it.`,
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -799,6 +849,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
     several > 1 ? "- Change only what the comment is about, on each of these elements." : "- Change only what the comment is about.",
     ...(hasLookAlikes(changeSet) ? [`- ${sharedCode()}`] : []),
     "- **A question, not a change:** answer it, and change nothing.",
+    ...(earlier.some((m) => m.action === "name") ? [`- ${RENAME}`] : []),
     "- **Elements you add that won't show on the page as it is now** (empty, or shown only in a state: a closed menu's items, a tooltip on hover, a closed dialog): say in your reply what makes them show. Pilot offers the designer a button that selects what you added.",
     // Without a skill, how the notes read is said once, at the end (the run's footer, NOTES_STYLE).
     ...(latest?.skill

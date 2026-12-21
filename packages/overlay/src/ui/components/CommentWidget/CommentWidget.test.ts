@@ -127,6 +127,7 @@ describe("CommentWidget's / menu", () => {
       ["pilot-break-and-fix", undefined],
       ["pilot-make-accessible", undefined],
       ["pilot-name-elements", undefined],
+      ["pilot-find-element", undefined],
     ]);
     await type("/container");
     expect(container.querySelector("#pilot-actions")).toBeNull();
@@ -139,6 +140,7 @@ describe("CommentWidget's / menu", () => {
     const rows = [...container.querySelectorAll(".action-option .action-name")].map((o) => o.textContent);
     expect(rows).toContain("pilot-variants");
     expect(rows).not.toContain("pilot-name-elements");
+    expect(rows).toContain("pilot-find-element");
   });
 
   it("an action can go alone; Backspace at the start removes it; Esc closes only the menu, the text stays", async () => {
@@ -158,6 +160,22 @@ describe("CommentWidget's / menu", () => {
     await press("Enter");
     await press("Enter");
     expect(onSend).toHaveBeenCalledWith("", [], "props", [], false, []);
+  });
+
+  it("pilot-find-element can't go alone: Send waits for what to find, the placeholder says so, with an example", async () => {
+    const onSend = draw();
+    await type("/pilot-find");
+    await press("Enter");
+    expect(container.querySelector(".composer .action-chip")?.textContent).toContain("pilot-find-element");
+    expect(field().placeholder).toBe("What are you looking for? E.g. the card's shadow");
+    const send = () => container.querySelector('[aria-label^="Send comment"]') as HTMLButtonElement;
+    expect(send().disabled).toBe(true);
+    await press("Enter");
+    expect(onSend).not.toHaveBeenCalled();
+    await type("the card's shadow");
+    expect(send().disabled).toBe(false);
+    await press("Enter");
+    expect(onSend).toHaveBeenCalledWith("the card's shadow", [], "find", [], false, []);
   });
 });
 

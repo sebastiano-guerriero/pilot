@@ -670,6 +670,42 @@ describe("formatPrompt", () => {
     // The project's own, when mountPilot names one.
     const own = formatPrompt({ ...changeSet, edits: [], request: { kind: "name", target, breakpoints: [], outline, nameAttributes: ["data-block"] } });
     expect(own).toContain("- **The attribute:** `data-block`, the project's own.");
+    // Names already there stay; one that no longer fits is suggested, for the designer to ask for.
+    expect(text).toContain("- **Names already there:** keep them. One that no longer says what its element is, don't change: suggest a new name in your reply");
+    // The designer's note wins: a rename it asks for is done, and reaches what reads the name.
+    const asked = formatPrompt({ ...changeSet, edits: [], note: "the badge is a discount tag now", request: { kind: "name", target, breakpoints: [], outline } });
+    expect(asked).toContain("keep them, unless the designer's note asks to rename one: then do, as it says, and rename it too everywhere the code reads it.");
+  });
+
+  it("a reply in a naming thread (\"do it\", to the names it suggested): renaming reaches what reads the name; not in other threads", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const reply = (action?: "name") => [
+      { from: "designer" as const, text: "", at: "", ...(action ? { action } : {}) },
+      { from: "agent" as const, text: "- `hero-image` → `hero-video`", at: "" },
+      { from: "designer" as const, text: "do it", at: "" },
+    ];
+    const renaming = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, thread: reply("name"), breakpoints: [] } });
+    expect(renaming).toContain("asked you to name it and what's inside");
+    expect(renaming).toContain("- **Renaming an element** (a name you suggested): change it in its markup and everywhere the code reads it");
+    expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, thread: reply(), breakpoints: [] } })).not.toContain("Renaming an element");
+  });
+
+  it("pilot-find-element: what they're looking for, the elements around numbered with what they paint, how to answer, no code", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const around = [
+      { target, relation: "ancestor" as const, tag: "section", classes: ["card"], name: "section[data-slot=card]", paints: [{ property: "box-shadow", value: "0 4px 12px black" }] },
+      { target, relation: "selected" as const, tag: "img", classes: [], paints: [{ property: "opacity", value: "0.5", state: "hover" as const }] },
+      { target, relation: "under" as const, tag: "div", classes: ["overlay"], text: "New" },
+    ];
+    const text = formatPrompt({ ...changeSet, edits: [], note: "the card shadow", request: { kind: "find", target, breakpoints: [], around, aroundMore: 4 } });
+    expect(text).toContain("# Pilot: find an element");
+    expect(text).toContain("**Change no code.**");
+    expect(text).toContain("What they're looking for: the card shadow");
+    expect(text).toContain('1. `section.card` (ancestor) named `section[data-slot=card]`: `box-shadow: 0 4px 12px black`\n2. `img` (selected): hover `opacity: 0.5`\n3. `div.overlay` (under) "New"\n- …and 4 more inside');
+    expect(text).toContain("`state` when it's declared only there");
+    // On the page but not listed: a selector; and the designer never sees the list.
+    expect(text).toContain("give `selector` instead of `element`");
+    expect(text).toContain("never its number or \"the list\"");
   });
 
   it("a comment that sets props: what changed, set where the instance is written", () => {

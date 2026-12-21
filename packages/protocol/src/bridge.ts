@@ -11,8 +11,8 @@
 import type { AgentSession, ChangeSet, CommentAttachment, ElementState, PropSpec, PropValue, WidthRange } from "./types.ts";
 import { STATES } from "./types.ts";
 
-/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). 12: looks, the agent seeing what it made during its run (`/agents/look`, the `look` event, `/looks/:requestId`). 13: a comment done as asked (`done` on `/agents/done`): its thread closes quietly. */
-export const BRIDGE_VERSION = 14;
+/** Bumped when the hub's HTTP API changes incompatibly. 2: width checks (`/agents/check`, `/checks/:id`). 3: comment images (`/attachments`). 4: the agent's questions (`question` on `/agents/done`, `/jobs/:id/answer`). 5: the project's components (`/components`, the agent's `folder`) and `/props` (`props` on `/agents/done`). 6: the project's token files (`/tokens`, and what they stand for in the prompt: `fileTokens`). 7: Pilot runs the agent (`npx usepilot`): a job's agent `session` and `error`, `/agents/job`, and quit closes pages only. 8: pages say their project (`/events?project=`), `/agents/pages` lists them with it. 9: Pilot runs before its agent is ready (an agent's `setup`), and signing in from the page (`/setup/sign-in`, `/agents/setup`). 10: conditions the agent names (`conditions` on `/agents/done`), and a job's follow-up asking only for their names (`unnamed`). 11: versions the agent proposes (`variants` on `/agents/done`, a `variants` job), with the project's theme for Pilot's check of their values (`theme`). 12: looks, the agent seeing what it made during its run (`/agents/look`, the `look` event, `/looks/:requestId`). 13: a comment done as asked (`done` on `/agents/done`): its thread closes quietly. 14: what a run was refused, allowed from the terminal (`/agents/allowed`). 15: the element a `find` job found (`located` on `/agents/done`, a job's `located`). */
+export const BRIDGE_VERSION = 15;
 
 /**
  * The hub's port: one per bridge version (4747 + the version, so 4750 for
@@ -197,6 +197,8 @@ export interface Job {
   answer?: string;
   /** A `/props` job's answer: the component's props, as the agent read them (see PropSpec). */
   props?: PropSpec[];
+  /** A `find` job's answer: which of the elements it was sent it is, and the property asked about (see Found). */
+  located?: Found;
   /**
    * The conditions the agent wrote (the job's changes under a When): for each, a short label for Pilot's pill and
    * menu and the CSS it wrote, so the page previews and finds it again (see ConditionResult).
@@ -649,6 +651,34 @@ function clip(text: string, max: number): string | undefined {
 
 /** Props at most, from one `/props` answer. */
 export const MAX_PROPS = 20;
+
+/**
+ * What a `find` job found (its `pilot` block's `found`): the number of one of the elements it was sent
+ * (FindRequest.around, from 1), or a selector for one on the page it wasn't sent (it was looked for from too far), the
+ * property the designer asked about when they asked about one (`box-shadow`), and
+ * where it's declared when not on the element itself as it is now (`hover`, `before`, `after`). The page checks it.
+ */
+export interface Found {
+  /** One of the elements sent, by number (from 1); or, when it isn't one, `selector`. */
+  element?: number;
+  /** A CSS selector that matches it alone on the page, for an element that wasn't sent: the page checks it. */
+  selector?: string;
+  property?: string;
+  state?: "hover" | "before" | "after";
+}
+
+/** The agent's `found`, checked: a whole number, a CSS property's name, a known state. */
+export function foundOf(value: unknown): Found | undefined {
+  const f = value as Record<string, unknown> | null;
+  if (!f || typeof f !== "object") return undefined;
+  const element = Number.isInteger(f.element) && (f.element as number) >= 1 && (f.element as number) <= 1000 ? (f.element as number) : undefined;
+  // A selector, plain text: no braces or `<` (never a rule or markup; `>` is the child combinator).
+  const selector = !element && typeof f.selector === "string" && f.selector.trim() && f.selector.length <= 300 && !/[{}<]/.test(f.selector) ? f.selector.trim() : undefined;
+  if (!element && !selector) return undefined;
+  const property = typeof f.property === "string" && /^-?[a-z][a-z-]*$/.test(f.property.trim()) ? f.property.trim() : undefined;
+  const state = f.state === "hover" || f.state === "before" || f.state === "after" ? f.state : undefined;
+  return { ...(element ? { element } : { selector }), ...(property ? { property } : {}), ...(state ? { state } : {}) };
+}
 
 /** The props an agent returned (see PropSpec), checked and capped; undefined when there are none. */
 export function propsOf(value: unknown): PropSpec[] | undefined {

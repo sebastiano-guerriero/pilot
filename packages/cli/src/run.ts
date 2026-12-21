@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
-import { ALLOW_COMMAND, DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import { ALLOW_COMMAND, DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, foundOf, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
 import { AGENTS, type AgentCli, type AgentKind, allowableOf, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
@@ -533,6 +533,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       ...(reply.conditions ? { conditions: reply.conditions } : {}),
       ...(reply.variants ? { variants: reply.variants, ...themeFor(job, ctx.project) } : {}),
       ...(reply.done ? { done: true } : {}),
+      ...(reply.found ? { located: reply.found } : {}),
     });
     out(`✓ ${seconds}s · ${firstLine(reply.notes) || "Done."}${reply.done && !reply.question && !refused?.allow ? " · closed" : ""}`);
     const log = refusedLog(refusedAll);
@@ -629,11 +630,12 @@ export function replyOf(reply: string): {
   variants?: Job["variants"];
   look?: LookRequest[];
   done?: true;
+  found?: Job["located"];
 } {
   const blocks = [...reply.matchAll(/```pilot\s*\n([\s\S]*?)```/g)];
   const last = blocks.at(-1);
   let notes = reply;
-  let data: { question?: unknown; props?: unknown; refused?: unknown; conditions?: unknown; variants?: unknown; look?: unknown; done?: unknown } = {};
+  let data: { question?: unknown; props?: unknown; refused?: unknown; conditions?: unknown; variants?: unknown; look?: unknown; done?: unknown; found?: unknown } = {};
   if (last) {
     notes = reply.replace(last[0], "");
     try {
@@ -647,6 +649,7 @@ export function replyOf(reply: string): {
   const conditions = conditionResultsOf(data.conditions);
   const variants = variantsOf(data.variants);
   const look = looksOf(data.look);
+  const found = foundOf(data.found);
   return {
     notes: notes || undefined,
     question: questionOf(data.question),
@@ -656,6 +659,7 @@ export function replyOf(reply: string): {
     ...(variants ? { variants } : {}),
     ...(look ? { look } : {}),
     ...(data.done === true ? { done: true as const } : {}),
+    ...(found ? { found } : {}),
   };
 }
 

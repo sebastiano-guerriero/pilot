@@ -571,6 +571,16 @@ describe("a run's reply", () => {
     expect(replyOf("Hm.\n```pilot\nnot json\n```").question).toBeUndefined();
   });
 
+  it("a find job's element, from the same block: checked (a number, a property's name, a known state)", () => {
+    expect(replyOf('On the wrapper.\n\n```pilot\n{"found": {"element": 2, "property": "box-shadow", "state": "hover"}}\n```').found).toEqual({ element: 2, property: "box-shadow", state: "hover" });
+    expect(replyOf('```pilot\n{"found": {"element": 2, "property": "box shadow!", "state": "pressed"}}\n```').found).toEqual({ element: 2 });
+    expect(replyOf('```pilot\n{"found": {"element": "two"}}\n```').found).toBeUndefined();
+    // One that wasn't sent: a selector, plain (never a rule or markup); a number wins over it.
+    expect(replyOf('```pilot\n{"found": {"selector": "ul > li:first-child svg circle", "property": "fill"}}\n```').found).toEqual({ selector: "ul > li:first-child svg circle", property: "fill" });
+    expect(replyOf('```pilot\n{"found": {"selector": "a { color: red }"}}\n```').found).toBeUndefined();
+    expect(replyOf('```pilot\n{"found": {"element": 3, "selector": "li"}}\n```').found).toEqual({ element: 3 });
+  });
+
   it("a variants job's versions, from the same block", () => {
     const reply = replyOf('A: compact. B: bold.\n\n```pilot\n{"variants": [{"name": "Compact", "changes": [{"element": 1, "property": "padding", "value": "8px"}]}]}\n```');
     expect(reply.notes).toBe("A: compact. B: bold.");
