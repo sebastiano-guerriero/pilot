@@ -6,7 +6,8 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 
 - [ ] **Picking the right element, from several angles** (the owner's, 2026-12-21: overlapping elements are hard to reach, and what has the shadow isn't known):
   - [x] Names: `pilot-name-elements`, the agent names the element and what's inside in the code (`data-name`, or the project's own), for the hover label and the DOM tree ([handoff.md](handoff.md), *Tasks: Name elements*)
-  - [ ] The next angles: reaching an element under others, and finding the one that has a property (the shadow)
+  - [x] What each paints: a swatch before each row's tag in the DOM tree, its own background color, gradient or image ([page.md](page.md), *The DOM tree*)
+  - [ ] The next angles: reaching an element under others, and finding the one that has a property (the shadow: a mark in the swatch column, maybe)
 - [ ] **The toolbar, simpler** (the owner's design, 2026-12-17; [page.md](page.md), *The toolbar*):
   - [x] One Select tool; the panel beside the selection has **Design** and **Chat** tabs, Select opening the one used last; the toolbar starts with Select, Hide and Close, the threads, Send and the jobs showing only while there's something for them, its width animating; Discard off it for now
   - [ ] Which tab a fresh page starts with (Design for now), and whether to remember it across reloads

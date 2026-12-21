@@ -1149,6 +1149,23 @@ describe("PilotSession", () => {
     instance.props = null;
   });
 
+  it("pilot-name-elements: a job with the outline; done, its reply is the agent's, with Show in DOM on what it named", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { thread, job: sent } = s.comment(el, "", [], "name");
+    const posted = posts.at(-1)?.body as { changeSet: { request: { kind: string; target: { selector: string }; outline: Array<{ depth: number }> } } };
+    expect(posted.changeSet.request.kind).toBe("name");
+    expect(posted.changeSet.request.outline[0]?.depth).toBe(0);
+    hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "- Card: card-media, card-title" }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const reply = s.threadFor(el)?.messages.at(-1);
+    expect(reply).toMatchObject({ from: "agent", text: "- Card: card-media, card-title" });
+    // Show in DOM opens the tree on the element it was run on, where the names show.
+    expect(reply?.named?.map((t) => t.selector)).toEqual([posted.changeSet.request.target.selector]);
+    s.resolve(thread.id);
+  });
+
   it("/props again on a component listed before: its list at once, then the agent's reply updates it (new props show)", async () => {
     vi.useFakeTimers();
     instance.props = { tone: "light" };

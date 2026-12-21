@@ -1382,6 +1382,13 @@ export const ICONS = {
       />
     ),
   },
+  // No background of its own, in the DOM tree's swatch column: layout-empty (the color field's no-value icon) at 10px
+  // (the owner's call, 2026-12-21: the swatches are the panel's color previews, smaller), in currentColor: the row
+  // sets it.
+  "swatch-empty": {
+    size: 10,
+    body: <path transform="scale(0.8333)" d="M9.5 0C10.8807 0 12 1.11929 12 2.5V9.5C12 10.8807 10.8807 12 9.5 12H2.5C1.11929 12 0 10.8807 0 9.5V2.5C0 1.11929 1.11929 0 2.5 0H9.5ZM1.85449 10.8516C2.05028 10.9452 2.26847 11 2.5 11H9.5C9.73122 11 9.94894 10.945 10.1445 10.8516L6 6.70703L1.85449 10.8516ZM1.14746 1.85449C1.0539 2.05019 1 2.26862 1 2.5V9.5C1 9.73107 1.05413 9.94904 1.14746 10.1445L5.29297 6L1.14746 1.85449ZM6.70703 6L10.8516 10.1445C10.945 9.94894 11 9.73122 11 9.5V2.5C11 2.26847 10.9452 2.05028 10.8516 1.85449L6.70703 6ZM2.5 1C2.26862 1 2.05019 1.0539 1.85449 1.14746L6 5.29297L10.1445 1.14746C9.94904 1.05413 9.73107 1 9.5 1H2.5Z" fill="currentColor" />,
+  },
 } satisfies Record<string, { size: number | [number, number]; body: JSX.Element }>;
 
 export type IconName = keyof typeof ICONS;

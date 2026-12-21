@@ -1073,6 +1073,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           selected={selected?.element ?? null}
           also={others}
           pseudo={pseudoPill(states)}
+          watchEdits={(listener) => history.subscribe(listener)}
           onHover={hoverInDom}
           onSelect={pickFromDom}
           onClose={() => setDomOpen(false)}

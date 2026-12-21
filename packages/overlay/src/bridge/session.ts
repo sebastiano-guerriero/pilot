@@ -232,6 +232,11 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
    */
   added?: ElementTarget[];
   /**
+   * A pilot-name-elements reply: the elements it was run on. Show in DOM shows under it, as under `added`, and opens
+   * the DOM tree on them, where the names the agent added show (the owner's ask, 2026-12-21).
+   */
+  named?: ElementTarget[];
+  /**
    * The run was refused an MCP server or a site the designer can allow: the
    * request for their agent's chat (Job.allow), copied by the reply's Copy
    * instructions button, never shown or done by Pilot.
@@ -1048,6 +1053,7 @@ export class PilotSession {
     const copies = job.answer?.trim().toLowerCase() === SHARED_CHOICES.all.label.toLowerCase() ? this.answerElements(job, job.answer) : [];
     if (copies.length > 1) reply.allCopies = copies.map((e) => describeElement(e));
     if (job.props?.length) reply.propList = job.props;
+    if (request?.kind === "name") reply.named = requestTargets(request);
     if (request?.kind === "variants") {
       if (job.variants?.length) {
         // Numbered as the prompt numbers them: the selected ones, then the ones inside.

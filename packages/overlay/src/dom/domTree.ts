@@ -22,11 +22,21 @@ export interface DomRow {
   details?: string;
   /** A short bit of the element's own text, to tell rows apart (`Get started`). */
   text?: string;
+  /** What it paints as its own background, or the picture an image shows, for the row's swatch: none when it paints none (see fillOf). */
+  fill?: RowFill;
   /** Nesting level, 0 for the root's children. */
   depth: number;
   /** It has rows inside (children or pseudo-elements). */
   expandable: boolean;
   expanded: boolean;
+}
+
+/** An element's own background, as the browser computes it: a color, an image or gradient, or both; an image's picture first. */
+export interface RowFill {
+  /** `rgb(244, 114, 182)`: none when it's transparent. */
+  color?: string;
+  /** Its layers, top first: `url("…")`, `linear-gradient(…)`, an `<img>`'s picture over them; none when there's none. */
+  image?: string;
 }
 
 /** Elements that never show: not part of what's drawn, or Pilot itself. */
@@ -60,7 +70,7 @@ export function domRows(root: Element, expanded: ReadonlySet<Element>, withRoot 
   if (withRoot) {
     const expandable = domChildren(root).length > 0 || pseudoElements(root).length > 0;
     const open = expandable && expanded.has(root);
-    rows.push({ element: root, ...describe(root), depth: 0, expandable, expanded: open });
+    rows.push({ element: root, ...describe(root), ...filled(root), depth: 0, expandable, expanded: open });
     if (!open) return rows;
   }
   const walk = (parent: Element, depth: number) => {
@@ -69,7 +79,7 @@ export function domRows(root: Element, expanded: ReadonlySet<Element>, withRoot 
     for (const element of domChildren(parent)) {
       const expandable = domChildren(element).length > 0 || pseudoElements(element).length > 0;
       const open = expandable && expanded.has(element);
-      rows.push({ element, ...describe(element), depth, expandable, expanded: open });
+      rows.push({ element, ...describe(element), ...filled(element), depth, expandable, expanded: open });
       if (open) walk(element, depth + 1);
     }
     if (pseudos.includes("::after")) rows.push(pseudoRow(parent, "::after", depth));
@@ -79,7 +89,54 @@ export function domRows(root: Element, expanded: ReadonlySet<Element>, withRoot 
 }
 
 function pseudoRow(owner: Element, pseudo: "::before" | "::after", depth: number): DomRow {
-  return { element: owner, pseudo, tag: pseudo, depth, expandable: false, expanded: false };
+  return { element: owner, pseudo, tag: pseudo, ...filled(owner, pseudo), depth, expandable: false, expanded: false };
+}
+
+/**
+ * What an element (or its ::before / ::after) paints as its own background, for the row's swatch (the owner's ask,
+ * 2026-12-21: which element draws what is hard to tell when picking): its background color unless transparent, and
+ * its background image or gradient. Its own only: what shows through from behind isn't its. An image (`<img>`) shows
+ * its picture, over its background (the owner's call, 2026-12-21: images stand out in the tree). Read live, so it
+ * follows Pilot's previewed edits and the color scheme. Undefined when it paints none.
+ */
+export function fillOf(element: Element, pseudo?: "::before" | "::after"): RowFill | undefined {
+  if (typeof getComputedStyle !== "function") return undefined;
+  const style = getComputedStyle(element, pseudo ?? null);
+  const color = style.backgroundColor;
+  const background = style.backgroundImage && style.backgroundImage !== "none" ? style.backgroundImage : undefined;
+  const picture = pseudo ? undefined : pictureOf(element, style);
+  const image = [picture, background].filter(Boolean).join(", ");
+  const fill: RowFill = {
+    ...(color && !isTransparent(color) ? { color } : {}),
+    ...(image ? { image } : {}),
+  };
+  return fill.color || fill.image ? fill : undefined;
+}
+
+/**
+ * The picture an `<img>` shows, as a CSS image: a src previewed in Pilot first (the preview stylesheet shows it as
+ * `content: url(…)`, never on the element: `dom/attributes.ts`), else the one the browser picked (`currentSrc`, from a
+ * srcset or a `<picture>`), else its `src`.
+ */
+function pictureOf(element: Element, style: CSSStyleDeclaration): string | undefined {
+  if (element.localName !== "img") return undefined;
+  if (/^url\(/.test(style.content)) return style.content;
+  const src = (element as HTMLImageElement).currentSrc || (element as HTMLImageElement).src;
+  if (!src) return undefined;
+  // Quoted, its quotes, backslashes and line breaks escaped, so any URL stays one CSS string.
+  return `url("${src.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c))}")`;
+}
+
+function filled(element: Element, pseudo?: "::before" | "::after"): Pick<DomRow, "fill"> {
+  const fill = fillOf(element, pseudo);
+  return fill ? { fill } : {};
+}
+
+/** A computed color with nothing to show: `transparent`, or an alpha of 0 (`rgba(0, 0, 0, 0)`, `rgb(0 0 0 / 0)`). */
+export function isTransparent(color: string): boolean {
+  const value = color.trim().toLowerCase();
+  // The alpha only: after a slash, or a fourth comma-separated value (`rgb(0, 0, 0)` is black, its blue 0).
+  return value === "transparent" || /\/\s*0*\.?0+%?\s*\)$/.test(value) || /^[a-z]+\((?:[^,()]*,){3}\s*0*\.?0+%?\s*\)$/.test(value);
 }
 
 /** Longest value shown for an attribute, in characters, before an ellipsis. */

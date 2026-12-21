@@ -18,6 +18,8 @@ interface DomTreeProps {
   also?: readonly Element[];
   /** The pseudo-element pill that's on (`before`, `after`): the selected element's row for it is marked instead of the element's. */
   pseudo?: Pseudo | null;
+  /** Calls `listener` after every edit, undo and redo (the history's subscribe): the rows' swatches follow them. */
+  watchEdits?(listener: () => void): () => void;
   /** A row is hovered (null: none): its element is highlighted on the page. */
   onHover(element: Element | null, pseudo?: Pseudo): void;
   /**
@@ -110,7 +112,7 @@ const keyOf = (el: Element, pseudo = "") => {
  *   takes the pill off. The row the pill is on is the one marked.
  * The tree updates as the page changes (a MutationObserver on the body).
  */
-export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect, onClose, onType, veiled = false }: DomTreeProps) {
+export function DomTree({ selected, also = [], pseudo = null, watchEdits, onHover, onSelect, onClose, onType, veiled = false }: DomTreeProps) {
   const root = document.body;
   // Open down to the selection from the first render, so the panel opens
   // centered on its real height (and the effect below keeps it following).
@@ -120,6 +122,8 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
     selected ? new Set([top, root, ...ancestorsWithin(selected, root), selected]) : new Set([top, root]),
   );
   const [tick, refresh] = useReducer((n: number) => n + 1, 0);
+  // An edit: the rows again (their swatches), not the components (a drag edits every frame).
+  const [, repaint] = useReducer((n: number) => n + 1, 0);
   const listRef = useRef<HTMLDivElement>(null);
   // The page's components, read again when the page changes (not on every render: a hover re-renders
   // the panel, and reading walks the framework's whole tree). Null: none Pilot reads, so no switch.
@@ -201,13 +205,13 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
     setSized(r.to);
   };
   const onDragEnd = () => {
+    const r = resize.current;
+    // As tall as it started (pressed, or dragged back): as it was.
+    if (r) setSized(r.to === r.from ? r.before : r.to);
     drag.current = null;
     resize.current = null;
     setDragging(null);
   };
-    const r = resize.current;
-    // As tall as it started (pressed, or dragged back): as it was.
-    if (r) setSized(r.to === r.from ? r.before : r.to);
 
   // Open down to the selection, and one level into it, when it was selected
   // elsewhere (on the page, Show in DOM). A row picked here is already in
@@ -234,10 +238,20 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => refresh(0));
     });
-    observer.observe(root, { childList: true, subtree: true });
+    // Classes too: what an element paints (its row's swatch) changes with them, a hot reload's say; and an image's
+    // picture with its src.
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "src", "srcset"] });
+    // And Pilot's own edits, shown through its preview stylesheet, which no observer on the page sees.
+    let paintFrame = 0;
+    const unwatch = watchEdits?.(() => {
+      cancelAnimationFrame(paintFrame);
+      paintFrame = requestAnimationFrame(() => repaint(0));
+    });
     return () => {
       observer.disconnect();
+      unwatch?.();
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(paintFrame);
     };
   }, []);
 
@@ -422,6 +436,15 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
                   }}
                 >
                   {row.expandable && <Icon name="chevron-down" />}
+                </span>
+                {/* Its own background, before the tag, a column down the tree (the owner's ask, 2026-12-21): the panel's
+                    color preview, smaller; none: the color field's crossed-out square. */}
+                <span class="swatch" aria-hidden="true">
+                  {row.fill ? (
+                    <span class="fill color-preview" style={{ ...(row.fill.color ? { "--_color": row.fill.color } : {}), ...(row.fill.image ? { "--_image": row.fill.image } : {}) }} />
+                  ) : (
+                    <Icon name="swatch-empty" />
+                  )}
                 </span>
                 <span class="label">
                   <span class="tag">{row.tag}</span>

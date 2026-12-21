@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ancestorsWithin, describe as describeRow, domRows } from "./domTree.ts";
+import { ancestorsWithin, describe as describeRow, domRows, fillOf, isTransparent } from "./domTree.ts";
 
 let root: HTMLElement;
 beforeEach(() => {
@@ -76,5 +76,45 @@ describe("layers", () => {
     // No text of its own: its aria-label says what it is.
     expect(describeRow(el(`<button type="button" aria-label="Close"><svg></svg></button>`)).details).toBe('type="button" aria-label="Close"');
     expect(describeRow(el(`<div role="dialog" data-state="open"></div>`))).toEqual({ tag: "div", identifiers: "[data-state=open]", details: 'role="dialog"' });
+  });
+});
+
+describe("a row's swatch: what the element paints as its own background", () => {
+  it("its color unless transparent, its image or gradient, both, or none", () => {
+    const el = document.createElement("div");
+    root.append(el);
+    expect(fillOf(el)).toBeUndefined();
+    el.style.backgroundColor = "rgb(244, 114, 182)";
+    expect(fillOf(el)).toEqual({ color: "rgb(244, 114, 182)" });
+    el.style.backgroundImage = "linear-gradient(red, blue)";
+    expect(fillOf(el)?.image).toContain("linear-gradient");
+    el.style.backgroundColor = "rgba(0, 0, 0, 0)";
+    expect(fillOf(el)?.color).toBeUndefined();
+    // On the element's row; not its parent's, which paints nothing of its own.
+    expect(domRows(root, new Set()).find((r) => r.element === el)?.fill?.image).toContain("linear-gradient");
+    expect(domRows(root, new Set()).find((r) => r.tag === "section")?.fill).toBeUndefined();
+  });
+
+  it("an image shows its picture, over its own background; one previewed in Pilot first", () => {
+    const img = document.createElement("img");
+    img.setAttribute("src", '/photos/a "b".png');
+    root.append(img);
+    const image = fillOf(img)?.image ?? "";
+    expect(image).toMatch(/^url\("[^"]*\/photos\/a%20%22b%22\.png"\)$|^url\("[^"]*\/photos\/a %22b%22\.png"\)$/);
+    img.style.backgroundColor = "rgb(1, 2, 3)";
+    img.style.backgroundImage = "linear-gradient(red, blue)";
+    expect(fillOf(img)).toEqual({ color: "rgb(1, 2, 3)", image: expect.stringMatching(/^url\(".*\), linear-gradient/) });
+    img.style.setProperty("content", 'url("/next.png")');
+    expect(fillOf(img)?.image).toMatch(/^url\(".*next\.png"\)/);
+    // Not an image: its src isn't a picture it shows.
+    const frame = document.createElement("iframe");
+    frame.setAttribute("src", "/a.png");
+    root.append(frame);
+    expect(fillOf(frame)).toBeUndefined();
+  });
+
+  it("transparent, as browsers write it: a keyword, or an alpha of 0", () => {
+    for (const c of ["transparent", "rgba(0, 0, 0, 0)", "rgb(0 0 0 / 0)", "rgb(0 0 0 / 0%)", "color(srgb 1 0 0 / 0)"]) expect(isTransparent(c), c).toBe(true);
+    for (const c of ["rgb(0, 0, 0)", "rgb(0 0 0)", "rgba(10, 0, 0, 1)", "rgba(0, 0, 0, 0.5)", "rgb(0 0 0 / 50%)", "rgba(0, 0, 0, 0.05)"]) expect(isTransparent(c), c).toBe(false);
   });
 });

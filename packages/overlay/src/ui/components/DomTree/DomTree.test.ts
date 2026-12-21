@@ -10,6 +10,7 @@ let selected: Element | null;
 let hovered: Element | null;
 let closed: number;
 let typed: number;
+let editListener: (() => void) | null;
 
 const mount = () =>
   act(() => {
@@ -23,6 +24,13 @@ const mount = () =>
         },
         onClose: () => closed++,
         onType: () => typed++,
+        watchEdits: (listener: () => void) => {
+          editListener = listener;
+          // Only this one's: an earlier tree's cleanup can come after a later one registered.
+          return () => {
+            if (editListener === listener) editListener = null;
+          };
+        },
       }),
       container,
     );
@@ -38,6 +46,7 @@ beforeEach(() => {
   hovered = null;
   closed = 0;
   typed = 0;
+  editListener = null;
 });
 afterEach(() => {
   render(null, container);
@@ -113,6 +122,27 @@ describe("DomTree", () => {
       });
       expect(e.defaultPrevented).toBe(true);
     }
+  });
+
+  it("each row has a swatch before the tag, filled with the element's own background; it follows an edit", async () => {
+    const foot = page.querySelector("#foot") as HTMLElement;
+    foot.style.backgroundColor = "rgb(28, 246, 158)";
+    selected = foot;
+    mount();
+    const footRow = () => [...container.querySelectorAll(".row")].find((r) => r.querySelector(".identifiers")?.textContent === "#foot") as HTMLElement;
+    expect(container.querySelectorAll(".row .swatch").length).toBe(container.querySelectorAll(".row").length);
+    expect((footRow().querySelector(".swatch .fill") as HTMLElement).style.getPropertyValue("--_color")).toBe("rgb(28, 246, 158)");
+    expect(container.querySelectorAll(".row .fill").length).toBe(1);
+    // The others, painting nothing of their own: the empty circle, crossed out.
+    expect(container.querySelectorAll(".row .swatch svg").length).toBe(container.querySelectorAll(".row").length - 1);
+    // An edit (here, the page's own style changed with it): the row reads it again, a frame later.
+    expect(editListener).not.toBeNull();
+    foot.style.backgroundColor = "rgb(255, 70, 80)";
+    await act(async () => {
+      editListener?.();
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect((footRow().querySelector(".swatch .fill") as HTMLElement).style.getPropertyValue("--_color")).toBe("rgb(255, 70, 80)");
   });
 
   it("Esc closes it", () => {

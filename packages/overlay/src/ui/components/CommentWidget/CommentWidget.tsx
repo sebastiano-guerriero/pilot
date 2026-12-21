@@ -1024,7 +1024,8 @@ export function CommentWidget({
                         {(() => {
                           const latestDone = i === count - 1 && !m.allow && !m.choices?.length && !m.propList && !m.variants && !m.early && !m.stopped;
                           const adjust = onAdjust && latestDone && m.restyled;
-                          const added = onShowAdded && latestDone && m.added?.length ? m.added : null;
+                          // What the job added, or what a pilot-name-elements job named: shown in the DOM tree, names and all.
+                          const added = onShowAdded && latestDone ? (m.added?.length ? m.added : m.named?.length ? m.named : null) : null;
                           return adjust || added || m.allow ? (
                             <div class="choices">
                               {added && (
