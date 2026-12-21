@@ -31,6 +31,7 @@ import { VariantList } from "../VariantList/VariantList.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
+import { isPage } from "../Highlight/Highlight.tsx";
 import { actionAt, actionCommand, actionName, matchActions, matchSkills, withoutQuery } from "./actions.ts";
 import { renderMarkdown } from "./markdown.tsx";
 import { propsInText } from "./propLines.ts";
@@ -628,7 +629,7 @@ export function CommentWidget({
       current = false;
     };
   }, [slashOpen]);
-  const options = slash && slashOpen ? matchActions(slash.query, { component: !!component }) : [];
+  const options = slash && slashOpen ? matchActions(slash.query, { component: !!component, page: isPage(element) }) : [];
   const skillMatches = slash && slashOpen ? matchSkills(skillList, slash.query) : [];
   const skillOptions = slash?.query ? skillMatches : skillMatches.slice(0, SKILLS_SHOWN);
   const menuCount = options.length + skillOptions.length;

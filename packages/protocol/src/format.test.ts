@@ -652,6 +652,26 @@ describe("formatPrompt", () => {
     expect(text).toContain("as `props` in your reply's `pilot` block");
   });
 
+  it("pilot-name-elements: the outline, what has no name and what's named, which need one, the attribute, nothing else changed", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const outline = [
+      { depth: 0, tag: "section", classes: ["hero"], name: "section#hero" },
+      { depth: 1, tag: "div", classes: ["flex", "gap-2"] },
+      { depth: 2, tag: "h1", classes: [], text: "Welcome" },
+    ];
+    const text = formatPrompt({ ...changeSet, edits: [], note: undefined, request: { kind: "name", target, breakpoints: [], outline, outlineMore: 3 } });
+    expect(text).toContain("# Pilot: name elements");
+    expect(text).toContain("**Add names only: change nothing else.**");
+    expect(text).toContain('- `section.hero`: named `section#hero`\n  - `div.flex.gap-2` **no name**\n    - `h1` "Welcome" **no name**\n- …and 3 more inside');
+    // The agent judges which need one: the wrappers, not what its tag says.
+    expect(text).toContain("mostly the `div`s and `span`s that group, wrap or lay out");
+    expect(text).toContain("On a selected icon (an `svg`), name its groups and shapes.");
+    expect(text).toContain("`data-name`, unless the project already names its elements with another one");
+    // The project's own, when mountPilot names one.
+    const own = formatPrompt({ ...changeSet, edits: [], request: { kind: "name", target, breakpoints: [], outline, nameAttributes: ["data-block"] } });
+    expect(own).toContain("- **The attribute:** `data-block`, the project's own.");
+  });
+
   it("a comment that sets props: what changed, set where the instance is written", () => {
     const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
     const thread = [{ from: "designer" as const, text: "", at: "", props: { component: "ProductCard", usedIn: "src/App.jsx", set: [{ name: "tone", from: "light", to: "dark" }, { name: "featured", to: true }] } }];

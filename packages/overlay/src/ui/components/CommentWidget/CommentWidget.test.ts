@@ -116,10 +116,19 @@ describe("CommentWidget's / menu", () => {
       ["pilot-make-responsive", undefined],
       ["pilot-break-and-fix", undefined],
       ["pilot-make-accessible", undefined],
+      ["pilot-name-elements", undefined],
     ]);
     await type("/container");
     expect(container.querySelector("#pilot-actions")).toBeNull();
     expect(field().placeholder).toBe("Ask the agent, or / for skills");
+  });
+
+  it("pilot-name-elements isn't offered on the page itself (it would name the whole app)", async () => {
+    act(() => render(h(CommentWidget, { element: document.body, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: vi.fn(), onClose: () => {}, agentOn: true }), container));
+    await type("/");
+    const rows = [...container.querySelectorAll(".action-option .action-name")].map((o) => o.textContent);
+    expect(rows).toContain("pilot-variants");
+    expect(rows).not.toContain("pilot-name-elements");
   });
 
   it("an action can go alone; Backspace at the start removes it; Esc closes only the menu, the text stays", async () => {

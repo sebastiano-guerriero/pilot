@@ -24,6 +24,8 @@ export interface Action {
   description: string;
   /** Offered only when the selection is a component's instance (its top-level element). */
   forComponent?: boolean;
+  /** Not offered on the page itself (`<body>`, `<html>`): it would mean the whole app. */
+  notOnPage?: boolean;
   /** Who made it, in the row's corner (a skill's author goes there): none for one named as a skill. */
   author?: string;
   /** Other words that find it, besides its name's (`versions` for pilot-variants). */
@@ -71,6 +73,16 @@ export const ACTIONS: Action[] = [
     name: "pilot-make-accessible",
     description: "Fix contrast, names, focus and tap targets, without changing the layout",
   },
+  {
+    // Names the agent adds in the code (data-name, or the project's own attribute), for the hover label and the
+    // DOM tree (the owner's ask, 2026-12-21). Not on the page: it would name the whole app.
+    id: "name",
+    command: "pilot-name-elements",
+    name: "pilot-name-elements",
+    description: "Name it and what's inside, to tell them apart in the DOM tree",
+    notOnPage: true,
+    also: ["layers"],
+  },
 ];
 
 /** The `/` being typed right before the caret (at the start, or after a space), and what follows it; null otherwise. */
@@ -92,10 +104,10 @@ export function withoutQuery(text: string, at: { start: number; query: string })
 }
 
 /** The actions for what's typed after `/`: by command or name, those that start with it first. */
-export function matchActions(typed: string, context: { component?: boolean } = {}): Action[] {
+export function matchActions(typed: string, context: { component?: boolean; page?: boolean } = {}): Action[] {
   const query = typed.toLowerCase();
   // A component's (pilot-props) only on a component's instance, and first there, pilot-variants right after: it's what that selection is most likely for.
-  const offered = ACTIONS.filter((a) => !a.forComponent || context.component);
+  const offered = ACTIONS.filter((a) => (!a.forComponent || context.component) && !(a.notOnPage && context.page));
   if (!query) return offered;
   // A word of its name or command finds it, as a skill's (`responsive`, `make`, `pilot`).
   const words = (a: Action) => [a.command, ...a.name.toLowerCase().split(/[-_:.\s]+/), ...a.command.split(/[-_:.\s]+/), ...(a.also ?? [])];

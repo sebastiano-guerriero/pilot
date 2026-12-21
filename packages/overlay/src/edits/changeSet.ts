@@ -1,4 +1,4 @@
-import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, StyleChange, SystemLevel } from "@pilot/protocol";
+import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, NameRequest, StyleChange, SystemLevel } from "@pilot/protocol";
 import { pageBreakpoints } from "../dom/breakpoints.ts";
 import { componentProps } from "../dom/component.ts";
 import { fileTokensNow } from "../dom/tokens.ts";
@@ -7,6 +7,7 @@ import { equivalentsOf } from "../dom/equivalents.ts";
 import { currentStyle, tokensNow } from "../dom/currentStyle.ts";
 import { similarOf } from "../dom/similar.ts";
 import { innerElements } from "../dom/inside.ts";
+import { namingOutline } from "../dom/naming.ts";
 import { describeElement } from "../dom/target.ts";
 import { attributeOf, attributeValue, pageAttribute } from "../dom/attributes.ts";
 import { normalizeText, textRunOf } from "../dom/text.ts";
@@ -138,12 +139,15 @@ function requestOf(
     picture?: CommentAttachment;
     /** pilot-variants: how close to the design system (VariantsRequest.level). */
     level?: SystemLevel;
+    /** pilot-name-elements: the project's own naming attributes (mountPilot's `nameAttributes`). */
+    nameAttributes?: readonly string[];
   } = {},
 ): ChangeSet {
   // Several selected together: one request about all of them, `element` first.
   const selected = [element, ...(options.others ?? []).filter((e) => e !== element)];
-  // Its style now, for what the comment or task changes (see currentStyle); `/props` changes props.
-  const styled = (e: Element) => (kind === "props" ? {} : { style: currentStyle(e) });
+  // Its style now, for what the comment or task changes (see currentStyle); `/props` changes props, a name job names.
+  const unstyled = kind === "props" || kind === "name";
+  const styled = (e: Element) => (unstyled ? {} : { style: currentStyle(e) });
   const [target, ...others] = selected.map((e) => ({ ...describeElement(e), ...lookAlikes(e, selected), ...styled(e) })) as [
     ElementTarget,
     ...ElementTarget[],
@@ -172,7 +176,9 @@ function requestOf(
           }
         : kind === "variants"
           ? { kind, target, ...several, breakpoints, ...extras, ...insideOf(selected), ...(options.picture ? { picture: options.picture } : {}), ...(options.level ? { level: options.level } : {}) }
-          : { kind, target, ...several, breakpoints, ...extras };
+          : kind === "name"
+            ? { kind, target, ...several, breakpoints, ...extras, ...namingOf(selected, options.nameAttributes) }
+            : { kind, target, ...several, breakpoints, ...extras };
   return {
     id: options.id ?? `cs_${Date.now().toString(36)}`,
     createdAt: new Date().toISOString(),
@@ -183,7 +189,7 @@ function requestOf(
     },
     edits: [],
     request,
-    ...(kind === "props" ? {} : tokensOf()),
+    ...(unstyled ? {} : tokensOf()),
     ...(options.note?.trim() ? { note: options.note.trim() } : {}),
   };
 }
@@ -192,6 +198,12 @@ function requestOf(
 function insideOf(selected: Element[]): { inside?: InnerElement[]; insideMore?: number } {
   const { inside, more } = innerElements(selected);
   return { ...(inside.length ? { inside } : {}), ...(more ? { insideMore: more } : {}) };
+}
+
+/** pilot-name-elements: what's named and what isn't, in and under the selected ones (dom/naming.ts). */
+function namingOf(selected: Element[], nameAttributes: readonly string[] = []): Pick<NameRequest, "outline" | "outlineMore" | "nameAttributes"> {
+  const { outline, more } = namingOutline(selected, nameAttributes);
+  return { outline, ...(more ? { outlineMore: more } : {}), ...(nameAttributes.length ? { nameAttributes: [...nameAttributes] } : {}) };
 }
 
 /**

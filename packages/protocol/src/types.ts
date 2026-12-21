@@ -422,6 +422,46 @@ export interface InnerElement {
 /** Inner elements at most in a `variants` job: what a designer restyles in one block, not a whole page. */
 export const MAX_INNER = 40;
 
+/**
+ * pilot-name-elements (the owner's ask, 2026-12-21: overlapping elements are hard to tell apart, a plain `div` says
+ * nothing): the agent names the selected element and the elements inside it that have no name yet, in the code, with
+ * the project's naming attribute (`data-name` where it has none), so Pilot's hover label and DOM tree say what each
+ * is, as a design tool's layer names. Nothing to check: taken on the agent's word, its reply the names it added.
+ */
+export interface NameRequest {
+  kind: "name";
+  target: ElementTarget;
+  /** The other elements selected with `target` (see requestTargets). */
+  others?: ElementTarget[];
+  /** The page's breakpoints, as for ResponsiveRequest. */
+  breakpoints: number[];
+  /** Files the designer attached when asking, as on a comment. */
+  attachments?: CommentAttachment[];
+  /** What the designer mentioned with `@` in its note, as on a comment (see CommentReference). */
+  references?: CommentReference[];
+  /** The selected elements and what's inside them, in page order, as an outline: what to name, and what's named. */
+  outline: NamingEntry[];
+  /** How many more are inside, past the cap (MAX_NAMING): not listed. */
+  outlineMore?: number;
+  /** The project's own naming attributes (mountPilot's `nameAttributes`), the one to write first. */
+  nameAttributes?: string[];
+}
+
+/** An element in a `name` job's outline (NameRequest.outline). */
+export interface NamingEntry {
+  /** How deep it is: 0 for a selected element, 1 for what's directly in it… */
+  depth: number;
+  tag: string;
+  classes: string[];
+  /** Its own words, on a line. */
+  text?: string;
+  /** Its name, when it has one (a component's, `#id`, a naming attribute): left as it is. None: to name. */
+  name?: string;
+}
+
+/** Elements at most in a `name` job's outline: a section of a page, not a whole app. */
+export const MAX_NAMING = 80;
+
 /** A task about one element (not edits, not a comment): Pilot checks it when it's done. */
 export type TaskRequest = ResponsiveRequest | BreakFixRequest | AccessibleRequest;
 
@@ -433,7 +473,7 @@ export const TASK_KINDS: readonly TaskRequest["kind"][] = ["responsive", "break-
  * a job of its own about the element, shown in the thread as the
  * designer's message. The words typed with it go as its note.
  */
-export type CommentAction = TaskRequest["kind"] | "props" | "variants";
+export type CommentAction = TaskRequest["kind"] | "props" | "variants" | "name";
 
 /** A prop's value as Pilot reads it from the page, or as the designer sets it. */
 export type PropValue = string | number | boolean;
@@ -624,7 +664,7 @@ export interface CommentRequest {
   breakpoints: number[];
 }
 
-export type AgentRequest = TaskRequest | CommentRequest | PropsRequest | VariantsRequest;
+export type AgentRequest = TaskRequest | CommentRequest | PropsRequest | VariantsRequest | NameRequest;
 
 /**
  * A session of the agent's command-line tool, when Pilot runs the agent for

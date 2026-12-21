@@ -230,6 +230,8 @@ Type `/` at the start of a word in the comment box. Pilot's own come first, then
 
 Those three always end their reply with what Pilot measured itself ("**Pilot checked it:** 4 problems before, 0 now"), and send what's left back to the agent once.
 
+- **pilot-name-elements** (`/layers` finds it too): the agent gives the element, and the elements inside it that don't say what they are (mostly plain `div`s and `span`s), a name in your code (`card-media`, `price-badge`), so the hover label and the DOM tree tell you what each one is, like layer names in a design tool. Run it on an SVG icon to name its paths and groups. It uses `data-name`, or the naming attribute your project already uses (`data-slot`, `data-testid`…). Its reply lists the names it added. Not offered when the page itself (`<body>`) is selected: that would name the whole app.
+
 - **Your agent's skills**, the ones its own `/` shows (the project's, then yours). A bare `/` lists the first few; type to see every match (`/emil`). Pick one and the agent uses it for this comment.
 
 One per message: what you pick shows as a chip at the start of the box. To pick another, remove it first (its ×, or **Backspace** at the start of the box).

@@ -313,6 +313,8 @@ export interface SessionOptions {
   bridge: string | false;
   /** The page's project (`mountPilot({ project })`): how `npx usepilot` finds its own pages, and what the stuck messages name. */
   project?: string;
+  /** The project's own naming attributes (`mountPilot({ nameAttributes })`): what pilot-name-elements writes. */
+  nameAttributes?: readonly string[];
   /** Pilot started running for this site (`npx usepilot`): launch it. */
   onLaunch(agent: AgentInfo): void;
   /**
@@ -356,11 +358,15 @@ export class PilotSession {
   /** A thread's job: the elements around its ones when it was sent, while the page isn't reloaded (see aroundOf). */
   private present = new Map<string, WeakSet<Element>>();
 
+  /** See SessionOptions.nameAttributes. */
+  private readonly nameAttributes: readonly string[];
+
   constructor(
     private readonly history: EditHistory,
     options: SessionOptions,
   ) {
     this.jobs = load();
+    this.nameAttributes = options.nameAttributes ?? [];
     this.bridge = options.bridge
       ? new BridgeClient(options.bridge, {
           onLaunch: options.onLaunch,
@@ -629,7 +635,7 @@ export class PilotSession {
     this.jobElements.set(id, [element, ...others]);
     // Pilot's own test first (the stress test, the audit), its findings in the prompt: the job waits for it.
     const tested = kind === "break-and-fix" || kind === "accessible";
-    const job = this.post(id, buildRequest(element, kind, { id, note: extras.note, attachments: extras.attachments, references: extras.references, others, picture: extras.picture, level: extras.level }), tested);
+    const job = this.post(id, buildRequest(element, kind, { id, note: extras.note, attachments: extras.attachments, references: extras.references, others, picture: extras.picture, level: extras.level, nameAttributes: this.nameAttributes }), tested);
     if (tested) void this.precheck(id);
     // The element at the designer's width as the code has it now (no
     // previews), while the agent starts: to tell what it changed there.
@@ -900,7 +906,7 @@ export class PilotSession {
       const picture = unsent.find((m) => m.picture)?.picture;
       const level = unsent.find((m) => m.level)?.level;
       job = this.request(element, action, { id, note, attachments, references, others, picture, level });
-      changeSet = job?.changeSet ?? buildRequest(element, action, { id, note, attachments, references, others, picture, level });
+      changeSet = job?.changeSet ?? buildRequest(element, action, { id, note, attachments, references, others, picture, level, nameAttributes: this.nameAttributes });
       if (!job) return { job: null, changeSet };
     } else {
       // The designer's edits on these elements, not sent yet, go with the
@@ -2003,8 +2009,9 @@ export class PilotSession {
     // A comment: its notes are the agent's reply. The words are free text,
     // nothing to check; edits that went with it are checked as Send's are.
     const comment = job.changeSet.request?.kind === "comment";
-    // `/props`: the agent's list is its reply, with nothing to check (it changed no code).
-    if (job.changeSet.request?.kind === "props") {
+    // `/props`: the agent's list is its reply, with nothing to check (it changed no code). pilot-name-elements: the
+    // names it added are its reply, taken on its word (the hover label and the DOM tree show them after hot reload).
+    if (job.changeSet.request?.kind === "props" || job.changeSet.request?.kind === "name") {
       this.reply(job);
       return this.accept(job.id);
     }

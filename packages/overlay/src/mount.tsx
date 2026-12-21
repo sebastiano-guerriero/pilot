@@ -148,6 +148,7 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
   const session = new PilotSession(history, {
     bridge: options.bridge ?? DEFAULT_BRIDGE_URL,
     project: options.project,
+    nameAttributes: options.nameAttributes,
     onLaunch: () => instance.launch(),
     // A page opened while Pilot runs for the site: it opens by itself, unless closed in this tab.
     onAgentsArrived: () => {

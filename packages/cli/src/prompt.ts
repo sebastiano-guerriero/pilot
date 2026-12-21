@@ -366,6 +366,8 @@ export function notesFor(job: Job): string {
       return "your reply in the designer's comment thread: what you changed, a short line per fix, grouped, each color change old → new; then anything for the designer to decide";
     case "props":
       return "one short sentence for the designer, like a chat message; the props go in `props`";
+    case "name":
+      return "your reply in the designer's comment thread: the names you added, a line per component (`- Card: card-media, card-title`), then anything left unnamed and why; no intro or recap";
     case "variants":
       return "your reply in the designer's comment thread: one short line per version, by its name, saying how it differs; the versions go in `variants`";
     default:

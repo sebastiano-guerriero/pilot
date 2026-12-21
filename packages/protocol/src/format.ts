@@ -15,6 +15,7 @@ import type {
   ElementState,
   ElementTarget,
   AgentRequest,
+  NameRequest,
   PropsRequest,
   PropValue,
   ResponsiveRequest,
@@ -48,6 +49,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
   if (changeSet.request?.kind === "comment") return formatComment(changeSet, changeSet.request);
   if (changeSet.request?.kind === "props") return formatProps(changeSet, changeSet.request);
   if (changeSet.request?.kind === "variants") return formatVariants(changeSet, changeSet.request);
+  if (changeSet.request?.kind === "name") return formatName(changeSet, changeSet.request);
   const { page, edits, note } = changeSet;
   const lines: string[] = [
     "# Pilot design edits",
@@ -297,6 +299,7 @@ const ACTION_ASKED: Record<CommentAction, string> = {
   accessible: "asked you to make it accessible",
   props: "asked for the component's props",
   variants: "asked you for versions to try",
+  name: "asked you to name it and what's inside",
 };
 
 /** A prop's value as code reads it: a string quoted, a number or a boolean as is. */
@@ -336,6 +339,49 @@ function formatProps(changeSet: ChangeSet, request: PropsRequest): string {
     "- The most useful first (the main variant, then the size, then the rest); 12 at most.",
     "",
     "Reply with one short sentence for the designer, like a chat message (\"Button has 3 props you can change\"), without describing them (Pilot lists them right under it), and the list as `props` in your reply's `pilot` block. Pilot lists the props under your sentence, each with its value on this instance and what it takes; the designer changes one by replying with a `name: value` line (`tone: dark`), which comes back to you as their comment, to set where this instance is written. If none is worth listing, say so and leave the block out.",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * pilot-name-elements: the agent names the selected elements and what's inside them that has no name, in the code,
+ * so Pilot's hover label and DOM tree say what each is. The outline shows what's named already, to leave, and what
+ * isn't, to name; the attribute is the project's own, `data-name` where it has none.
+ */
+function formatName(changeSet: ChangeSet, request: NameRequest): string {
+  const { page, note } = changeSet;
+  const several = requestTargets(request).length > 1;
+  const own = request.nameAttributes?.length ? request.nameAttributes.map((a) => `\`${a}\``).join(" or ") : null;
+  const lines = [
+    "# Pilot: name elements",
+    "",
+    `A designer selected ${several ? "the elements below" : "the element below"} in the browser with Pilot and asked you to name ${several ? "them" : "it"} and the elements inside, in the source code, so they can tell what each one is when they pick it in Pilot (its hover label and DOM tree show the name, like a design tool's layer names). **Add names only: change nothing else.**`,
+    "",
+    `Page: ${page.url} (${page.title || "untitled"}), seen at ${page.viewport.width}x${page.viewport.height}`,
+    ...(note?.trim() ? ["", `Designer note: ${note.trim()}`] : []),
+    ...(request.attachments?.length ? ["", ...attachmentLines(request.attachments, `The designer attached ${countFiles(request.attachments.length)}:`)] : []),
+    ...(request.references?.length ? ["", ...referenceLines(request.references)] : []),
+    "",
+    ...elementsSection(request),
+    "",
+    "## What's there",
+    "",
+    "Page order, indented by nesting. Those marked **no name** have none yet; the others have one (shown after them): leave it.",
+    "",
+    ...request.outline.map((e) => {
+      const tag = `${e.tag}${e.classes.length ? `.${e.classes.slice(0, 6).join(".")}${e.classes.length > 6 ? "…" : ""}` : ""}`;
+      return `${"  ".repeat(e.depth)}- \`${tag}\`${e.text ? ` "${e.text}"` : ""}${e.name ? `: named \`${e.name}\`` : " **no name**"}`;
+    }),
+    ...(request.outlineMore ? [`- …and ${request.outlineMore} more inside, not listed: name those that need it the same way.`] : []),
+    "",
+    "## How to name them",
+    "",
+    own
+      ? `- **The attribute:** ${own}, the project's own.`
+      : "- **The attribute:** `data-name`, unless the project already names its elements with another one (`data-slot`, `data-testid`, `data-component`…): then that one. If its code reads `data-name` for something else, pick another and say which.",
+    "- **Which:** the ones with no name whose tag and text don't say what they are: mostly the `div`s and `span`s that group, wrap or lay out. A heading, a paragraph, a button, a link, an image or an icon usually says it already: leave it, unless it's what the designer selected. On a selected icon (an `svg`), name its groups and shapes.",
+    "- **Where:** in each element's own markup, in its component or template, so every copy gets it (a list's item once, in its loop). An element a component renders gets it inside that component, on the element itself. Skip what the project doesn't write (a library's component), and say so.",
+    "- **What:** short, lowercase, hyphenated, in the project's words, saying what the element is, not how it looks: `price-badge`, `card-media`, `hero-title`, not `rounded-box` or `flex-row`. A part takes its component's name first (`card-title`), and names are unique within a component.",
   ];
   return `${lines.join("\n")}\n`;
 }

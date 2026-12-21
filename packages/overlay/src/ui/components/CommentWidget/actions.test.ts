@@ -18,9 +18,9 @@ describe("the comment box's / menu", () => {
     expect(withoutQuery("/resp two columns", { start: 0, query: "resp" })).toEqual({ text: "two columns", caret: 0 });
   });
 
-  it("Pilot's own: its four tasks always, pilot-props only on a component's instance (first, pilot-variants after); the previews left", () => {
-    expect(matchActions("").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible"]);
-    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible"]);
+  it("Pilot's own: its tasks always, pilot-props only on a component's instance (first, pilot-variants after); the previews left", () => {
+    expect(matchActions("").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "name"]);
+    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible", "name"]);
     expect(matchActions("vers").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("variants").map((a) => a.id)).toEqual(["variants"]);
     expect(matchActions("prop").map((a) => a.id)).toEqual([]);
@@ -30,9 +30,14 @@ describe("the comment box's / menu", () => {
     expect(matchActions("resp").map((a) => a.id)).toEqual(["responsive"]);
     expect(matchActions("break").map((a) => a.id)).toEqual(["break-and-fix"]);
     expect(matchActions("access").map((a) => a.id)).toEqual(["accessible"]);
-    expect(matchActions("pilot").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible"]);
-    expect(matchActions("pilot", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible"]);
+    expect(matchActions("pilot").map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible", "name"]);
+    expect(matchActions("pilot", { component: true }).map((a) => a.id)).toEqual(["props", "variants", "responsive", "break-and-fix", "accessible", "name"]);
     expect(matchActions("container")).toEqual([]);
+    // pilot-name-elements, by its words or a design tool's (`layers`); not on the page itself (the whole app).
+    expect(matchActions("name").map((a) => a.id)).toEqual(["name"]);
+    expect(matchActions("layers").map((a) => a.id)).toEqual(["name"]);
+    expect(matchActions("", { page: true }).map((a) => a.id)).toEqual(["variants", "responsive", "break-and-fix", "accessible"]);
+    expect(actionName("name")).toBe("pilot-name-elements");
     expect(actionName("responsive")).toBe("pilot-make-responsive");
     expect(actionName("accessible")).toBe("pilot-make-accessible");
   });
