@@ -41,8 +41,8 @@ export function resizedHeight(): number | null {
   return resized;
 }
 
-/** A panel resized to `height`. */
-export function rememberHeight(height: number): void {
+/** A panel resized to `height`, or null: a resize that didn't make it shorter than what it shows sets no height. */
+export function rememberHeight(height: number | null): void {
   resized = height;
 }
 

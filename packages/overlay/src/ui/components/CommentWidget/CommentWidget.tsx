@@ -477,14 +477,19 @@ export function CommentWidget({
   // Dragging the bottom edge sets how tall it gets, as the dialog's does, for both panels (resizedHeight, panelSpot.ts):
   // its thread scrolls beyond that. Its top stays where it is. Down to MIN_HEIGHT, and to the window's bottom (less
   // GAP); never shorter than what it must show (`least`: what's being written and THREAD_MIN of the thread).
-  const resize = useRef<{ y: number; from: number } | null>(null);
+  // Only a height that makes it shorter than all it shows sets one, as the dialog's (a drag that couldn't shrink it,
+  // or a press that doesn't move, leaves no height for either panel).
+  const resize = useRef<{ y: number; from: number; full: number; before: { resizedTo: number | null; held: typeof held }; moved: boolean } | null>(null);
   const [resizedTo, setResizedTo] = useState<number | null>(resizedHeight);
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const height = ref.current?.offsetHeight ?? size.height;
-    resize.current = { y: pointerOnScreen(e, zoom).y, from: height };
+    // As tall as all it shows: what it is now, plus the thread scrolled out of sight.
+    const thread = listRef.current;
+    const full = height + (thread ? Math.max(0, thread.scrollHeight - thread.clientHeight) : 0);
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height, full, before: { resizedTo, held }, moved: false };
     // Where and as tall as it's drawn: placed by hand (the dialog opens there too), its thread's held height let go.
     const placed = unmagnified({ left: left + scroll.x, top: top + scroll.y }, zoom);
     setSpot(placed);
@@ -499,10 +504,18 @@ export function CommentWidget({
     const below = vh - GAP - top;
     // Kept as tall as it stops (`least`), so the dialog opens as tall as it was.
     const next = Math.round(Math.max(MIN_HEIGHT, size.least ?? 0, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
-    rememberHeight(next);
-    setResizedTo(next);
+    r.moved = true;
+    const set = next >= r.full ? null : next;
+    rememberHeight(set);
+    setResizedTo(set);
   };
   const onDragEnd = () => {
+    const r = resize.current;
+    // Pressed, not dragged: as it was.
+    if (r && !r.moved) {
+      setResizedTo(r.before.resizedTo);
+      setHeld(r.before.held);
+    }
     drag.current = null;
     resize.current = null;
     setDragging(null);

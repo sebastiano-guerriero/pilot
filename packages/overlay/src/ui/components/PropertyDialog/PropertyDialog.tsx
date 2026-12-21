@@ -635,13 +635,19 @@ export function PropertyDialog({
   };
   // Dragging the bottom edge sets how tall it gets (the DOM tree's way): its rows scroll beyond that. Its top stays
   // where it is. Down to MIN_HEIGHT, and down to the window's bottom edge (less GAP); as tall as its rows still, when
-  // they're fewer. Kept for the next selections, and the comment box (resizedHeight, panelSpot.ts).
-  const resize = useRef<{ y: number; from: number } | null>(null);
+  // they're fewer. Kept for the next selections, and the comment box (resizedHeight, panelSpot.ts). Only a height
+  // that makes it shorter than its rows: dragged to their height or past it (or up from a dialog already shorter than
+  // MIN_HEIGHT, which can't shrink), it sets none, and a press that doesn't move leaves it as it was (the owner's
+  // find, 2026-12-21: a drag up that did nothing was kept, and every later dialog stopped at 300px, its rows scrolling).
+  const resize = useRef<{ y: number; from: number; full: number; before: { maxHeight: number | null; held: number | null }; moved: boolean } | null>(null);
   const [maxHeight, setMaxHeight] = useState<number | null>(resizedHeight);
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    resize.current = { y: pointerOnScreen(e, zoom).y, from: height };
+    // As tall as all its rows: what it is now, plus what's scrolled out of sight.
+    const list = listRef.current;
+    const full = height + (list ? Math.max(0, list.scrollHeight - list.clientHeight) : 0);
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height, full, before: { maxHeight, held }, moved: false };
     // Where and as tall as it's drawn until the pointer moves: let go of the height a move held, it grew to the
     // last resize's for a frame, and placed by hand (the toolbar no longer counting), Pilot's spot clear of the
     // toolbar dropped back down (the owner saw it jump, 2026-12-15).
@@ -660,10 +666,19 @@ export function PropertyDialog({
     // Down to the window's bottom, over the toolbar too: resized by hand.
     const below = vh - GAP - top;
     const next = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
-    rememberHeight(next);
-    setMaxHeight(next);
+    r.moved = true;
+    // Not shorter than its rows: no height set, it grows with them.
+    const set = next >= r.full ? null : next;
+    rememberHeight(set);
+    setMaxHeight(set);
   };
   const onDragEnd = () => {
+    const r = resize.current;
+    // Pressed, not dragged: as it was.
+    if (r && !r.moved) {
+      setMaxHeight(r.before.maxHeight);
+      setHeld(r.before.held);
+    }
     drag.current = null;
     resize.current = null;
     setDragging(null);

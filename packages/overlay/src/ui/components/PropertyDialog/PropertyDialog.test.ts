@@ -9,6 +9,7 @@ import { EDIT_ATTRIBUTE, PREVIEW_ATTRIBUTE } from "../../../dom/preview.ts";
 import { EditHistory } from "../../../edits/history.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../../../editors/types.ts";
 import { PanelExit } from "../PropertyPanel/PropertyPanel.tsx";
+import { rememberHeight, resizedHeight } from "../../panelSpot.ts";
 import { MIN_HEIGHT, PropertyDialog, type WidthPick, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow, roomHeight } from "./PropertyDialog.tsx";
 
 // Stub editors: render their id and the values they receive, expose onChange,
@@ -979,6 +980,58 @@ describe("placement", () => {
     pointer("pointerup", 10, 4);
     expect(dialog().style.maxHeight).toBe("300px");
     tall.mockRestore();
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
+
+  it("resizing sets a height only when it makes it shorter than its rows: a drag up that can't shrink it, or a press, sets none", () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 1024, configurable: true });
+    // happy-dom lays nothing out: the dialog's height and its rows' are given.
+    let dialogHeight = 162;
+    let rows = { scroll: 0, client: 0 };
+    const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("property-dialog") ? dialogHeight : 0;
+    });
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("properties") ? rows.scroll : 0;
+    });
+    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("properties") ? rows.client : 0;
+    });
+    const anchor = { left: 100, right: 200, top: 50, bottom: 80, width: 100, height: 30 } as DOMRect;
+    act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
+    type("padding");
+    const dialog = () => container.querySelector(".property-dialog") as HTMLElement;
+    const edge = () => container.querySelector(".resize-handle") as HTMLElement;
+    const pointer = (type: string, y: number) =>
+      act(() => {
+        edge().dispatchEvent(new PointerEvent(type, { clientX: 10, clientY: y, button: 0, bubbles: true, cancelable: true }));
+      });
+    const capped = () => parseFloat(dialog().style.maxHeight);
+    const before = capped();
+    // Short (its rows all shown, under MIN_HEIGHT): dragged up, it can't shrink, and no height is kept.
+    pointer("pointerdown", 200);
+    pointer("pointermove", 100);
+    pointer("pointerup", 100);
+    expect(resizedHeight()).toBeNull();
+    expect(capped()).toBe(before);
+    // Pressed without moving: as it was.
+    pointer("pointerdown", 200);
+    pointer("pointerup", 200);
+    expect(resizedHeight()).toBeNull();
+    expect(capped()).toBe(before);
+    // Tall, its rows scrolling: dragged up, it's shorter, and that's kept.
+    dialogHeight = 600;
+    rows = { scroll: 800, client: 400 };
+    act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
+    pointer("pointerdown", 600);
+    pointer("pointermove", 400);
+    pointer("pointerup", 400);
+    expect(resizedHeight()).toBe(400);
+    expect(dialog().style.maxHeight).toBe("400px");
+    rememberHeight(null);
+    tall.mockRestore();
+    scroll.mockRestore();
+    client.mockRestore();
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
   });
 
