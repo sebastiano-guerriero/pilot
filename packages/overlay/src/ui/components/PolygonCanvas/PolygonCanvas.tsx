@@ -46,6 +46,8 @@ const HINT = "Click to add a point, Delete to remove one";
 export function PolygonCanvas({ points, aspect, onPoints, add, min, label, onHint }: PolygonCanvasProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
+  /** A corner is being dragged: the cursor grabs it, wherever the pointer goes. */
+  const [dragging, setDragging] = useState(false);
   const current = picked !== null && picked < points.length ? picked : null;
 
   // The element's box in the square, at its shape.
@@ -106,6 +108,7 @@ export function PolygonCanvas({ points, aspect, onPoints, add, min, label, onHin
     }
     const at = index;
     setPicked(at);
+    setDragging(true);
     const el = svg.current;
     try {
       el.setPointerCapture(e.pointerId);
@@ -122,6 +125,7 @@ export function PolygonCanvas({ points, aspect, onPoints, add, min, label, onHin
       );
     };
     const up = () => {
+      setDragging(false);
       el.removeEventListener("pointermove", move as EventListener);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
@@ -168,6 +172,7 @@ export function PolygonCanvas({ points, aspect, onPoints, add, min, label, onHin
         role="img"
         aria-label={label}
         tabIndex={-1}
+        data-dragging={dragging || undefined}
         onPointerDown={onPointerDown as unknown as (e: PointerEvent) => void}
         onKeyDown={onKeyDown}
         onPointerEnter={() => onHint?.(HINT)}

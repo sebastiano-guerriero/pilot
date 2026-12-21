@@ -18,6 +18,11 @@
     cursor: crosshair;
     touch-action: none;
     outline: none;
+
+    &[data-dragging],
+    &[data-dragging] .dot {
+      cursor: grabbing;
+    }
   }
 
   .box {
