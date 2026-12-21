@@ -3,18 +3,21 @@ import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { menuOpened, menuOpen } from "../ui/openMenus.ts";
+import { isMac } from "../ui/keys.ts";
 import { useElementPicker } from "./useElementPicker.ts";
 
 describe("useElementPicker", () => {
   let host: HTMLElement;
   let root: HTMLElement;
   let picks: Element[];
+  let lists: { x: number; y: number }[];
   const Harness = () => {
-    useElementPicker(true, host, (el) => picks.push(el));
+    useElementPicker(true, host, (el) => picks.push(el), { onList: (at) => lists.push(at) });
     return null;
   };
   beforeEach(() => {
     picks = [];
+    lists = [];
     host = document.createElement("pilot-root");
     root = document.createElement("div");
     document.body.append(host, root);
@@ -47,6 +50,44 @@ describe("useElementPicker", () => {
     expect(picks).toEqual([]);
     press(button, ["pointerdown", "pointerup", "click"]);
     expect(picks).toEqual([button]);
+  });
+
+  it("Cmd+right-click (Ctrl off a Mac) lists the elements under the pointer, as Figma's; a plain one doesn't, nor picks", () => {
+    const menu = (mods: MouseEventInit) => {
+      const e = new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true, button: 2, clientX: 40, clientY: 60, ...mods });
+      root.dispatchEvent(e);
+      return e;
+    };
+    expect(menu({}).defaultPrevented).toBe(true);
+    expect(lists).toEqual([]);
+    expect(menu(isMac ? { ctrlKey: true } : { metaKey: true }).defaultPrevented).toBe(true);
+    expect(lists).toEqual([]);
+    expect(menu(isMac ? { metaKey: true } : { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(lists).toEqual([{ x: 40, y: 60 }]);
+    expect(picks).toEqual([]);
+  });
+
+  it("with a menu open, the list's shortcut opens it at the new spot; a plain right-click only closes the menu", () => {
+    const rightClick = (mods: MouseEventInit) => {
+      const init = { bubbles: true, composed: true, cancelable: true, button: 2, clientX: 70, clientY: 80, ...mods };
+      root.dispatchEvent(new PointerEvent("pointerdown", init));
+      root.dispatchEvent(new MouseEvent("contextmenu", init));
+    };
+    // A menu that's gone once closed, as ContextMenu's.
+    let closed = 0;
+    const open = () => {
+      const gone = menuOpened(() => {
+        closed++;
+        gone();
+      });
+    };
+    open();
+    rightClick({});
+    expect([closed, lists.length]).toEqual([1, 0]);
+    open();
+    rightClick(isMac ? { metaKey: true } : { ctrlKey: true });
+    expect([closed, lists]).toEqual([2, [{ x: 70, y: 80 }]]);
+    expect(picks).toEqual([]);
   });
 
   it("picks on click", () => {

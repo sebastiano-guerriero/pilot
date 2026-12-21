@@ -4,6 +4,7 @@ import { type EditableElement, isEditable } from "../dom/target.ts";
 import { SELECT_CURSOR_STYLE_ID } from "../dom/preview.ts";
 import { TEXT_EDIT_ATTRIBUTE } from "../dom/text.ts";
 import { onPageZoom } from "../dom/pageZoom.ts";
+import { isMac } from "../ui/keys.ts";
 
 /** Pointer events Pilot swallows in select mode so the page doesn't react to picking clicks. */
 const BLOCKED_EVENTS = [
@@ -48,9 +49,14 @@ export function useElementPicker(
   host: HTMLElement,
   /** A click picked `element`; `shift`: held, to add it to the selection (or take it out). */
   onPick: (element: EditableElement, how: { shift: boolean }) => void,
-  options: { editing?: Element | null; onDoubleClick?(element: EditableElement, at: { x: number; y: number }): void } = {},
+  options: {
+    editing?: Element | null;
+    onDoubleClick?(element: EditableElement, at: { x: number; y: number }): void;
+    /** Cmd+right-click (Ctrl+right-click off a Mac), as Figma's Select layer menu: the elements under the pointer, listed at `at`. */
+    onList?(at: { x: number; y: number }): void;
+  } = {},
 ): EditableElement | null {
-  const { editing = null, onDoubleClick } = options;
+  const { editing = null, onDoubleClick, onList } = options;
   const [hovered, setHovered] = useState<EditableElement | null>(null);
 
   // Layout effect: listeners must be in place the moment select mode turns on,
@@ -109,10 +115,14 @@ export function useElementPicker(
       const el = fromPage(e);
       if (!el) return;
       if (e.type === "pointerdown") closedMenu = closeMenus();
+      // The elements list's shortcut, though: it opens the list there, as a right-click elsewhere moves a native menu
+      // (the owner's call, 2026-12-21: Cmd held, right-click after right-click).
+      const listing = e.type === "contextmenu" && e instanceof MouseEvent && (isMac ? e.metaKey : e.ctrlKey);
       if (closedMenu) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.type === "click") closedMenu = false;
+        if (listing) onList?.({ x: e.clientX, y: e.clientY });
         return;
       }
       if ((e.type === "click" || e.type === "auxclick" || e.type === "dblclick") && pressedInPilot && e instanceof MouseEvent && e.detail > 0) {
@@ -142,6 +152,7 @@ export function useElementPicker(
         pickedOnUp = false;
       }
       if (e.type === "dblclick" && e instanceof MouseEvent) onDoubleClick?.(el, { x: e.clientX, y: e.clientY });
+      if (listing) onList?.({ x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
     };
 
     window.addEventListener("pointermove", onMove, { capture: true, passive: true });
@@ -172,7 +183,7 @@ export function useElementPicker(
       stopZoom();
       cursor.remove();
     };
-  }, [active, host, onPick, editing, onDoubleClick]);
+  }, [active, host, onPick, editing, onDoubleClick, onList]);
 
   return hovered;
 }

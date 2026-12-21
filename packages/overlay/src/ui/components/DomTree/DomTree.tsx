@@ -6,6 +6,7 @@ import { type DomRow, ancestorsWithin, isSelectableRow, domRows } from "../../..
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
+import { ElementLabel } from "../ElementLabel/ElementLabel.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
 
@@ -437,21 +438,8 @@ export function DomTree({ selected, also = [], pseudo = null, watchEdits, onHove
                 >
                   {row.expandable && <Icon name="chevron-down" />}
                 </span>
-                {/* Its own background, before the tag, a column down the tree (the owner's ask, 2026-12-21): the panel's
-                    color preview, smaller; none: the color field's crossed-out square. */}
-                <span class="swatch" aria-hidden="true">
-                  {row.fill ? (
-                    <span class="fill color-preview" style={{ ...(row.fill.color ? { "--_color": row.fill.color } : {}), ...(row.fill.image ? { "--_image": row.fill.image } : {}) }} />
-                  ) : (
-                    <Icon name="swatch-empty" />
-                  )}
-                </span>
-                <span class="label">
-                  <span class="tag">{row.tag}</span>
-                  {row.identifiers && <span class="identifiers">{row.identifiers}</span>}
-                  {row.details && <span class="details">({row.details})</span>}
-                  {row.text && <span class="text">{row.text}</span>}
-                </span>
+                {/* Its swatch, a column down the tree, then how its code would tell it apart. */}
+                <ElementLabel row={row} />
               </div>
             ))}
           </div>

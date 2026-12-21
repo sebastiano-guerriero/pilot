@@ -15,6 +15,21 @@
     color: var(--plt-color-contrast-high);
     outline: none;
 
+    /* The elements under the pointer (App's elements menu): as wide as its longest, up to a max, each cut with an
+       ellipsis; as tall as the window allows, then it scrolls. */
+    &.elements-menu {
+      max-width: 320px;
+      max-height: calc(100vh - 16px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+
+      /* 8px more room on the right than an action's (the owner's call, 2026-12-21). */
+      & .context-item {
+        gap: 6px;
+        padding-right: 16px;
+      }
+    }
+
     /* The toolbar's menus (ContextMenu's hug): one item, as wide as it, in the toolbar's look
        (Toolbar.css): its surface and rings, fully rounded, and the item is the whole menu (no
        padding around it), 28px tall, 12px in from the left, 14px from the right (2px more: the
@@ -62,5 +77,14 @@
       color: var(--plt-color-contrast-low);
       cursor: default;
     }
+  }
+
+  /* A choice's check (ContextMenuItem.checked), a column on every item, as a select's options have it. */
+  .context-check {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 8px;
+    margin-right: 4px;
   }
 }

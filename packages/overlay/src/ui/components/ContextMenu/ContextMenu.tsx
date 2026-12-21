@@ -1,4 +1,6 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { scrollWithin } from "../../../dom/reveal.ts";
 import { useCloseOnScroll } from "../../useCloseOnScroll.ts";
 import { px } from "../../px.ts";
 import { windowBox } from "../../../dom/zoom.ts";
@@ -11,6 +13,15 @@ export interface ContextMenuItem {
   icon?: IconName;
   /** Nothing to do now (nothing copied to paste): shown dimmed, not picked. */
   disabled?: boolean;
+  /**
+   * A choice, as a select's options are (the elements under the pointer): checked or not, a check before the ones
+   * that are, a column for it on every item. Without, an action.
+   */
+  checked?: boolean;
+  /** Shown instead of the label (which still names it for screen readers): an element's swatch and description. */
+  content?: ComponentChildren;
+  /** Tells items with the same label apart (two `div`s): the label by default. */
+  key?: string;
   onSelect(): void;
 }
 
@@ -28,6 +39,10 @@ interface ContextMenuProps {
   centered?: boolean;
   /** As wide as its items (the toolbar's one-item menus), without the minimum width a list of actions keeps. */
   hug?: boolean;
+  /** Extra class names (the elements menu's max-width). */
+  class?: string;
+  /** The item hovered or moved to with the keys changed (null: none): the elements menu highlights its element. */
+  onActive?(index: number | null): void;
   /** Closed: picked, Esc, a click elsewhere, a scroll. */
   onClose(): void;
 }
@@ -42,7 +57,7 @@ const EDGE = 8;
  * ↑/↓ move, Enter picks, Esc closes (only it); the focus goes back where it
  * was.
  */
-export function ContextMenu({ x, y, items, clear, centered, hug, onClose }: ContextMenuProps) {
+export function ContextMenu({ x, y, items, clear, centered, hug, class: className, onActive, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [active, setActive] = useState(-1);
@@ -83,6 +98,13 @@ export function ContextMenu({ x, y, items, clear, centered, hug, onClose }: Cont
 
   useCloseOnScroll(ref, true, onClose);
 
+  // The active item: told (onActive), and kept in sight in a menu that scrolls (moved to with the keys).
+  useEffect(() => {
+    onActive?.(active >= 0 ? active : null);
+    if (active >= 0) scrollWithin(ref.current, ref.current?.querySelectorAll(".context-item")[active]);
+  }, [active]);
+  const choices = items.some((item) => item.checked !== undefined);
+
   const pick = (index: number) => {
     const item = items[index];
     if (!item || item.disabled) return;
@@ -117,7 +139,7 @@ export function ContextMenu({ x, y, items, clear, centered, hug, onClose }: Cont
   return (
     <div
       ref={ref}
-      class="context-menu"
+      class={className ? `context-menu ${className}` : "context-menu"}
       data-hug={hug || undefined}
       role="menu"
       tabIndex={-1}
@@ -128,17 +150,20 @@ export function ContextMenu({ x, y, items, clear, centered, hug, onClose }: Cont
     >
       {items.map((item, i) => (
         <div
-          key={item.label}
+          key={item.key ?? item.label}
           class="context-item"
-          role="menuitem"
+          role={choices ? "menuitemradio" : "menuitem"}
+          aria-checked={choices ? !!item.checked : undefined}
+          aria-label={item.content ? item.label : undefined}
           aria-disabled={item.disabled || undefined}
           data-active={i === active || undefined}
           onPointerMove={() => !item.disabled && setActive(i)}
           onPointerLeave={() => setActive(-1)}
           onClick={() => pick(i)}
         >
+          {choices && <span class="context-check">{item.checked && <Icon name="check" />}</span>}
           {item.icon && <Icon name={item.icon} />}
-          {item.label}
+          {item.content ?? item.label}
         </div>
       ))}
     </div>

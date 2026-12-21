@@ -294,63 +294,9 @@
     rotate: 0deg;
   }
 
-  /* The element's own background (DomRow.fill): the panel's color preview (.color-preview, base.css: its color in
-     --_color over the checkerboard, so a see-through one reads as such), smaller, its squares and corners with it
-     (the owner's call, 2026-12-21: circles were tried first); its image or gradient (--_image) over it; a faint
-     ring keeps one close to the panel's color in sight. A row that paints nothing shows the color field's
-     crossed-out square (swatch-empty: layout-empty at this size), at 20% as there. */
-  .swatch {
-    flex: none;
-    display: grid;
-    width: 10px;
-    height: 10px;
-    color: hsl(from var(--plt-color-contrast-high) h s l / 0.2);
-  }
-
-  .fill {
-    --_square: 2.5px;
-    position: relative;
-    display: block;
-    width: 100%;
-    height: 100%;
-    border-radius: 2px;
-  }
-
-  /* Its image layers (an image's picture on top), each covering the swatch, however many there are; then the ring,
-     over them all. */
-  .fill::before,
-  .fill::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-  }
-
-  .fill::before {
-    background-image: var(--_image, none);
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-  }
-
-  .fill::after {
-    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
-  }
-
-  /* The row's description: the tag in full contrast; its identifiers,
-     details and text dimmed (contrast-low). The identifiers and details sit
-     right after the tag, as written in code; the text after a space. */
+  /* A component's name (the Components view): as wide as it is, the tree scrolls. An element's row is an
+     ElementLabel. */
   .label {
     flex: none;
-  }
-
-  .identifiers,
-  .details,
-  .text {
-    color: var(--plt-color-contrast-low);
-  }
-
-  .text {
-    margin-left: 6px;
   }
 }

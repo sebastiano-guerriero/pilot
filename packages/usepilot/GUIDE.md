@@ -73,6 +73,7 @@ Drag the toolbar by the strip along its top edge; it stays where you put it. Fro
 - **Design and Chat:** the panel beside the selection has two tabs at its top. **Design** edits its properties; **Chat** asks the agent about it. Switching keeps the selection and what you were writing in Chat (your words, files, the action you picked, mentions), and Select opens the tab you used last. **Option+V** goes to Design and **Option+C** to Chat, with Select off too.
 - **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it has no height of its own. In **Chat**, that's how you ask your agent to build something on an empty page.
 - **Several elements:** Shift+click adds an element or takes it out. A plain click selects just one again.
+- **What's under the pointer:** **Cmd+right-click** (Ctrl+right-click on Windows and Linux) lists every element there, the top one first, hidden ones and those a click goes through included, each as the [DOM tree](#the-dom-tree) shows it. Hover one to see it on the page, click it (or **↑/↓** and **Enter**) to select it. The check marks what's selected. Cmd+right-click somewhere else to list what's there instead.
 - **Select similar** (a button above the selection's corner) adds every element like the selected one: in a React or Vue app, the same part of every instance of its component (every card's title, not every heading); elsewhere, the same part of every repeated copy.
 - **Show in DOM** (`< >` on the selection's corner) opens the [DOM tree](#the-dom-tree) on it.
 - **Esc** clears the selection, as does the **×** at the top right of the panel; with nothing selected, Esc turns the tool off. Clicking **Select** again turns it off at once, the selection cleared.
@@ -284,6 +285,7 @@ With an element selected, **hold Alt (Option)** and move the pointer: Pilot show
 | **Backspace** at the start of the search | Remove the last modifier |
 | double-click a text | Edit it in place |
 | **Shift+click** | Add to the selection |
+| **Cmd+right-click** (Ctrl on Windows and Linux) | The elements under the pointer |
 | **Enter** / **Option+Enter** in a comment | Send / mark as solved |
 
 The shortcuts with Option work in Pilot's own fields too, but not while you're typing in the page's fields.

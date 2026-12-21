@@ -31,6 +31,10 @@ import { PropertyDialog, type Reach, type WidthPick } from "./components/Propert
 import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
 import { DomTree } from "./components/DomTree/DomTree.tsx";
+import { ContextMenu } from "./components/ContextMenu/ContextMenu.tsx";
+import { ElementLabel } from "./components/ElementLabel/ElementLabel.tsx";
+import { describe as describeRow, fillOf } from "../dom/domTree.ts";
+import { elementsAt } from "../dom/underPointer.ts";
 import { actionsBox, type Busy, SelectionActions } from "./components/SelectionActions/SelectionActions.tsx";
 import { type CommentOutcome, CommentWidget, type Composer } from "./components/CommentWidget/CommentWidget.tsx";
 import { type MentionOption, mentionOptions } from "./components/CommentWidget/mentions.ts";
@@ -531,7 +535,21 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   }, [editing, selected?.element, tool]);
   useEffect(() => () => editingRef.current?.finish(true), []);
 
-  const hovered = useElementPicker(selecting && !hidden, host, onPick, { editing: editing?.host ?? null, onDoubleClick });
+  // The elements under the pointer, Cmd/Ctrl+right-click (Figma's Select layer menu, the owner's ask, 2026-12-21): all
+  // of them, hidden ones too, the top one first; one picked is selected, as a click on it would.
+  const [elementsMenu, setElementsMenu] = useState<{ x: number; y: number; elements: EditableElement[] } | null>(null);
+  const listElements = useCallback(
+    (at: { x: number; y: number }) => {
+      const elements = elementsAt(at.x, at.y, host);
+      if (elements.length) setElementsMenu({ ...at, elements });
+    },
+    [host],
+  );
+  const closeElementsMenu = useCallback(() => {
+    setElementsMenu(null);
+    hoverInDom(null);
+  }, []);
+  const hovered = useElementPicker(selecting && !hidden, host, onPick, { editing: editing?.host ?? null, onDoubleClick, onList: listElements });
   const hoverRect = useElementRect(hovered !== selected?.element ? hovered : null);
   // While the selected element is being found again (it left the page, see
   // below), its last box: the panel stays mounted, with what's in it.
@@ -1068,6 +1086,27 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           const rect = othersRects[i];
           return rect ? <Highlight key={elementKey(element)} element={element} rect={rect} variant="dots" label={false} /> : null;
         })}
+      {elementsMenu && selecting && !hidden && (
+        <ContextMenu
+          class="elements-menu"
+          x={elementsMenu.x}
+          y={elementsMenu.y}
+          items={elementsMenu.elements.map((element, i) => {
+            const row = describeRow(element);
+            const fill = fillOf(element);
+            return {
+              key: String(i),
+              label: `${row.tag}${row.identifiers ?? ""}`,
+              content: <ElementLabel row={{ ...row, ...(fill ? { fill } : {}) }} truncate />,
+              checked: element === selected?.element || others.includes(element),
+              onSelect: () => onPick(element),
+            };
+          })}
+          // Its element highlighted on the page, as a DOM tree row's is.
+          onActive={(i) => hoverInDom(i === null ? null : (elementsMenu.elements[i] ?? null))}
+          onClose={closeElementsMenu}
+        />
+      )}
       {domOpen && (
         <DomTree
           selected={selected?.element ?? null}
