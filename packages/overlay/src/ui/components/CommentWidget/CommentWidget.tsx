@@ -475,13 +475,14 @@ export function CommentWidget({
     // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
   };
-  // Dragging the bottom edge sets how tall it is, as the dialog's does, for both panels (resizedHeight, panelSpot.ts):
-  // its thread scrolls beyond that, or takes the room left. Its top stays where it is. Down to MIN_HEIGHT (or as
+  // With a thread, dragging the bottom edge sets how tall it is, as the dialog's does, its own height (resizedHeight,
+  // panelSpot.ts; the owner's call, 2026-12-21: resizing Design doesn't change Chat, and without a thread there's
+  // nothing to make room for): its thread scrolls beyond that, or takes the room left. Its top stays where it is. Down to MIN_HEIGHT (or as
   // short as it is), and to the window's bottom (less GAP); never shorter than what it must show (`least`: what's
   // being written and THREAD_MIN of the thread). A drag that ends as tall as it started, or a press, leaves it as it
   // was, as the dialog's.
   const resize = useRef<{ y: number; from: number; to: number; before: { resizedTo: number | null; held: typeof held } } | null>(null);
-  const [resizedTo, setResizedTo] = useState<number | null>(resizedHeight);
+  const [resizedTo, setResizedTo] = useState<number | null>(() => resizedHeight("chat"));
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -500,7 +501,6 @@ export function CommentWidget({
     const r = resize.current;
     if (!r) return;
     const below = vh - GAP - top;
-    // Kept as tall as it stops (`least`), so the dialog opens as tall as it was.
     const least = Math.min(Math.max(MIN_HEIGHT, size.least ?? 0), r.from);
     r.to = Math.round(Math.max(least, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
     setResizedTo(r.to);
@@ -513,7 +513,7 @@ export function CommentWidget({
         setResizedTo(r.before.resizedTo);
         setHeld(r.before.held);
       }
-      rememberHeight(same ? r.before.resizedTo : r.to);
+      rememberHeight("chat", same ? r.before.resizedTo : r.to);
     }
     drag.current = null;
     resize.current = null;
@@ -546,6 +546,8 @@ export function CommentWidget({
   // stays there while its content settles (fonts loading, a reply arriving)
   // unless the designer scrolled up. The fades show only where there's more.
   const count = thread?.messages.length ?? 0;
+  // Its resized height, only while it has a thread (without one it isn't resizable).
+  const sizedTo = count > 0 ? resizedTo : null;
   const stick = useRef(true);
   const lastTop = useRef(0);
   const [more, setMore] = useState({ above: false, below: false });
@@ -898,9 +900,9 @@ export function CommentWidget({
           left: px(left),
           top: px(top),
           maxHeight: px(roomBelow(top, room)),
-          ...(resizedTo === null ? {} : { height: px(Math.min(Math.max(resizedTo, size.least ?? 0), roomBelow(top, room))) }),
+          ...(sizedTo === null ? {} : { height: px(Math.min(Math.max(sizedTo, size.least ?? 0), roomBelow(top, room))) }),
         }}
-        data-sized={resizedTo !== null || undefined}
+        data-sized={sizedTo !== null || undefined}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
@@ -1328,14 +1330,16 @@ export function CommentWidget({
           )}
         </PanelFrame>
         {/* The resize strip: 6px along the bottom edge (it adds no height), as the dialog's. */}
-        <div
-          class="resize-handle"
-          aria-hidden="true"
-          onPointerDown={onResizeStart}
-          onPointerMove={onResizeMove}
-          onPointerUp={onDragEnd}
-          onPointerCancel={onDragEnd}
-        />
+        {count > 0 && (
+          <div
+            class="resize-handle"
+            aria-hidden="true"
+            onPointerDown={onResizeStart}
+            onPointerMove={onResizeMove}
+            onPointerUp={onDragEnd}
+            onPointerCancel={onDragEnd}
+          />
+        )}
       </div>
     </PageAnchor>
   );

@@ -43,7 +43,7 @@ import { countChanges } from "./changesLabel.ts";
 import { draftFor, keepDraft } from "./drafts.ts";
 import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
-import { forgetDragged, rememberHeight } from "./panelSpot.ts";
+import { forgetDragged, forgetHeights } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
 import { ZoomLevel } from "./components/ZoomLevel/ZoomLevel.tsx";
 import { usePageZoomed } from "./usePageZoomed.ts";
@@ -176,7 +176,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   useEffect(() => forgetDragged(), [selected?.element]);
   // The panel closed (no selection): the height it was resized to goes with it (the owner's call, 2026-12-21).
   useEffect(() => {
-    if (!selected) rememberHeight(null);
+    if (!selected) forgetHeights();
   }, [!selected]);
 
   // The width chip: the viewport widths changes are for (null: the rule that applies at the window's width).

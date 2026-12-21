@@ -4,7 +4,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommentWidget, sticks } from "./CommentWidget.tsx";
 import type { MentionOption } from "./mentions.ts";
-import { rememberHeight } from "../../panelSpot.ts";
+import { forgetHeights, rememberHeight } from "../../panelSpot.ts";
 
 let container: HTMLElement;
 let element: HTMLElement;
@@ -41,15 +41,22 @@ function draw(onSend = vi.fn(() => "sent" as const), mentions?: () => MentionOpt
 }
 
 describe("CommentWidget's height", () => {
-  it("has a resize strip on its bottom edge, and opens as tall as a panel was resized to, on either tab", () => {
-    rememberHeight(360);
+  it("with a thread, has a resize strip on its bottom edge and opens as tall as it was resized to; without one, neither", () => {
+    rememberHeight("chat", 360);
+    // Design's height isn't Chat's.
+    rememberHeight("design", 500);
     draw();
-    const box = container.querySelector(".comment-widget") as HTMLElement;
+    let box = container.querySelector(".comment-widget") as HTMLElement;
+    expect(box.querySelector(":scope > .resize-handle")).toBeNull();
+    expect(box.style.height).toBe("");
+    const thread = { id: "t", target: { selector: "img", path: "img", tag: "img", classes: [] }, messages: [{ from: "designer" as const, text: "Softer", at: "1" }] };
+    act(() => render(h(CommentWidget, { element, anchor: new DOMRect(0, 0, 100, 40), thread, onSend: vi.fn(() => "sent" as const), onClose: () => {}, agentOn: true }), container));
+    box = container.querySelector(".comment-widget") as HTMLElement;
     expect(box.querySelector(":scope > .resize-handle")).not.toBeNull();
     // That tall, shorter or taller than its thread, which takes the room (data-sized).
     expect(box.style.height).toBe("360px");
     expect(box.dataset.sized).toBe("true");
-    rememberHeight(null);
+    forgetHeights();
   });
 });
 

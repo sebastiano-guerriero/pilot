@@ -1003,18 +1003,18 @@ describe("placement", () => {
     pointer("pointerdown", 200);
     pointer("pointermove", 100);
     pointer("pointerup", 100);
-    expect(resizedHeight()).toBeNull();
+    expect(resizedHeight("design")).toBeNull();
     expect(dialog().style.height).toBe("");
     // Pressed without moving: as it was.
     pointer("pointerdown", 200);
     pointer("pointerup", 200);
-    expect(resizedHeight()).toBeNull();
+    expect(resizedHeight("design")).toBeNull();
     expect(dialog().style.height).toBe("");
     // Dragged down, taller than its rows: that tall, kept.
     pointer("pointerdown", 200);
     pointer("pointermove", 400);
     pointer("pointerup", 400);
-    expect(resizedHeight()).toBe(362);
+    expect(resizedHeight("design")).toBe(362);
     expect(dialog().style.height).toBe("362px");
     // Tall, dragged up: shorter, kept.
     dialogHeight = 600;
@@ -1022,9 +1022,11 @@ describe("placement", () => {
     pointer("pointerdown", 600);
     pointer("pointermove", 400);
     pointer("pointerup", 400);
-    expect(resizedHeight()).toBe(400);
+    expect(resizedHeight("design")).toBe(400);
+    // Its own: the comment box's isn't touched.
+    expect(resizedHeight("chat")).toBeNull();
     expect(dialog().style.height).toBe("400px");
-    rememberHeight(null);
+    rememberHeight("design", null);
     tall.mockRestore();
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
   });

@@ -637,11 +637,11 @@ export function PropertyDialog({
   // Dragging the bottom edge sets how tall it is (the DOM tree's way): its rows scroll beyond that, and fewer leave
   // room below them (the owner's call, 2026-12-21: taller than its rows does no harm). Its top stays where it is.
   // Down to MIN_HEIGHT (or as short as it is, if it's shorter), and down to the window's bottom edge (less GAP). Kept
-  // for the next selections, and the comment box (resizedHeight, panelSpot.ts), until the panel closes (App). A drag
+  // for the next selections (resizedHeight, panelSpot.ts; the comment box has its own), until the panel closes (App). A drag
   // that ends as tall as it started, or a press, leaves it as it was (the owner's find, 2026-12-21: a drag up that did
   // nothing was kept, and every later dialog stopped at 300px, its rows scrolling).
   const resize = useRef<{ y: number; from: number; to: number; before: { sized: number | null; held: number | null } } | null>(null);
-  const [sized, setSized] = useState<number | null>(resizedHeight);
+  const [sized, setSized] = useState<number | null>(() => resizedHeight("design"));
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
@@ -669,13 +669,13 @@ export function PropertyDialog({
   const onDragEnd = () => {
     const r = resize.current;
     if (r) {
-      // As tall as it started (pressed, or dragged back): as it was. Otherwise kept, for the comment box too.
+      // As tall as it started (pressed, or dragged back): as it was. Otherwise kept for the next selections.
       const same = r.to === r.from;
       if (same) {
         setSized(r.before.sized);
         setHeld(r.before.held);
       }
-      rememberHeight(same ? r.before.sized : r.to);
+      rememberHeight("design", same ? r.before.sized : r.to);
     }
     drag.current = null;
     resize.current = null;

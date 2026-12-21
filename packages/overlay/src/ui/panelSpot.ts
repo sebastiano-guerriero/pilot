@@ -30,21 +30,28 @@ export function rememberDragged(beside: Element, spot: { left: number; top: numb
 }
 
 /**
- * The height the selection's panel was resized to by its bottom edge (null: not resized, as tall as what it shows,
- * up to the window's), for both panels, until the panel closes (App): every selection's dialog and comment box opens
- * that tall, shorter than what it shows (its rows scroll) or taller (room left below them), the comment box never
- * below what it must show (its `least`).
+ * The height each of the selection's panels was resized to by its bottom edge (null: not resized, as tall as what it
+ * shows, up to the window's), until the panel closes (App): every selection's dialog, or comment box, opens that
+ * tall, shorter than what it shows (it scrolls) or taller (room left below). Each its own (the owner's call,
+ * 2026-12-21: resizing Design doesn't change Chat; they shared one height from 2026-12-17).
  */
-let resized: number | null = null;
+export type Panel = "design" | "chat";
+const resized: Record<Panel, number | null> = { design: null, chat: null };
 
-/** The height a panel was resized to, if one was. */
-export function resizedHeight(): number | null {
-  return resized;
+/** The height `panel` was resized to, if it was. */
+export function resizedHeight(panel: Panel): number | null {
+  return resized[panel];
 }
 
-/** A panel resized to `height`, or null: closed, or not resized. */
-export function rememberHeight(height: number | null): void {
-  resized = height;
+/** `panel` resized to `height`, or null: not resized. */
+export function rememberHeight(panel: Panel, height: number | null): void {
+  resized[panel] = height;
+}
+
+/** The panel closed: both back to as tall as what they show. */
+export function forgetHeights(): void {
+  resized.design = null;
+  resized.chat = null;
 }
 
 /** The spot Pilot moved the panel up to beside `beside`, if it did. */
