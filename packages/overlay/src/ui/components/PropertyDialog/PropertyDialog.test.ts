@@ -982,6 +982,38 @@ describe("placement", () => {
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
   });
 
+  it("moved, it still grows for rows an editor reveals (clip-path's polygon)", () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 1024, configurable: true });
+    const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("property-dialog") ? 300 : 0;
+    });
+    // The rows' own height (happy-dom lays nothing out): taller once the editor shows more.
+    let rows = 200;
+    const content = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("properties") ? rows : 0;
+    });
+    const anchor = { left: 100, right: 200, top: 50, bottom: 80, width: 100, height: 30 } as DOMRect;
+    act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
+    type("padding");
+    const dialog = () => container.querySelector(".property-dialog") as HTMLElement;
+    const handle = container.querySelector(".drag-handle") as HTMLElement;
+    const pointer = (type: string, x: number, y: number) =>
+      act(() => {
+        handle.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
+      });
+    pointer("pointerdown", 10, 4);
+    pointer("pointermove", 10, 40);
+    pointer("pointerup", 10, 40);
+    expect(dialog().style.maxHeight).toBe("300px");
+    // The same list, a value picked that reveals rows: held no longer, it grows down to the room below.
+    rows = 420;
+    act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
+    expect(dialog().style.maxHeight).not.toBe("300px");
+    tall.mockRestore();
+    content.mockRestore();
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
+
   it("dragged or resized by hand, it goes over the toolbar, within the window", () => {
     Object.defineProperty(document.documentElement, "clientWidth", { value: 1024, configurable: true });
     const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {

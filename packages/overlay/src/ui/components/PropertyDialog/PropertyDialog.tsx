@@ -597,6 +597,15 @@ export function PropertyDialog({
   const [held, setHeld] = useState<number | null>(null);
   const listed = `${matches.map((e) => e.id).join(" ")}|${query}`;
   useLayoutEffect(() => setHeld(null), [listed, beside]);
+  // Rows an editor reveals let go of it too (the owner's find, 2026-12-19: clip-path's polygon, picked in a moved
+  // dialog, put its rows under the footer, to scroll to): when its rows get taller, it grows down again (roomBelow).
+  const rowsHeight = useRef(0);
+  useLayoutEffect(() => {
+    const now = listRef.current?.scrollHeight ?? 0;
+    const grew = now > rowsHeight.current;
+    rowsHeight.current = now;
+    if (grew && held !== null && !drag.current) setHeld(null);
+  });
   useLayoutEffect(() => setResized(false), [beside]);
   const capture = (e: PointerEvent) => {
     e.preventDefault();
