@@ -202,7 +202,11 @@ describe("placed in the window", () => {
     expect(placeTooltip(trigger, size, { side: "top", align: "start", gap: 4 }, win)).toEqual({ left: 300, top: 172 });
     // A long one at the left edge (a field's value at the dialog's edge): moved along.
     expect(placeTooltip({ left: 10, right: 110, top: 200, bottom: 224 }, { width: 530, height: 24 }, { side: "top", align: "end", gap: 4 }, win)).toEqual({ left: 8, top: 172 });
-    // At the top: kept inside too.
-    expect(placeTooltip({ left: 300, right: 400, top: 10, bottom: 34 }, size, { side: "top", align: "center", gap: 4 }, win).top).toBe(8);
+    // No room above (a selection's actions near the window's top): below, never over its trigger.
+    expect(placeTooltip({ left: 300, right: 400, top: 10, bottom: 34 }, size, { side: "top", align: "center", gap: 4 }, win).top).toBe(38);
+    // No room below: above.
+    expect(placeTooltip({ left: 300, right: 400, top: 770, bottom: 794 }, size, { side: "bottom", align: "center", gap: 4 }, win).top).toBe(742);
+    // Room on neither side (a window shorter than that): its own side, kept inside.
+    expect(placeTooltip({ left: 300, right: 400, top: 20, bottom: 44 }, size, { side: "top", align: "center", gap: 4 }, { width: 1000, height: 60 }).top).toBe(8);
   });
 });

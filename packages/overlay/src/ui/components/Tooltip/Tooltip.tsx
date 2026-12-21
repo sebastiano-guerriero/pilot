@@ -15,7 +15,7 @@ interface TooltipProps {
   shortcut?: string;
   /** After `text`, dimmed, as a shortcut: what it stands for (a variable's value, `#ffffff`). Not with a `detail`. */
   aside?: string;
-  /** Above the trigger (default), or below it when there's no room above. */
+  /** Above the trigger (default), or below it; on the other side when there's no room on this one (placeTooltip). */
   side?: "top" | "bottom";
   /**
    * Centered on the trigger (default), or its left edge on the trigger's
@@ -53,7 +53,10 @@ const GAP = 4;
 /**
  * Where an open tooltip goes, in the window: above its trigger (or below),
  * centered on it (or its left or right edge on the trigger's), `gap` away;
- * then moved along to stay EDGE inside the window.
+ * on the other side when there's no room on its own (EDGE inside the window)
+ * and there is there, so it never covers its trigger (the owner's find,
+ * 2026-12-21: a selection's actions near the window's top had their tooltip
+ * pushed down over them); then moved along to stay EDGE inside the window.
  */
 export function placeTooltip(
   trigger: { left: number; right: number; top: number; bottom: number },
@@ -62,7 +65,11 @@ export function placeTooltip(
   window_ = { width: window.innerWidth, height: window.innerHeight },
 ): { left: number; top: number } {
   const left = align === "start" ? trigger.left : align === "end" ? trigger.right - size.width : (trigger.left + trigger.right) / 2 - size.width / 2;
-  const top = side === "top" ? trigger.top - gap - size.height : trigger.bottom + gap;
+  const above = trigger.top - gap - size.height;
+  const below = trigger.bottom + gap;
+  const fitsAbove = above >= EDGE;
+  const fitsBelow = below + size.height <= window_.height - EDGE;
+  const top = side === "top" ? (fitsAbove || !fitsBelow ? above : below) : fitsBelow || !fitsAbove ? below : above;
   const clamp = (v: number, max: number) => Math.max(EDGE, Math.min(v, max - EDGE));
   return { left: clamp(left, window_.width - size.width), top: clamp(top, window_.height - size.height) };
 }
