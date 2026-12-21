@@ -43,7 +43,8 @@ export function PanelFrame({
               aria-keyshortcuts={tab.shortcut}
               // The focus stays where it was (the search, the comment field): the panel that opens takes it.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => tab.id !== active && onTab(tab.id)}
+              // The shown one too: the designer turning to the panel, which takes the focus (App's panelTab).
+              onClick={() => onTab(tab.id)}
             >
               {tab.label}
             </button>

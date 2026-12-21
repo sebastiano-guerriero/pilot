@@ -56,11 +56,11 @@ export const MIN_HEIGHT = 120;
 type Spot = { left: number; top: number };
 
 /**
- * Kept while the page is open, so reopening the panel puts it back as it
- * was left: where it was dragged (null: not dragged, centered again) and the
- * height it was resized to (null: not resized, as tall as its rows).
+ * Kept while the page is open, so reopening the panel puts it back where it
+ * was dragged (null: not dragged, centered again). The height it was resized
+ * to isn't: it lasts until the panel closes (the owner's call, 2026-12-21).
  */
-const remembered: { spot: Spot | null; maxHeight: number | null; view: View } = { spot: null, maxHeight: null, view: "dom" };
+const remembered: { spot: Spot | null; view: View } = { spot: null, view: "dom" };
 
 /** What the panel lists: the page's elements, or its components (when Pilot reads them, dom/component.ts). */
 type View = "dom" | "components";
@@ -128,8 +128,8 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
   const view: View = tree ? chosen : "dom";
   const choose = (next: View) => setChosen((remembered.view = next));
 
-  // Size and place. The panel is as tall as its rows, up to the height it
-  // was resized to and the window's (8px from each edge); its rows scroll
+  // Size and place. The panel is as tall as its rows, up to the window's
+  // (8px from each edge), or as tall as it was resized to; its rows scroll
   // beyond that. It opens 8px from the left edge, its top level with the
   // selected element's (centered top to bottom with nothing selected).
   // Its top then stays put as rows open and close (the rows under the
@@ -141,7 +141,8 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
   const [viewport, setViewport] = useState(() => windowBox());
   const [height, setHeight] = useState(0);
   const [spot, setSpot] = useState<Spot | null>(remembered.spot);
-  const [maxHeight, setMaxHeight] = useState<number | null>(remembered.maxHeight);
+  // The height it was resized to (null: not resized, as tall as its rows).
+  const [sized, setSized] = useState<number | null>(null);
   useEffect(() => {
     const onResize = () => setViewport(windowBox());
     window.addEventListener("resize", onResize);
@@ -158,12 +159,12 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
     const shown = panelPosition(spot, h, viewport, spot ? undefined : selected ? screenRect(selected).top : undefined);
     if (!spot || spot.left !== shown.left || spot.top !== shown.top) setSpot(shown);
   });
-  const limit = Math.min(maxHeight ?? Number.POSITIVE_INFINITY, viewport.height - 2 * EDGE);
+  const limit = viewport.height - 2 * EDGE;
 
   // Dragging the strip along the top edge moves the panel, as the property
   // dialog's does, kept on screen. Dragging the bottom edge resizes it.
   const drag = useRef<{ x: number; y: number; from: Spot } | null>(null);
-  const resize = useRef<{ y: number; from: number } | null>(null);
+  const resize = useRef<{ y: number; from: number; to: number; before: number | null } | null>(null);
   const [dragging, setDragging] = useState<"move" | "resize" | null>(null);
   const capture = (e: PointerEvent) => {
     e.preventDefault();
@@ -187,21 +188,26 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    resize.current = { y: pointerOnScreen(e).y, from: height };
+    resize.current = { y: pointerOnScreen(e).y, from: height, to: height, before: sized };
     setDragging("resize");
   };
   const onResizeMove = (e: PointerEvent) => {
     const r = resize.current;
     if (!r) return;
-    // Down to MIN_HEIGHT, and down to the window's bottom edge (less 8px).
+    // Down to MIN_HEIGHT (or as short as it is), and down to the window's bottom edge (less 8px); taller than its
+    // rows too, room left below them.
     const room = viewport.height - EDGE - position.top;
-    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e).y - r.y, room)))));
+    r.to = Math.round(Math.max(Math.min(MIN_HEIGHT, r.from), Math.min(r.from + pointerOnScreen(e).y - r.y, room)));
+    setSized(r.to);
   };
   const onDragEnd = () => {
     drag.current = null;
     resize.current = null;
     setDragging(null);
   };
+    const r = resize.current;
+    // As tall as it started (pressed, or dragged back): as it was.
+    if (r) setSized(r.to === r.from ? r.before : r.to);
 
   // Open down to the selection, and one level into it, when it was selected
   // elsewhere (on the page, Show in DOM). A row picked here is already in
@@ -325,7 +331,7 @@ export function DomTree({ selected, also = [], pseudo = null, onHover, onSelect,
       class="dom-tree"
       role="dialog"
       aria-label="DOM tree"
-      style={{ left: px(position.left), top: px(position.top), maxHeight: px(limit) }}
+      style={{ left: px(position.left), top: px(position.top), maxHeight: px(limit), ...(sized === null ? {} : { height: px(Math.min(sized, limit)) }) }}
       data-dragging={dragging || undefined}
       data-veiled={veiled || undefined}
       // Typing goes to the selection's panel (the owner's ask, 2026-12-18: pick a row, type `pad`): moved there

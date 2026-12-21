@@ -18,6 +18,7 @@ import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
 import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { focusablesIn } from "../../focusable.ts";
+import { claimsFocus } from "../../panelFocus.ts";
 import { draggedSpot, forgetDragged, keptSpot, rememberDragged, rememberHeight, rememberLifted, resizedHeight } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { px } from "../../px.ts";
@@ -633,21 +634,18 @@ export function PropertyDialog({
     // Kept for the comment box too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
   };
-  // Dragging the bottom edge sets how tall it gets (the DOM tree's way): its rows scroll beyond that. Its top stays
-  // where it is. Down to MIN_HEIGHT, and down to the window's bottom edge (less GAP); as tall as its rows still, when
-  // they're fewer. Kept for the next selections, and the comment box (resizedHeight, panelSpot.ts). Only a height
-  // that makes it shorter than its rows: dragged to their height or past it (or up from a dialog already shorter than
-  // MIN_HEIGHT, which can't shrink), it sets none, and a press that doesn't move leaves it as it was (the owner's
-  // find, 2026-12-21: a drag up that did nothing was kept, and every later dialog stopped at 300px, its rows scrolling).
-  const resize = useRef<{ y: number; from: number; full: number; before: { maxHeight: number | null; held: number | null }; moved: boolean } | null>(null);
-  const [maxHeight, setMaxHeight] = useState<number | null>(resizedHeight);
+  // Dragging the bottom edge sets how tall it is (the DOM tree's way): its rows scroll beyond that, and fewer leave
+  // room below them (the owner's call, 2026-12-21: taller than its rows does no harm). Its top stays where it is.
+  // Down to MIN_HEIGHT (or as short as it is, if it's shorter), and down to the window's bottom edge (less GAP). Kept
+  // for the next selections, and the comment box (resizedHeight, panelSpot.ts), until the panel closes (App). A drag
+  // that ends as tall as it started, or a press, leaves it as it was (the owner's find, 2026-12-21: a drag up that did
+  // nothing was kept, and every later dialog stopped at 300px, its rows scrolling).
+  const resize = useRef<{ y: number; from: number; to: number; before: { sized: number | null; held: number | null } } | null>(null);
+  const [sized, setSized] = useState<number | null>(resizedHeight);
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     capture(e);
-    // As tall as all its rows: what it is now, plus what's scrolled out of sight.
-    const list = listRef.current;
-    const full = height + (list ? Math.max(0, list.scrollHeight - list.clientHeight) : 0);
-    resize.current = { y: pointerOnScreen(e, zoom).y, from: height, full, before: { maxHeight, held }, moved: false };
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height, to: height, before: { sized, held } };
     // Where and as tall as it's drawn until the pointer moves: let go of the height a move held, it grew to the
     // last resize's for a frame, and placed by hand (the toolbar no longer counting), Pilot's spot clear of the
     // toolbar dropped back down (the owner saw it jump, 2026-12-15).
@@ -655,7 +653,7 @@ export function PropertyDialog({
     setSpot(placed);
     // Placed by hand: the comment box opens there too (panelSpot.ts), as after a move.
     rememberDragged(beside, placed);
-    setMaxHeight(height);
+    setSized(height);
     setHeld(null);
     setResized(true);
     setDragging("resize");
@@ -665,19 +663,19 @@ export function PropertyDialog({
     if (!r) return;
     // Down to the window's bottom, over the toolbar too: resized by hand.
     const below = vh - GAP - top;
-    const next = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
-    r.moved = true;
-    // Not shorter than its rows: no height set, it grows with them.
-    const set = next >= r.full ? null : next;
-    rememberHeight(set);
-    setMaxHeight(set);
+    r.to = Math.round(Math.max(Math.min(MIN_HEIGHT, r.from), Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
+    setSized(r.to);
   };
   const onDragEnd = () => {
     const r = resize.current;
-    // Pressed, not dragged: as it was.
-    if (r && !r.moved) {
-      setMaxHeight(r.before.maxHeight);
-      setHeld(r.before.held);
+    if (r) {
+      // As tall as it started (pressed, or dragged back): as it was. Otherwise kept, for the comment box too.
+      const same = r.to === r.from;
+      if (same) {
+        setSized(r.before.sized);
+        setHeld(r.before.held);
+      }
+      rememberHeight(same ? r.before.sized : r.to);
     }
     drag.current = null;
     resize.current = null;
@@ -691,8 +689,13 @@ export function PropertyDialog({
         ref={ref}
         class="property-dialog panel-frame"
         // Never past the room's bottom (the window's, or the toolbar's top, panelRoom): it grows down, its rows
-        // scrolling (roomBelow), nor taller than it was resized to, nor than it was when moved (`held`).
-        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(maxHeight ?? Number.POSITIVE_INFINITY, held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }}
+        // scrolling (roomBelow), nor taller than it was when moved (`held`). Resized: that tall (`sized`).
+        style={{
+          left: px(left),
+          top: px(top),
+          maxHeight: px(Math.min(held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))),
+          ...(sized === null ? {} : { height: px(Math.min(sized, held ?? Number.POSITIVE_INFINITY, roomBelow(top, room))) }),
+        }}
         role="dialog"
         aria-label="Edit properties"
         data-dragging={dragging || undefined}
@@ -702,6 +705,12 @@ export function PropertyDialog({
         onFocusOut={onFocusOut}
         onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
+        // Pressed where nothing takes the focus, while it's elsewhere (the DOM tree): on to the search (panelFocus.ts).
+        onMouseDown={(e) => {
+          if (!claimsFocus(e, e.currentTarget)) return;
+          e.preventDefault();
+          returnToSearch();
+        }}
       >
         {/* The drag strip: 12px along the top edge, over the search (it adds no
             height), with the grip as the visual clue. */}

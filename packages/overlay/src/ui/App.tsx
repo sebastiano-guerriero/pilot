@@ -43,7 +43,7 @@ import { countChanges } from "./changesLabel.ts";
 import { draftFor, keepDraft } from "./drafts.ts";
 import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
-import { forgetDragged } from "./panelSpot.ts";
+import { forgetDragged, rememberHeight } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
 import { ZoomLevel } from "./components/ZoomLevel/ZoomLevel.tsx";
 import { usePageZoomed } from "./usePageZoomed.ts";
@@ -111,7 +111,19 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // starts with is still the owner's to decide (2026-12-17).
   const lastPanel = useRef<Exclude<Tool, null>>(tool ?? "select");
   if (tool) lastPanel.current = tool;
-  const panelTab = (tab: PanelTab) => setTool(tab === "chat" ? "comment" : "select");
+  // A tab clicked: the designer turns to the panel, so its field takes the focus (the owner's call, 2026-12-21), even
+  // when the selection was picked in the DOM tree (which keeps it otherwise): the shown panel's at once, the other
+  // one's as it opens (`focusPanel`, read as it mounts, let go after).
+  const focusPanel = useRef(false);
+  useEffect(() => {
+    focusPanel.current = false;
+  });
+  const panelTab = (tab: PanelTab) => {
+    const next = tab === "chat" ? "comment" : "select";
+    if (next === tool) return void typeTarget.current?.();
+    focusPanel.current = true;
+    setTool(next);
+  };
   // `from: "dom"`: picked in the DOM tree, which keeps focus (the dialog doesn't take it).
   const [selected, setSelected] = useState<{ element: EditableElement; key: number; from?: "dom" } | null>(() => {
     if (!dev) return null;
@@ -162,6 +174,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   }, [selected]);
   // A panel dragged somewhere stays there for this selection, Comment and Select alike (panelSpot.ts); another one is placed beside it again.
   useEffect(() => forgetDragged(), [selected?.element]);
+  // The panel closed (no selection): the height it was resized to goes with it (the owner's call, 2026-12-21).
+  useEffect(() => {
+    if (!selected) rememberHeight(null);
+  }, [!selected]);
 
   // The width chip: the viewport widths changes are for (null: the rule that applies at the window's width).
   // Set in the search (`from-1200 `) or by clicking the viewport width; it
@@ -963,7 +979,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
                 setDomOpen(true);
               }}
               onClose={dismiss}
-              autoFocus={selected.from !== "dom"}
+              autoFocus={selected.from !== "dom" || focusPanel.current}
               focusRef={typeTarget}
               variantOn={(jobId) => session?.variantOn(jobId) ?? null}
               onVariant={(jobId, index) => session?.showVariant(jobId, index)}
@@ -996,7 +1012,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               onDefaultStateChange={setDefaultState}
               viewportWidth={viewportWidth}
               widthPick={widthPick}
-              autoFocus={selected.from !== "dom"}
+              autoFocus={selected.from !== "dom" || focusPanel.current}
               focusRef={typeTarget}
               {...(() => {
                 // pilot-variants: the selection's latest versions, switched from the dialog too.

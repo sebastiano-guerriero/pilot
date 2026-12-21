@@ -46,7 +46,10 @@ describe("CommentWidget's height", () => {
     draw();
     const box = container.querySelector(".comment-widget") as HTMLElement;
     expect(box.querySelector(":scope > .resize-handle")).not.toBeNull();
-    expect(box.style.maxHeight).toBe("360px");
+    // That tall, shorter or taller than its thread, which takes the room (data-sized).
+    expect(box.style.height).toBe("360px");
+    expect(box.dataset.sized).toBe("true");
+    rememberHeight(null);
   });
 });
 

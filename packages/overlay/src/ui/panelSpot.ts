@@ -31,8 +31,9 @@ export function rememberDragged(beside: Element, spot: { left: number; top: numb
 
 /**
  * The height the selection's panel was resized to by its bottom edge (null: not resized, as tall as what it shows,
- * up to the window's), kept while the page is open, for both panels: every selection's dialog and comment box
- * opens that tall at most (the comment box never below what it must show, its `least`).
+ * up to the window's), for both panels, until the panel closes (App): every selection's dialog and comment box opens
+ * that tall, shorter than what it shows (its rows scroll) or taller (room left below them), the comment box never
+ * below what it must show (its `least`).
  */
 let resized: number | null = null;
 
@@ -41,7 +42,7 @@ export function resizedHeight(): number | null {
   return resized;
 }
 
-/** A panel resized to `height`, or null: a resize that didn't make it shorter than what it shows sets no height. */
+/** A panel resized to `height`, or null: closed, or not resized. */
 export function rememberHeight(height: number | null): void {
   resized = height;
 }

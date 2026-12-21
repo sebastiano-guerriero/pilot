@@ -983,19 +983,12 @@ describe("placement", () => {
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
   });
 
-  it("resizing sets a height only when it makes it shorter than its rows: a drag up that can't shrink it, or a press, sets none", () => {
+  it("resizing sets its height, shorter or taller than its rows; a drag up that can't shrink it, or a press, sets none", () => {
     Object.defineProperty(document.documentElement, "clientWidth", { value: 1024, configurable: true });
-    // happy-dom lays nothing out: the dialog's height and its rows' are given.
+    // happy-dom lays nothing out: the dialog's height is given.
     let dialogHeight = 162;
-    let rows = { scroll: 0, client: 0 };
     const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
       return this.classList.contains("property-dialog") ? dialogHeight : 0;
-    });
-    const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains("properties") ? rows.scroll : 0;
-    });
-    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains("properties") ? rows.client : 0;
     });
     const anchor = { left: 100, right: 200, top: 50, bottom: 80, width: 100, height: 30 } as DOMRect;
     act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
@@ -1006,32 +999,33 @@ describe("placement", () => {
       act(() => {
         edge().dispatchEvent(new PointerEvent(type, { clientX: 10, clientY: y, button: 0, bubbles: true, cancelable: true }));
       });
-    const capped = () => parseFloat(dialog().style.maxHeight);
-    const before = capped();
-    // Short (its rows all shown, under MIN_HEIGHT): dragged up, it can't shrink, and no height is kept.
+    // Short (under MIN_HEIGHT): dragged up, it can't shrink, and no height is set.
     pointer("pointerdown", 200);
     pointer("pointermove", 100);
     pointer("pointerup", 100);
     expect(resizedHeight()).toBeNull();
-    expect(capped()).toBe(before);
+    expect(dialog().style.height).toBe("");
     // Pressed without moving: as it was.
     pointer("pointerdown", 200);
     pointer("pointerup", 200);
     expect(resizedHeight()).toBeNull();
-    expect(capped()).toBe(before);
-    // Tall, its rows scrolling: dragged up, it's shorter, and that's kept.
+    expect(dialog().style.height).toBe("");
+    // Dragged down, taller than its rows: that tall, kept.
+    pointer("pointerdown", 200);
+    pointer("pointermove", 400);
+    pointer("pointerup", 400);
+    expect(resizedHeight()).toBe(362);
+    expect(dialog().style.height).toBe("362px");
+    // Tall, dragged up: shorter, kept.
     dialogHeight = 600;
-    rows = { scroll: 800, client: 400 };
     act(() => render(h(PropertyDialog, { element, anchor, editors }), container));
     pointer("pointerdown", 600);
     pointer("pointermove", 400);
     pointer("pointerup", 400);
     expect(resizedHeight()).toBe(400);
-    expect(dialog().style.maxHeight).toBe("400px");
+    expect(dialog().style.height).toBe("400px");
     rememberHeight(null);
     tall.mockRestore();
-    scroll.mockRestore();
-    client.mockRestore();
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
   });
 

@@ -22,6 +22,7 @@ import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 import { GAP, MIN_HEIGHT, type PanelSize, dialogAnchor, dialogPosition, dialogSpot, movedWhole, panelRoom, raisedSpot, roomBelow } from "../PropertyDialog/PropertyDialog.tsx";
+import { claimsFocus } from "../../panelFocus.ts";
 import { draggedSpot, forgetDragged, keptSpot, rememberDragged, rememberHeight, rememberLifted, resizedHeight } from "../../panelSpot.ts";
 import { useStillThroughZoom } from "../../useStillThroughZoom.ts";
 import { toolbarBox } from "../../toolbarSpot.ts";
@@ -474,22 +475,19 @@ export function CommentWidget({
     // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
     rememberDragged(beside, next);
   };
-  // Dragging the bottom edge sets how tall it gets, as the dialog's does, for both panels (resizedHeight, panelSpot.ts):
-  // its thread scrolls beyond that. Its top stays where it is. Down to MIN_HEIGHT, and to the window's bottom (less
-  // GAP); never shorter than what it must show (`least`: what's being written and THREAD_MIN of the thread).
-  // Only a height that makes it shorter than all it shows sets one, as the dialog's (a drag that couldn't shrink it,
-  // or a press that doesn't move, leaves no height for either panel).
-  const resize = useRef<{ y: number; from: number; full: number; before: { resizedTo: number | null; held: typeof held }; moved: boolean } | null>(null);
+  // Dragging the bottom edge sets how tall it is, as the dialog's does, for both panels (resizedHeight, panelSpot.ts):
+  // its thread scrolls beyond that, or takes the room left. Its top stays where it is. Down to MIN_HEIGHT (or as
+  // short as it is), and to the window's bottom (less GAP); never shorter than what it must show (`least`: what's
+  // being written and THREAD_MIN of the thread). A drag that ends as tall as it started, or a press, leaves it as it
+  // was, as the dialog's.
+  const resize = useRef<{ y: number; from: number; to: number; before: { resizedTo: number | null; held: typeof held } } | null>(null);
   const [resizedTo, setResizedTo] = useState<number | null>(resizedHeight);
   const onResizeStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const height = ref.current?.offsetHeight ?? size.height;
-    // As tall as all it shows: what it is now, plus the thread scrolled out of sight.
-    const thread = listRef.current;
-    const full = height + (thread ? Math.max(0, thread.scrollHeight - thread.clientHeight) : 0);
-    resize.current = { y: pointerOnScreen(e, zoom).y, from: height, full, before: { resizedTo, held }, moved: false };
+    resize.current = { y: pointerOnScreen(e, zoom).y, from: height, to: height, before: { resizedTo, held } };
     // Where and as tall as it's drawn: placed by hand (the dialog opens there too), its thread's held height let go.
     const placed = unmagnified({ left: left + scroll.x, top: top + scroll.y }, zoom);
     setSpot(placed);
@@ -503,18 +501,19 @@ export function CommentWidget({
     if (!r) return;
     const below = vh - GAP - top;
     // Kept as tall as it stops (`least`), so the dialog opens as tall as it was.
-    const next = Math.round(Math.max(MIN_HEIGHT, size.least ?? 0, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
-    r.moved = true;
-    const set = next >= r.full ? null : next;
-    rememberHeight(set);
-    setResizedTo(set);
+    const least = Math.min(Math.max(MIN_HEIGHT, size.least ?? 0), r.from);
+    r.to = Math.round(Math.max(least, Math.min(r.from + pointerOnScreen(e, zoom).y - r.y, below)));
+    setResizedTo(r.to);
   };
   const onDragEnd = () => {
     const r = resize.current;
-    // Pressed, not dragged: as it was.
-    if (r && !r.moved) {
-      setResizedTo(r.before.resizedTo);
-      setHeld(r.before.held);
+    if (r) {
+      const same = r.to === r.from;
+      if (same) {
+        setResizedTo(r.before.resizedTo);
+        setHeld(r.before.held);
+      }
+      rememberHeight(same ? r.before.resizedTo : r.to);
     }
     drag.current = null;
     resize.current = null;
@@ -894,8 +893,14 @@ export function CommentWidget({
         ref={ref}
         class="comment-widget panel-frame"
         // Down to the room's bottom (the window's, or the toolbar's top, panelRoom): its thread scrolls.
-        // Nor taller than it was resized to (never below `least`).
-        style={{ left: px(left), top: px(top), maxHeight: px(Math.min(Math.max(resizedTo ?? Number.POSITIVE_INFINITY, size.least ?? 0), roomBelow(top, room))) }}
+        // Resized: that tall (never below `least`), its thread taking the room (`data-sized`, CommentWidget.css).
+        style={{
+          left: px(left),
+          top: px(top),
+          maxHeight: px(roomBelow(top, room)),
+          ...(resizedTo === null ? {} : { height: px(Math.min(Math.max(resizedTo, size.least ?? 0), roomBelow(top, room))) }),
+        }}
+        data-sized={resizedTo !== null || undefined}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}
@@ -906,6 +911,12 @@ export function CommentWidget({
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
+        // Pressed where nothing takes the focus, while it's elsewhere (the DOM tree): on to the comment field (panelFocus.ts).
+        onMouseDown={(e) => {
+          if (!claimsFocus(e, e.currentTarget)) return;
+          e.preventDefault();
+          focusAtEnd();
+        }}
       >
         <div
           class="drag-handle"

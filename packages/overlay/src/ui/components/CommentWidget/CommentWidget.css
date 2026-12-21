@@ -99,6 +99,13 @@
     border-bottom: 1px solid var(--plt-color-border);
   }
 
+  /* Resized by its bottom edge (CommentWidget.tsx): the thread takes the
+     room, however short it is; the field stays at the bottom. */
+  :scope[data-sized] .messages-frame {
+    flex-grow: 1;
+    max-height: none;
+  }
+
   .messages {
     min-height: 0;
     overflow-y: auto;
