@@ -1,3 +1,4 @@
+import { GLASS_OWN } from "./glass.ts";
 import { type EditableElement, isEditable } from "./target.ts";
 
 /**
@@ -8,7 +9,8 @@ import { type EditableElement, isEditable } from "./target.ts";
  * The browser's own list (`elementsFromPoint`) gives the order of what it would hit, exactly; the rest it skips are
  * placed among them the way the page paints them without z-index: above their ancestors and above what comes before
  * them in the page, below what comes after (a `z-index` can put one elsewhere: it's in the list all the same).
- * `<body>` is always last, the page itself; `<html>` and Pilot's own UI (`host`) never.
+ * `<body>` is always last, the page itself; `<html>` and Pilot's own UI (`host`) never, nor what the
+ * glass script adds (its layers, and its copies of the page's elements: an edit on a copy wouldn't be on the element).
  */
 
 /** Not drawn: never listed. */
@@ -18,7 +20,7 @@ export function elementsAt(x: number, y: number, host?: Element | null): Editabl
   const body = document.body;
   if (!body) return [];
   const listed = (el: Element): el is EditableElement =>
-    isEditable(el) && el !== document.documentElement && el !== body && el !== host && !host?.contains(el) && !SKIP.has(el.localName);
+    isEditable(el) && el !== document.documentElement && el !== body && el !== host && !host?.contains(el) && !SKIP.has(el.localName) && !el.closest(`[${GLASS_OWN}]`);
   const hit = typeof document.elementsFromPoint === "function" ? document.elementsFromPoint(x, y).filter(listed) : [];
   const order: EditableElement[] = [...hit];
   const known = new Set<Element>(hit);

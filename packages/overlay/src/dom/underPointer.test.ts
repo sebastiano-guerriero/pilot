@@ -58,4 +58,17 @@ describe("elementsAt: every element under the pointer, the top one first, hidden
     expect(list).not.toContain(host);
     expect(list).not.toContain(document.documentElement);
   });
+
+  it("not what the glass script adds, nor its copies of the page's elements", () => {
+    const card = document.querySelector("#card")!;
+    const layer = document.createElement("glass-layer");
+    layer.setAttribute("data-glass-own", "");
+    layer.innerHTML = `<div id="copy"></div>`;
+    card.prepend(layer);
+    for (const el of [layer, layer.firstElementChild!]) box(el, 0, 0, 200, 200);
+    // One the browser's own list has, too.
+    const hits = document.elementsFromPoint(20, 20);
+    document.elementsFromPoint = (() => [layer.firstElementChild!, layer, ...hits]) as typeof document.elementsFromPoint;
+    expect(ids(elementsAt(20, 20, host))).toEqual(["shade", "badge", "photo", "back", "card", "page", "body"]);
+  });
 });
