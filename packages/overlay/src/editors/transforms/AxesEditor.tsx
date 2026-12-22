@@ -7,7 +7,7 @@ import { Tooltip } from "../../ui/components/Tooltip/Tooltip.tsx";
 import { declaredOf, isMixed, MIXED } from "../declared.ts";
 import { normalizeQuery } from "../query.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
-import { AXES, type Axis, axesValue, axisVar, isAxesValue, parseAxis, parseTransform, type TransformProperty } from "./axes.ts";
+import { AXES, type Axis, axesValue, axisVar, isAxesValue, opensSplit, parseAxis, parseTransform, shownAxes, tailwindVar, type TransformProperty, withoutAxis } from "./axes.ts";
 import { usePerspectiveHint } from "./perspective.tsx";
 
 /** How translate or scale differ in the shared editor. */
@@ -38,10 +38,13 @@ const FROM: Record<TransformProperty, string> = { translate: "0px", scale: "1" }
  * - One value: the property as typed (`10px 20px`, `1.5`, `none`), stepped
  *   and dragged when it's one part.
  * - Split: a field per axis, each its own entry, written as a variable plus
- *   the property combining them, the page's own axes kept (axes.ts). Empty
+ *   the property combining them, the page's own axes kept (axes.ts) and
+ *   shown in their fields: an axis set here comes back from the agent as a
+ *   plain `translate: 0px 22px`, and it's 22px in Y still. Empty
  *   is "not set here"; the value shown dimmed is no move (`0px`) or no
  *   scaling (`1`).
- * It opens split when an axis is set; `translate-y` in the search lands on Y.
+ * It opens split when an axis is set, or the value has parts one field can't
+ * step (opensSplit); `translate-y` in the search lands on Y.
  * The look is rotate's, without its select (none is typed); the icons the
  * owner's, some axes derived (Icon.tsx).
  */
@@ -52,12 +55,15 @@ function AxesEditor({ config, ...props }: PropertyEditorProps & { config: AxesCo
   const value = declaredOf(props, property);
   const axisValue = (axis: Axis) => declaredOf(props, axisVar(property, axis));
   const anyAxis = axes.some((a) => axisValue(a));
+  // What each field shows: the axis Pilot set, else the property's own part for it.
+  const parts = shownAxes(property, value, (name) => declaredOf(props, name));
+  const shown = (axis: Axis) => axisValue(axis) || parts[axis];
   const landing = (q: string): Axis | null => {
     const n = normalizeQuery(q);
     for (const axis of axes) if (n.startsWith(`${property}${axis}`)) return axis;
     return null;
   };
-  const [view, setView] = useState<View>(() => (anyAxis || landing(query) ? "axes" : "one"));
+  const [view, setView] = useState<View>(() => (anyAxis || landing(query) || opensSplit(property, value, parts, axes) ? "axes" : "one"));
   useLayoutEffect(() => {
     if (landing(query)) setView("axes");
   }, [query]);
@@ -90,15 +96,17 @@ function AxesEditor({ config, ...props }: PropertyEditorProps & { config: AxesCo
     for (const a of axes) if (axisValue(a)) onChange(axisVar(property, a), "", { gesture });
     onChange(property, next, { gesture });
   };
-  // An axis, with the property combining them, as one undo step; the property goes when the last axis does
-  // (only Pilot's combining value: the page's stays).
+  // An axis, with the property combining them, as one undo step. Emptied, the property loses that axis's part,
+  // the page's too, and keeps the others'; it goes when the last one does.
   const writeAxis = (axis: Axis, next: string, gesture: object = {}) => {
     onChange(axisVar(property, axis), next, { gesture });
-    const left = axes.some((a) => (a === axis ? next : axisValue(a)));
-    if (left) {
-      const combined = axesValue(property, value, axes);
-      if (combined !== value) onChange(property, combined, { gesture });
-    } else if (isAxesValue(property, value)) onChange(property, "", { gesture });
+    const others = axes.filter((a) => a !== axis);
+    const combined = next
+      ? axesValue(property, value, axes)
+      : AXES.some((a) => a !== axis && (axes.includes(a) ? shown(a) : parts[a]))
+        ? withoutAxis(property, value, axis, others.some((a) => axisValue(a)), axes)
+        : "";
+    if (combined !== value) onChange(property, combined, { gesture });
   };
   // One part only (`10px`, `1.5`): steps and drags; several, or none, don't.
   const stepOne = (text: string, delta: number) => (/\s/.test(text.trim()) ? null : stepValue(property, text, delta, FROM[property]));
@@ -180,13 +188,13 @@ function AxesEditor({ config, ...props }: PropertyEditorProps & { config: AxesCo
               onFocusOut={config.depth?.includes(axis) ? () => setDeep(false) : undefined}
             >
               <PropertyInputText
-                value={axisValue(axis)}
+                value={shown(axis)}
                 label={`${property} ${axis}`}
-                placeholder={isMixed(props, axisVar(property, axis)) ? MIXED : placeholder}
+                placeholder={isMixed(props, axisVar(property, axis)) || isMixed(props, property) ? MIXED : placeholder}
                 inputRef={refs.current[axis]}
                 onCommit={(text) => {
                   const next = text.trim() ? parseAxis(property, text) : "";
-                  if (next !== null && next !== axisValue(axis)) writeAxis(axis, next);
+                  if (next !== null && next !== shown(axis)) writeAxis(axis, next);
                 }}
                 onStep={(delta, text, gesture) => {
                   const next = stepValue(property, text, delta, FROM[property]);
@@ -222,6 +230,8 @@ export function axesEditor(config: AxesConfig): PropertyEditor {
     id: config.property,
     label: config.label,
     properties: [config.property, ...(config.axes ?? AXES).map((a) => axisVar(config.property, a))],
+    // Tailwind's own per axis, which the property only points at.
+    reads: (config.axes ?? AXES).map((a) => tailwindVar(config.property, a)),
     aliases: config.aliases,
     component: (props: PropertyEditorProps) => <AxesEditor {...props} config={config} />,
   };

@@ -6,7 +6,7 @@ import { EditHistory } from "../../edits/history.ts";
 import { groupOf } from "../listOrder.ts";
 import { matchEditors } from "../registry.ts";
 import { rotateEditor } from "./RotateEditor.tsx";
-import { axesTransform, parseRotate, stepAngle } from "./rotate.ts";
+import { axesTransform, parseRotate, rotationsOf, stepAngle, turnOf, withoutAxis, withoutTailwindVars } from "./rotate.ts";
 
 describe("rotate values", () => {
   it("a bare number is degrees, alone, after an axis or a vector; none; nonsense refused", () => {
@@ -30,6 +30,38 @@ describe("rotate values", () => {
     );
     expect(axesTransform("translateX(4px)").startsWith("translateX(4px) rotateX(")).toBe(true);
     expect(axesTransform(axesTransform(""))).toBe(axesTransform(""));
+    // A skew beside them stays when another axis is written.
+    expect(axesTransform(axesTransform("skewX(5deg)"))).toBe(axesTransform("skewX(5deg)"));
+    expect(axesTransform("skewX(5deg) rotateY(20deg)")).toBe(
+      "skewX(5deg) rotateX(var(--pilot-rotate-x, 0deg)) rotateY(var(--pilot-rotate-y, 20deg)) rotateZ(var(--pilot-rotate-z, 0deg))",
+    );
+  });
+
+  it("the rotations a transform holds, as the split view would write them; null for another order or function", () => {
+    expect(rotationsOf("rotateX(30deg) rotateY(20deg)")).toEqual({ rest: "", axes: { x: "30deg", y: "20deg", z: "" } });
+    expect(rotationsOf("skewX(5deg) rotate(10deg)")).toEqual({ rest: "skewX(5deg)", axes: { x: "", y: "", z: "10deg" } });
+    expect(rotationsOf(axesTransform("rotateX(0deg) rotateY(20deg)"))?.axes).toEqual({ x: "", y: "20deg", z: "" });
+    for (const other of ["", "none", "skewX(5deg)", "rotateY(20deg) rotateX(30deg)", "rotateX(1deg) rotateX(2deg)", "rotateX(30deg) skewX(5deg)", "translate(-50%, -50%) rotate(5deg)"])
+      expect(rotationsOf(other), other).toBeNull();
+  });
+
+  it("Tailwind's variables in transform, for what they hold", () => {
+    const held: Record<string, string> = { "--tw-rotate-y": "rotateY(calc(30deg * -1))" };
+    const text = withoutTailwindVars("var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,) var(--tw-skew-y,)", (name) => held[name] ?? "");
+    expect(text).toBe("rotateY(calc(30deg * -1))");
+    expect(rotationsOf(text)?.axes.y).toBe("-30deg");
+  });
+
+  it("an axis emptied: the rest stays", () => {
+    expect(withoutAxis("skewX(5deg) rotateX(30deg) rotateY(20deg)", "x", false)).toBe("skewX(5deg) rotateY(20deg)");
+    expect(withoutAxis("rotateY(20deg)", "y", false)).toBe("");
+    expect(withoutAxis(axesTransform("translateX(4px)"), "y", false)).toBe("translateX(4px)");
+  });
+
+  it("the axis rotate turns around", () => {
+    expect(turnOf("30deg")).toEqual({ axis: "z", angle: "30deg" });
+    expect(turnOf("x 30deg")).toEqual({ axis: "x", angle: "30deg" });
+    for (const none of ["", "none", "1 1 0 45deg"]) expect(turnOf(none)).toBeNull();
   });
 });
 
@@ -110,6 +142,51 @@ describe("the rotate editor", () => {
     expect(changes.slice(-2)).toEqual([
       ["--pilot-rotate-y", ""],
       ["transform", ""],
+    ]);
+  });
+
+  it("back from the agent as functions: split, each angle in its field; edited and emptied, the rest stays", () => {
+    declared.transform = "skewX(5deg) rotateX(30deg) rotateY(20deg)";
+    mount();
+    const angles = () => ["x", "y", "z"].map((a) => field(`rotate ${a}`)?.value);
+    expect(angles()).toEqual(["30deg", "20deg", ""]);
+    typeAndEnter("rotate y", "25");
+    expect(changes).toEqual([
+      ["--pilot-rotate-y", "25deg"],
+      ["transform", "skewX(5deg) rotateX(var(--pilot-rotate-x, 30deg)) rotateY(var(--pilot-rotate-y, 20deg)) rotateZ(var(--pilot-rotate-z, 0deg))"],
+    ]);
+    expect(angles()).toEqual(["30deg", "25deg", ""]);
+    typeAndEnter("rotate y", "");
+    expect(angles()).toEqual(["30deg", "", ""]);
+    typeAndEnter("rotate x", "");
+    expect(changes.at(-1)).toEqual(["transform", "skewX(5deg)"]);
+  });
+
+  it("rotate's own turn, split: on its axis, and edited there; a second axis takes both to the transform, once", () => {
+    declared.rotate = "y 30deg";
+    mount();
+    toggle();
+    expect(["x", "y", "z"].map((a) => field(`rotate ${a}`)?.value)).toEqual(["", "30deg", ""]);
+    typeAndEnter("rotate y", "35");
+    expect(changes).toEqual([["rotate", "y 35deg"]]);
+    typeAndEnter("rotate x", "10");
+    expect(changes.slice(1, 4)).toEqual([
+      ["rotate", ""],
+      ["--pilot-rotate-y", "35deg"],
+      ["--pilot-rotate-x", "10deg"],
+    ]);
+    expect(["x", "y", "z"].map((a) => field(`rotate ${a}`)?.value)).toEqual(["10deg", "35deg", ""]);
+  });
+
+  it("one value takes the axes with it", () => {
+    declared.transform = "skewX(5deg) rotateX(30deg)";
+    mount();
+    toggle();
+    expect(field("rotate value")?.placeholder).toBe("Mixed");
+    typeAndEnter("rotate value", "45");
+    expect(changes).toEqual([
+      ["transform", "skewX(5deg)"],
+      ["rotate", "45deg"],
     ]);
   });
 

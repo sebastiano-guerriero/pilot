@@ -1,23 +1,26 @@
 import { closeParens } from "../../css/values.ts";
 import { splitTopLevel } from "../../dom/declared.ts";
+import { rotationsOf } from "../rotate/rotate.ts";
 
 /**
  * The `transform` property as the designer reads and types it: its functions
  * as text, applied after translate, rotate and scale (properties of their
  * own: editors/transforms, editors/rotate). The rotations rotate's split
  * view adds (`rotateX(var(--pilot-rotate-x, 0deg))`) are Pilot's: not shown,
- * kept at the end when the text is written back.
+ * kept at the end when the text is written back. The same rotations as the
+ * agent wrote them in the code (`rotateY(30deg)`) are rotate's too.
  */
 
 /** Whether a function is one of the rotations rotate's split view adds (Pilot's own). */
 const isPilots = (fn: string) => fn.includes("--pilot-rotate-");
 
-/** A transform value → what's shown (the page's functions, or `none`), and Pilot's rotate axes apart. */
+/** A transform value → what's shown (the page's functions, or `none`), and rotate's axes apart (rotationsOf). */
 export function splitTransform(value: string): { shown: string; pilot: string[] } {
   const v = value.trim();
   if (!v || v === "none") return { shown: v, pilot: [] };
   const parts = splitTopLevel(v, " ").map((p) => p.trim()).filter(Boolean);
-  return { shown: parts.filter((p) => !isPilots(p)).join(" "), pilot: parts.filter(isPilots) };
+  const isRotates = rotationsOf(v) ? (p: string) => /^rotate/i.test(p) : isPilots;
+  return { shown: parts.filter((p) => !isRotates(p)).join(" "), pilot: parts.filter(isRotates) };
 }
 
 /** The text back as a value, Pilot's rotate axes after it ("" and none: just them, or nothing). */

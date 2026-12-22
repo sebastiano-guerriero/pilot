@@ -124,6 +124,21 @@ describe("the Transform editor", () => {
     expect(document.querySelector('input[aria-label="scale value"]')).toBeNull();
   });
 
+  it("a split rotate back from the agent as functions: still default, on its chip and in its fields; custom keeps the order", () => {
+    declared.transform = "skewX(10deg) rotateX(30deg) rotateY(20deg)";
+    mount();
+    expect(chips()).toEqual(["rotate, skew"]);
+    openPanel();
+    expect(mode()).toContain("default");
+    const at = (label: string) => (document.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement | null)?.value;
+    expect([at("rotate x"), at("rotate y"), at("skew value")]).toEqual(["30deg", "20deg", "10deg"]);
+    // Skew edited: the rotations stay.
+    typeAndEnter("skew value", "12");
+    expect(changes).toEqual([["transform", "skewX(12deg) rotateX(30deg) rotateY(20deg)"]]);
+    pick("custom");
+    expect(at("transform value")).toBe("skewX(12deg) rotateX(30deg) rotateY(20deg)");
+  });
+
   it("custom picked: everything set as functions; written, it's all transform and the others go, one step", () => {
     declared.translate = "3px";
     declared.rotate = "45deg";

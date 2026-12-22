@@ -1,4 +1,5 @@
 import { closeParens } from "../../css/values.ts";
+import { splitTopLevel } from "../../dom/declared.ts";
 import { angleText } from "../mask/mask.ts";
 
 /**
@@ -16,17 +17,93 @@ export type Axis = (typeof AXES)[number];
 /** An axis's variable: `--pilot-rotate-x`. */
 export const axisVar = (axis: Axis) => `--pilot-rotate-${axis}`;
 
-/** What the axes' `transform` adds: each axis's rotation, 0 when unset. */
-const AXES_TRANSFORM = AXES.map((a) => `rotate${a.toUpperCase()}(var(${axisVar(a)}, 0deg))`).join(" ");
+/** What the axes' `transform` adds: each axis's rotation, falling back to the page's own for it, 0 when it has none. */
+const axesFunctions = (page: Record<Axis, string>) => AXES.map((a) => `rotate${a.toUpperCase()}(var(${axisVar(a)}, ${page[a] || "0deg"}))`).join(" ");
 
 /** Whether a transform is the one the axes write (so it isn't the page's). */
 export const isAxesTransform = (value: string) => value.includes("--pilot-rotate-");
 
-/** The `transform` the axes write: the page's own first (`translateX(4px)`), then theirs. */
-export function axesTransform(pageTransform: string): string {
-  const page = pageTransform.trim();
-  return page && page !== "none" && !isAxesTransform(page) ? `${page} ${AXES_TRANSFORM}` : AXES_TRANSFORM;
+/** Tailwind's own variables in `transform` (`rotate-y-30` sets `--tw-rotate-y: rotateY(30deg)`). */
+export const TAILWIND_VARS = ["--tw-rotate-x", "--tw-rotate-y", "--tw-rotate-z", "--tw-skew-x", "--tw-skew-y"];
+
+/** A transform with Tailwind's variables for what they hold (`read`, by name): the ones a class set, the others gone. */
+export function withoutTailwindVars(transform: string, read: (name: string) => string): string {
+  if (!transform.includes("--tw-")) return transform;
+  return transform
+    .replace(/var\(\s*(--tw-(?:rotate-[xyz]|skew-[xy]))\s*,?\s*\)/g, (_, name: string) => read(name).trim())
+    .replace(/\s+/g, " ")
+    .trim();
 }
+
+/** An angle that does nothing: `0`, `0deg`. */
+const isZero = (angle: string) => /^[-+]?0*\.?0+(deg|turn|rad|grad)?$/i.test(angle);
+
+/**
+ * The rotations a transform holds, by axis, with what's before them (`rest`): the ones the split view writes, as the
+ * agent puts them in the code (`skewX(5deg) rotateX(30deg) rotateY(20deg)`), or Pilot's own, each what it falls back
+ * to. An axis that isn't turned is "". Null when there's none, or when the split view can't stand for them: another
+ * order (turning around X then Y isn't Y then X), an axis twice, a function other than skew.
+ */
+export function rotationsOf(transform: string): { rest: string; axes: Record<Axis, string> } | null {
+  const axes: Record<Axis, string> = { x: "", y: "", z: "" };
+  const rest: string[] = [];
+  let last = -1;
+  for (const part of splitTopLevel(transform.trim(), " ").map((p) => p.trim()).filter(Boolean)) {
+    const turn = /^rotate([XYZ]?)\((.*)\)$/is.exec(part);
+    if (!turn) {
+      if (last >= 0 || !/^skew[XY]?\(/i.test(part)) return null;
+      rest.push(part);
+      continue;
+    }
+    const axis = ((turn[1] as string) || "z").toLowerCase() as Axis;
+    if (AXES.indexOf(axis) <= last) return null;
+    last = AXES.indexOf(axis);
+    const arg = (turn[2] as string).trim();
+    const angle = (/^var\(\s*--pilot-rotate-[xyz]\s*,\s*(.*)\)$/s.exec(arg)?.[1] ?? arg).trim();
+    // Tailwind's negative (`-rotate-x-30`): `calc(30deg * -1)`.
+    const shown = angle.replace(/^calc\(\s*(\d*\.?\d+(?:deg|turn|rad|grad))\s*\*\s*-1\s*\)$/, "-$1");
+    axes[axis] = isZero(shown) ? "" : shown;
+  }
+  return last < 0 ? null : { rest: rest.join(" "), axes };
+}
+
+/** The `transform` the axes write: the page's own first (`translateX(4px)`), then theirs; kept once written. */
+export function axesTransform(current: string): string {
+  const page = current.trim();
+  if (isAxesTransform(page)) return page;
+  const own = rotationsOf(page);
+  const rest = own ? own.rest : page === "none" ? "" : page;
+  return [rest, axesFunctions(own?.axes ?? { x: "", y: "", z: "" })].filter(Boolean).join(" ");
+}
+
+/**
+ * The transform with an axis emptied, the rest kept. While Pilot sets another one (`combined`), still the value
+ * combining them; otherwise the page's functions left, "" for none.
+ */
+export function withoutAxis(current: string, axis: Axis | null, combined: boolean): string {
+  const own = rotationsOf(current);
+  if (!own) {
+    // The page's own functions, then Pilot's axes.
+    if (combined) return current;
+    return splitTopLevel(current.trim(), " ").map((p) => p.trim()).filter((p) => p && !isAxesTransform(p)).join(" ");
+  }
+  const axes = axis ? { ...own.axes, [axis]: "" } : { x: "", y: "", z: "" };
+  const turns = combined ? axesFunctions(axes) : AXES.filter((a) => axes[a]).map((a) => `rotate${a.toUpperCase()}(${axes[a]})`).join(" ");
+  return [own.rest, turns].filter(Boolean).join(" ");
+}
+
+/** The axis the `rotate` property turns around, and its angle: `30deg` is Z, `x 30deg`. Null for none, or a vector between axes. */
+export function turnOf(value: string): { axis: Axis; angle: string } | null {
+  const parts = splitTopLevel(value.trim(), " ").map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 1 && parts[0] !== "none") return { axis: "z", angle: parts[0] as string };
+  if (parts.length !== 2) return null;
+  const axis = parts.find((p) => /^[xyz]$/i.test(p));
+  const angle = parts.find((p) => p !== axis);
+  return axis && angle ? { axis: axis.toLowerCase() as Axis, angle } : null;
+}
+
+/** An axis's turn as a `rotate` value: `30deg` around Z, `x 30deg`. */
+export const turnValue = (axis: Axis, angle: string) => (axis === "z" ? angle : `${axis} ${angle}`);
 
 const NUMBER = /^-?\d*\.?\d+$/;
 

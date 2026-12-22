@@ -6,7 +6,7 @@ import { parseValue, stepValue } from "../../css/values.ts";
 import { matchEditors } from "../registry.ts";
 import type { PropertyEditor } from "../types.ts";
 import { scaleEditor, translateEditor } from "./AxesEditor.tsx";
-import { axesValue, isAxesValue, pageAxes, parseTransform } from "./axes.ts";
+import { axesValue, isAxesValue, opensSplit, pageAxes, parseTransform, shownAxes, withoutAxis } from "./axes.ts";
 
 describe("translate and scale's axes", () => {
   it("the page's value split into axes: translate moves X with one part, scale scales X and Y", () => {
@@ -26,6 +26,32 @@ describe("translate and scale's axes", () => {
     // scale's fields are X and Y: Z keeps the page's value, left out when it's 1.
     expect(axesValue("scale", "", ["x", "y"])).toBe("var(--pilot-scale-x, 1) var(--pilot-scale-y, 1)");
     expect(axesValue("scale", "1.5 1.5 2", ["x", "y"])).toBe("var(--pilot-scale-x, 1.5) var(--pilot-scale-y, 1.5) 2");
+  });
+
+  it("each axis's part of the property: nothing where it does nothing; Tailwind's variables for what they hold", () => {
+    expect(shownAxes("translate", "0px 22px")).toEqual({ x: "", y: "22px", z: "" });
+    expect(shownAxes("translate", "8px")).toEqual({ x: "8px", y: "", z: "" });
+    expect(shownAxes("scale", "1.5")).toEqual({ x: "1.5", y: "1.5", z: "" });
+    expect(shownAxes("scale", "1 0.5")).toEqual({ x: "", y: "0.5", z: "" });
+    // Once the axes wrote theirs: what each falls back to.
+    expect(shownAxes("translate", axesValue("translate", "0px calc(1px + 2px)"))).toEqual({ x: "", y: "calc(1px + 2px)", z: "" });
+    const tailwind = (name: string) => (name === "--tw-translate-y" ? "calc(var(--spacing) * 4)" : "");
+    expect(shownAxes("translate", "var(--tw-translate-x) var(--tw-translate-y)", tailwind)).toEqual({ x: "", y: "var(--spacing) * 4", z: "" });
+  });
+
+  it("split when its parts say more than one can", () => {
+    const opens = (property: "translate" | "scale", value: string, axes?: readonly ("x" | "y" | "z")[]) => opensSplit(property, value, shownAxes(property, value), axes);
+    expect(["0px 22px", "10px 20px", "0 0 5px"].map((v) => opens("translate", v))).toEqual([true, true, true]);
+    expect(["", "none", "8px", "0px 0px"].map((v) => opens("translate", v))).toEqual([false, false, false, false]);
+    expect(["1 0.5", "1.5", "1.5 1.5", "1 1.2 2"].map((v) => opens("scale", v, ["x", "y"]))).toEqual([true, false, false, false]);
+  });
+
+  it("an axis emptied: the others' parts stay", () => {
+    expect(withoutAxis("translate", "10px 22px", "x", false)).toBe("0px 22px");
+    expect(withoutAxis("translate", "10px 22px", "y", false)).toBe("10px");
+    expect(withoutAxis("translate", "0px 22px", "y", false)).toBe("");
+    expect(withoutAxis("scale", "1.5", "y", false, ["x", "y"])).toBe("1.5 1");
+    expect(withoutAxis("translate", axesValue("translate", "10px 22px"), "y", true)).toBe("var(--pilot-translate-x, 10px) var(--pilot-translate-y, 0px) var(--pilot-translate-z, 0px)");
   });
 
   it("one value as typed: up to three parts, a bare number px for translate, a factor for scale; none", () => {
@@ -111,6 +137,34 @@ describe("the translate and scale editors", () => {
       ["--pilot-translate-x", ""],
       ["translate", ""],
     ]);
+  });
+
+  it("back from the agent as `0px 22px`: split, 22px in Y; stepped from there, and emptied, the rest stays", () => {
+    declared.translate = "0px 22px";
+    mount(translateEditor);
+    const field = (axis: string) => container.querySelector(`input[aria-label="translate ${axis}"]`) as HTMLInputElement;
+    expect(["x", "y", "z"].map((a) => field(a)?.value)).toEqual(["", "22px", ""]);
+    act(() => field("y").focus());
+    act(() => void field("y").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
+    expect(changes).toEqual([
+      ["--pilot-translate-y", "23px"],
+      ["translate", "var(--pilot-translate-x, 0px) var(--pilot-translate-y, 22px) var(--pilot-translate-z, 0px)"],
+    ]);
+    typeAndEnter("translate x", "5");
+    expect(["x", "y", "z"].map((a) => field(a)?.value)).toEqual(["5px", "23px", ""]);
+    // Emptied, Y doesn't go back to the page's 22px; the last one takes the property.
+    typeAndEnter("translate y", "");
+    expect(["x", "y", "z"].map((a) => field(a)?.value)).toEqual(["5px", "", ""]);
+    typeAndEnter("translate x", "");
+    expect(changes.at(-1)).toEqual(["translate", ""]);
+  });
+
+  it("one value split by hand: its parts are in the fields", () => {
+    declared.scale = "1.5";
+    mount(scaleEditor);
+    expect((container.querySelector('input[aria-label="scale value"]') as HTMLInputElement).value).toBe("1.5");
+    toggle();
+    expect(["x", "y"].map((a) => (container.querySelector(`input[aria-label="scale ${a}"]`) as HTMLInputElement).value)).toEqual(["1.5", "1.5"]);
   });
 
   it("one value writes the property, and takes the axes Pilot set with it", () => {

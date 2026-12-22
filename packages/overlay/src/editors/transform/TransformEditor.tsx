@@ -7,7 +7,7 @@ import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelec
 import { Icon } from "../../ui/components/Icon/Icon.tsx";
 import { Tooltip } from "../../ui/components/Tooltip/Tooltip.tsx";
 import { declaredOf, isMixed } from "../declared.ts";
-import { parseAxis as parseAngle, stepAngle, AXES as ROTATE_AXES, axisVar as rotateVar } from "../rotate/rotate.ts";
+import { parseAxis as parseAngle, rotationsOf, stepAngle, AXES as ROTATE_AXES, axisVar as rotateVar, withoutTailwindVars } from "../rotate/rotate.ts";
 import { rotateEditor } from "../rotate/RotateEditor.tsx";
 import { AXES, axisVar } from "../transforms/axes.ts";
 import { scaleEditor, translateEditor } from "../transforms/AxesEditor.tsx";
@@ -56,12 +56,15 @@ function typeIcon(mode: Mode) {
 function TransformEditor(props: PropertyEditorProps) {
   const { onChange } = props;
   const value = (p: string) => declaredOf(props, p);
-  const transform = value(PROPERTY);
+  const transform = withoutTailwindVars(value(PROPERTY), value);
   const { shown, pilot } = splitTransform(transform);
+  // Each axis's rotation in the transform: Pilot's, else the page's own.
+  const turns = rotationsOf(transform)?.axes;
+  const rotation = (a: (typeof ROTATE_AXES)[number]) => value(rotateVar(a)) || turns?.[a] || "";
   const skew = skewOf(shown);
   const set = (p: (typeof OWN)[number]) => {
     const v = value(p);
-    const vars = p === "rotate" ? ROTATE_AXES.map((a) => value(rotateVar(a))) : AXES.map((a) => value(axisVar(p, a)));
+    const vars = p === "rotate" ? ROTATE_AXES.map(rotation) : AXES.map((a) => value(axisVar(p, a)));
     return (!!v && v !== "none") || vars.some(Boolean) || (p === "rotate" && pilot.length > 0);
   };
   const allNone = shown === "none" && OWN.every((p) => !value(p) || value(p) === "none");
@@ -118,20 +121,18 @@ function TransformEditor(props: PropertyEditorProps) {
     const tAxes = AXES.map((a) => value(axisVar("translate", a)));
     const t = tAxes.some(Boolean) ? tAxes.map((x) => x || "0px") : splitParts(value("translate"));
     if (t.length) parts.push(t.length === 3 && t[2] !== "0px" ? `translate3d(${t.join(", ")})` : `translate(${t.slice(0, 2).join(", ")})`);
-    // rotate: its axes (rotateX…), or its value: an angle, an axis and an angle, or a vector and an angle.
-    const rAxes = ROTATE_AXES.map((a) => [a, value(rotateVar(a))] as const).filter(([, x]) => x);
-    if (rAxes.length) for (const [a, x] of rAxes) parts.push(`rotate${a.toUpperCase()}(${x})`);
-    else {
-      const r = splitParts(value("rotate"));
-      if (r.length === 1) parts.push(`rotate(${r[0]})`);
-      else if (r.length === 2) parts.push(`rotate${(r[0] as string).toUpperCase()}(${r[1]})`);
-      else if (r.length === 4) parts.push(`rotate3d(${r.join(", ")})`);
-    }
+    // rotate's value: an angle, an axis and an angle, or a vector and an angle.
+    const r = splitParts(value("rotate"));
+    if (r.length === 1) parts.push(`rotate(${r[0]})`);
+    else if (r.length === 2) parts.push(`rotate${(r[0] as string).toUpperCase()}(${r[1]})`);
+    else if (r.length === 4) parts.push(`rotate3d(${r.join(", ")})`);
     // scale: its axes, or its value: 1 to 3 parts.
     const sAxes = AXES.map((a) => value(axisVar("scale", a)));
     const sc = sAxes.some(Boolean) ? sAxes.slice(0, 2).map((x) => x || "1") : splitParts(value("scale"));
     if (sc.length) parts.push(sc.length === 3 ? `scale3d(${sc.join(", ")})` : `scale(${sc.join(", ")})`);
     if (shown && shown !== "none") parts.push(shown);
+    // Its axes (rotateX…) are in the transform, after its other functions.
+    for (const a of ROTATE_AXES) if (rotation(a)) parts.push(`rotate${a.toUpperCase()}(${rotation(a)})`);
     return parts.join(" ");
   }
   /** Custom's text written: transform, and (from a folded start) translate, rotate and scale gone, one step. */
@@ -170,7 +171,7 @@ function TransformEditor(props: PropertyEditorProps) {
   }
   function summary(p: (typeof OWN)[number]): string {
     const v = value(p);
-    const axes = p === "rotate" ? ROTATE_AXES.map((a) => [a, value(rotateVar(a))]) : AXES.map((a) => [a, value(axisVar(p, a))]);
+    const axes = p === "rotate" ? ROTATE_AXES.map((a) => [a, rotation(a)]) : AXES.map((a) => [a, value(axisVar(p, a))]);
     const parts = axes.filter(([, x]) => x).map(([a, x]) => `${a} ${x}`);
     return parts.length ? parts.join(" ") : v.includes("var(--pilot-") ? "" : v;
   }
