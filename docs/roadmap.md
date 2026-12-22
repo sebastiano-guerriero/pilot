@@ -184,6 +184,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] A glass near a scrolling box's edge no longer makes it scroll sideways
   - [x] Glass in a scaled page (Pilot's zoom, a page scaling an ancestor): the copy measured on screen is placed and sized in the page's own px (`scaleOf()`), so it looks the same at any zoom. Placed with the screen's numbers, it landed that many times too far and too large
   - [x] No grain where the bend moves a soft gradient (a light's edge behind a small button) in Chrome and Firefox, at 100% and zoomed in: moved points smoothed by half a pixel after the bend, and the map drawn as fine as the zoomed glass shows
+  - [ ] Glass that adapts to what's behind it (seen in moerat's liquid glass, 2026-12-21): a small glass turns dark over dark content and light over light, waiting a moment before it switches so it doesn't flicker, and its text follows. First question: how to measure what's behind, since the script never sees the pixels (the filter draws them). How it's set and how it looks: the owner's call
+  - [ ] Glasses that melt together where they meet (seen in moerat's liquid glass): close glasses join in one shape, as drops do. Each glass has its own map now; this needs one map for neighbours, drawn from their shapes joined smoothly. Open: how a page says which glasses melt together
+  - [ ] The rim's light following the pointer, or the phone's tilt (seen in moerat's liquid glass), as an option beside `--glass-angle`
 
 ## Handoff
 
