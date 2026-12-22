@@ -4,6 +4,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditHistory } from "../edits/history.ts";
 import { App } from "./App.tsx";
+import { isMac } from "./keys.ts";
 import { CHANGE_SHOWN_MS } from "./components/PropertyDialog/PropertyDialog.tsx";
 
 let host: HTMLElement;
@@ -50,6 +51,40 @@ describe("App: Select", () => {
     // Off, a click on the page is the page's again: nothing selected.
     act(() => page.click());
     expect(dialogOpen()).toBe(false);
+  });
+});
+
+describe("App: the elements under the pointer, with Select off", () => {
+  const list = () => {
+    const mods = isMac ? { metaKey: true } : { ctrlKey: true };
+    const init = { bubbles: true, composed: true, cancelable: true, button: 2, clientX: 5, clientY: 5, ...mods };
+    act(() => {
+      page.dispatchEvent(new PointerEvent("pointerdown", init));
+      page.dispatchEvent(new MouseEvent("contextmenu", init));
+    });
+  };
+  const rows = () => [...host.querySelectorAll<HTMLElement>(".elements-menu .context-item")];
+
+  it("lists them, Select still off; Esc closes the list, nothing changed; one picked turns Select on, its panel open", () => {
+    list();
+    expect(rows().length).toBeGreaterThan(0);
+    expect(selecting()).toBe(false);
+    esc();
+    expect([rows().length, selecting(), dialogOpen()]).toEqual([0, false, false]);
+    list();
+    act(() => rows().at(-1)?.click());
+    expect([rows().length, selecting(), dialogOpen()]).toEqual([0, true, true]);
+    act(() => cursor().click()); // off: the selection isn't kept for the next test
+  });
+
+  it("opens the panel used last, as Select does", () => {
+    chatOn();
+    act(() => cursor().click());
+    expect(selecting()).toBe(false);
+    list();
+    act(() => rows().at(-1)?.click());
+    expect([selecting(), dialogOpen(), host.querySelector(".comment-widget") !== null]).toEqual([true, false, true]);
+    act(() => cursor().click()); // off: the selection isn't kept for the next test
   });
 });
 
@@ -190,6 +225,36 @@ describe("App: changing an Appearance property hides the highlights", () => {
     expect(outline()).toBeNull();
     wait(CHANGE_SHOWN_MS);
     expect(outline()).not.toBeNull();
+  });
+
+  it("a wheel dragged hides them until it's let go, held still too: in a row, and in a panel, for a ::before", () => {
+    act(() => cursor().click());
+    act(() => page.click());
+    const pointer = (target: EventTarget, type: string, clientY: number) =>
+      act(() => {
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, button: 0, pointerId: 1, clientX: 5, clientY }));
+      });
+    const drag = (wheel: Element) => {
+      pointer(wheel, "pointerdown", 100);
+      expect(outline()).toBeNull();
+      pointer(wheel, "pointermove", 90);
+      wait(CHANGE_SHOWN_MS * 3);
+      expect(outline()).toBeNull();
+      pointer(wheel, "pointerup", 90);
+      wait(CHANGE_SHOWN_MS);
+      expect(outline()).not.toBeNull();
+    };
+    type("opacity");
+    drag(host.querySelector('.editor[data-editor="opacity"] .scrub-handle') as Element);
+    type("before ");
+    expect(host.querySelector(".property-dialog")?.textContent).toContain("before");
+    type("transform");
+    act(() => (host.querySelector('.editor[data-editor="transform"] button') as HTMLButtonElement).click());
+    wait(100);
+    const panel = host.querySelector(".property-panel") as HTMLElement;
+    expect(panel.closest(".property-dialog")).toBeNull(); // drawn beside it
+    drag(panel.querySelectorAll(".scrub-handle")[1] as Element); // translate-y
+    act(() => cursor().click()); // off: the selection isn't kept for the next test
   });
 
   it("a Layout property keeps them", () => {

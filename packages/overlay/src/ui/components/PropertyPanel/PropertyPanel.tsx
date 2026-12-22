@@ -66,6 +66,12 @@ const ParentPanel = createContext<OpenPanel | null>(null);
  */
 export const PanelExit = createContext<(() => void) | null>(null);
 
+/**
+ * The editor (its id) a panel belongs to, given by the property dialog around each row and written on the panel
+ * (`data-editor`): the panel is drawn outside the row, so what happens in it can't be told from the DOM otherwise.
+ */
+export const PanelEditor = createContext<string | null>(null);
+
 /** After the editors' own refocus on close (a frame, then their effects): the focus moves on last. */
 function afterClose(fn: () => void): void {
   requestAnimationFrame(() => setTimeout(fn));
@@ -100,6 +106,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
   // opened from, nor that one's (a color picker in a shadow's panel keeps the shadow's open).
   const parent = useContext(ParentPanel);
   const exit = useContext(PanelExit);
+  const editor = useContext(PanelEditor);
   const self = useRef<OpenPanel>({ close: () => {}, escape: () => {}, parent, exit }).current;
   self.close = () => onClose(true);
   self.escape = () => onClose();
@@ -299,6 +306,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     <div
       ref={ref}
       class="property-panel"
+      data-editor={editor ?? undefined}
       role="dialog"
       aria-label={title}
       style={{

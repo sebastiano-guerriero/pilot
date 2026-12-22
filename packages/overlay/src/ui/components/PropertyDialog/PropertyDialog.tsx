@@ -35,7 +35,7 @@ import { copiedProperties, copyProperties, cssText, rowEntries } from "../../pro
 import { copyText } from "../../../edits/changeSet.ts";
 import { PropertySearch } from "../PropertySearch/PropertySearch.tsx";
 import { PanelFrame, type PanelTab } from "../PanelFrame/PanelFrame.tsx";
-import { PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
+import { PanelEditor, PanelExit, escapePanels } from "../PropertyPanel/PropertyPanel.tsx";
 import { magnified, pointerOnScreen, toScreen, unmagnified, windowSize, zoomOf } from "../../../dom/zoom.ts";
 
 interface PropertyDialogProps {
@@ -368,9 +368,10 @@ export function PropertyDialog({
     setChangedEditor(id);
     changeTimer.current = setTimeout(() => setChangedEditor(null), CHANGE_SHOWN_MS);
   };
+  // On the PageAnchor, around the dialog and its panels: a panel's wheel (transform's translate-y) is its editor's too.
   const onPointerDown = (e: PointerEvent) => {
     const target = e.target instanceof Element ? e.target : null;
-    const id = target?.closest(".scrub-handle") ? (target.closest<HTMLElement>(".editor[data-editor]")?.dataset.editor ?? null) : null;
+    const id = target?.closest(".scrub-handle") ? (target.closest<HTMLElement>("[data-editor]")?.dataset.editor ?? null) : null;
     if (!id || e.button !== 0) return;
     scrubbing.current = true;
     clearTimeout(changeTimer.current);
@@ -684,7 +685,7 @@ export function PropertyDialog({
 
   return (
     <PanelExit.Provider value={exitPanel}>
-    <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)}>
+    <PageAnchor at={zoomed ? null : dialogAnchor(spotNow, { left, top }, scroll)} onPointerDown={onPointerDown}>
       <div
         ref={ref}
         class="property-dialog panel-frame"
@@ -703,7 +704,6 @@ export function PropertyDialog({
         onKeyDown={onKeyDown}
         onFocusIn={onFocusIn}
         onFocusOut={onFocusOut}
-        onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
         // Pressed where nothing takes the focus, while it's elsewhere (the DOM tree): on to the search (panelFocus.ts).
         onMouseDown={(e) => {
@@ -770,31 +770,33 @@ export function PropertyDialog({
                         {startsGroup && previous && <div class="group-divider" aria-hidden="true" />}
                         {startsGroup && <div class="group-label">{group}</div>}
                         <div class="editor" data-editor={match.id}>
-                          <EditorRow
-                            quiet={!!liveId && liveId !== match.id}
-                            changes={changes}
-                            index={index}
-                            count={matches.length}
-                            editor={match}
-                            element={element}
-                            others={others}
-                            history={history}
-                            widths={widths}
-                            width={windowWidth}
-                            states={states}
-                            condition={condition}
-                            query={query}
-                            focusRequest={focus?.index === index ? focus.request : undefined}
-                            onReturnToSearch={returnToSearch}
-                            onTabOut={(direction) => tabOut(index, direction)}
-                            onHint={setEditorHint}
-                            onInspect={inspectFor(match.id)}
-                            onChanged={() => {
-                              live.current = { id: match.id, at: performance.now() };
-                              changedBy(match.id);
-                            }}
-                            onResized={(properties) => flashRow(match, properties)}
-                          />
+                          <PanelEditor.Provider value={match.id}>
+                            <EditorRow
+                              quiet={!!liveId && liveId !== match.id}
+                              changes={changes}
+                              index={index}
+                              count={matches.length}
+                              editor={match}
+                              element={element}
+                              others={others}
+                              history={history}
+                              widths={widths}
+                              width={windowWidth}
+                              states={states}
+                              condition={condition}
+                              query={query}
+                              focusRequest={focus?.index === index ? focus.request : undefined}
+                              onReturnToSearch={returnToSearch}
+                              onTabOut={(direction) => tabOut(index, direction)}
+                              onHint={setEditorHint}
+                              onInspect={inspectFor(match.id)}
+                              onChanged={() => {
+                                live.current = { id: match.id, at: performance.now() };
+                                changedBy(match.id);
+                              }}
+                              onResized={(properties) => flashRow(match, properties)}
+                            />
+                          </PanelEditor.Provider>
                         </div>
                       </Fragment>
                     );

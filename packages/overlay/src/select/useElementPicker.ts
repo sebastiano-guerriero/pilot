@@ -4,7 +4,7 @@ import { type EditableElement, isEditable } from "../dom/target.ts";
 import { SELECT_CURSOR_STYLE_ID } from "../dom/preview.ts";
 import { TEXT_EDIT_ATTRIBUTE } from "../dom/text.ts";
 import { onPageZoom } from "../dom/pageZoom.ts";
-import { isMac } from "../ui/keys.ts";
+import { holdsListKey } from "./useElementsShortcut.ts";
 
 /** Pointer events Pilot swallows in select mode so the page doesn't react to picking clicks. */
 const BLOCKED_EVENTS = [
@@ -117,12 +117,12 @@ export function useElementPicker(
       if (e.type === "pointerdown") closedMenu = closeMenus();
       // The elements list's shortcut, though: it opens the list there, as a right-click elsewhere moves a native menu
       // (the owner's call, 2026-12-21: Cmd held, right-click after right-click).
-      const listing = e.type === "contextmenu" && e instanceof MouseEvent && (isMac ? e.metaKey : e.ctrlKey);
+      const listing = e.type === "contextmenu" && holdsListKey(e);
       if (closedMenu) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.type === "click") closedMenu = false;
-        if (listing) onList?.({ x: e.clientX, y: e.clientY });
+        if (listing) onList?.({ x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
         return;
       }
       if ((e.type === "click" || e.type === "auxclick" || e.type === "dblclick") && pressedInPilot && e instanceof MouseEvent && e.detail > 0) {

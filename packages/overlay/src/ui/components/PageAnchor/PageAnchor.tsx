@@ -11,10 +11,12 @@ import { px } from "../../px.ts";
  * `position: var(--_place, fixed)`, which it sets to absolute. With `at`
  * null, they stay fixed in the window, as without it. The same element
  * either way, so switching doesn't remount what's in it.
+ *
+ * `onPointerDown`: a press on anything in it, the property dialog's panels included (drawn beside the dialog, not in it).
  */
-export function PageAnchor({ at, children }: { at: Pick<At, "x" | "y"> | null | undefined; children: ComponentChildren }) {
+export function PageAnchor({ at, children, onPointerDown }: { at: Pick<At, "x" | "y"> | null | undefined; children: ComponentChildren; onPointerDown?(e: PointerEvent): void }) {
   return (
-    <div class="page-anchor" data-page={at ? "" : undefined} style={at ? { left: px(at.x), top: px(at.y) } : undefined}>
+    <div class="page-anchor" data-page={at ? "" : undefined} style={at ? { left: px(at.x), top: px(at.y) } : undefined} onPointerDown={onPointerDown}>
       {children}
     </div>
   );

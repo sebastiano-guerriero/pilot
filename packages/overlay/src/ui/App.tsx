@@ -18,6 +18,7 @@ import type { PilotDevOptions } from "../mount.tsx";
 import { caretAt, editText } from "../select/inlineText.ts";
 import { useClickAway } from "../select/useClickAway.ts";
 import { useElementPicker } from "../select/useElementPicker.ts";
+import { useElementsShortcut } from "../select/useElementsShortcut.ts";
 import { useAltHeld } from "../select/useAltHeld.ts";
 import { clearsView } from "../editors/listOrder.ts";
 import { type PlacedRect, useElementRect, useElementRects } from "../select/useElementRect.ts";
@@ -536,7 +537,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   useEffect(() => () => editingRef.current?.finish(true), []);
 
   // The elements under the pointer, Cmd/Ctrl+right-click (Figma's Select layer menu, the owner's ask, 2026-12-21): all
-  // of them, hidden ones too, the top one first; one picked is selected, as a click on it would.
+  // of them, hidden ones too, the top one first; one picked is selected, as a click on it would. With Select off too
+  // (the owner's call, 2026-12-22: the shortcut says it's for Pilot, as Option+D does): a pick turns Select on.
   const [elementsMenu, setElementsMenu] = useState<{ x: number; y: number; elements: EditableElement[] } | null>(null);
   const listElements = useCallback(
     (at: { x: number; y: number }) => {
@@ -550,6 +552,12 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     hoverInDom(null);
   }, []);
   const hovered = useElementPicker(selecting && !hidden, host, onPick, { editing: editing?.host ?? null, onDoubleClick, onList: listElements });
+  useElementsShortcut(!selecting && !hidden, host, listElements);
+  const pickFromList = (element: EditableElement) => {
+    setReading(false);
+    if (!tool) setTool(lastPanel.current);
+    onPick(element);
+  };
   const hoverRect = useElementRect(hovered !== selected?.element ? hovered : null);
   // While the selected element is being found again (it left the page, see
   // below), its last box: the panel stays mounted, with what's in it.
@@ -1102,7 +1110,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           const rect = othersRects[i];
           return rect ? <Highlight key={elementKey(element)} element={element} rect={rect} variant="dots" label={false} /> : null;
         })}
-      {elementsMenu && selecting && !hidden && (
+      {elementsMenu && !hidden && (
         <ContextMenu
           class="elements-menu"
           x={elementsMenu.x}
@@ -1115,7 +1123,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               label: `${row.tag}${row.identifiers ?? ""}`,
               content: <ElementLabel row={{ ...row, ...(fill ? { fill } : {}) }} truncate />,
               checked: element === selected?.element || others.includes(element),
-              onSelect: () => onPick(element),
+              onSelect: () => pickFromList(element),
             };
           })}
           // Its element highlighted on the page, as a DOM tree row's is.
