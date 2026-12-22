@@ -7,6 +7,7 @@ import { PilotSession } from "../bridge/session.ts";
 import { EditHistory } from "../edits/history.ts";
 import { inlinePreview } from "../test/inlinePreview.ts";
 import { App } from "./App.tsx";
+import { CHANGE_SHOWN_MS } from "./components/PropertyDialog/PropertyDialog.tsx";
 
 // The test DOM can't draw: no picture of the element.
 vi.mock("../dom/picture.ts", () => ({ elementPicture: async () => null }));
@@ -110,5 +111,37 @@ describe("App: a comment's icon and its job's loader on the element's corner", (
     expect(loader()).toBeNull();
     expect(icon()).not.toBeNull();
     expect(icon()?.classList.contains("nudge")).toBe(true);
+  });
+
+  it("another element's outline and icon hide while a value that's judged by eye changes, and come back after", () => {
+    const history = new EditHistory(inlinePreview());
+    const session = new PilotSession(history, { bridge: "http://hub", onLaunch: () => {} });
+    (session.bridge as unknown as { EventSourceImpl: unknown }).EventSourceImpl = FakeEventSource;
+    session.start();
+    act(() => render(h(App, { host, history, session, onQuit: () => {} }), host));
+    act(() => hub().emit({ type: "agents", agents: [agent], waiting: 1 }));
+    act(() => void session.comment(el, "Like this", [], undefined, [], [], true));
+
+    // Inside the commented element, one that fills it, as a card's photo does: selected, and its opacity changed.
+    const photo = document.createElement("div");
+    el.append(photo);
+    act(() => (host.querySelector('button[aria-label^="Select"]') as HTMLButtonElement).click());
+    act(() => photo.click());
+    const search = host.querySelector(".property-search input") as HTMLInputElement;
+    act(() => {
+      search.value = "opacity";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const mark = host.querySelector('.highlight[data-variant="busy"]') as HTMLElement;
+    const hidden = () => (mark.closest(".corner-marks") as HTMLElement).style.visibility === "hidden";
+    expect(hidden()).toBe(false);
+    act(() => {
+      host.querySelector('input[aria-label="opacity"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    expect(hidden()).toBe(true);
+    act(() => void vi.advanceTimersByTime(CHANGE_SHOWN_MS));
+    expect(hidden()).toBe(false);
+    // The same one all along: its loader and its icon's wiggle don't start over.
+    expect(mark.isConnected).toBe(true);
   });
 });

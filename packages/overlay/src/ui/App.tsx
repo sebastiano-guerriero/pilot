@@ -879,18 +879,23 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   return (
     <DotHoles.Provider value={holes}>
       {/* Elements a job is on (other than the selection, which shows it
-          itself): their outline and their loader, until it's finished. */}
-      {[...marks].map(([element, { job, thread }]) =>
-        element === selected?.element ? null : (
-          <CornerMarks
-            key={elementKey(element)}
-            element={element}
-            busy={job && busyOf(job)}
-            onOpenThread={thread && (() => openThread(element))}
-            nudge={thread && nudges[thread.id]}
-          />
-        ),
-      )}
+          itself): their outline and their loader, until it's finished. And the ones with a
+          comment. They go with the highlights while a change is looked at (clearView): on an
+          element around the selected one, or as large, they look like the selection still there.
+          Hidden, not taken out: their loaders and the icon's wiggle would start over. */}
+      <div class="corner-marks" style={{ display: "contents", visibility: clearView ? "hidden" : undefined }}>
+        {[...marks].map(([element, { job, thread }]) =>
+          element === selected?.element ? null : (
+            <CornerMarks
+              key={elementKey(element)}
+              element={element}
+              busy={job && busyOf(job)}
+              onOpenThread={thread && (() => openThread(element))}
+              nudge={thread && nudges[thread.id]}
+            />
+          ),
+        )}
+      </div>
       {bursts.map((burst) => (
         <Confetti key={burst.key} from={burst.from} onDone={() => setBursts((all) => all.filter((b) => b !== burst))} />
       ))}
