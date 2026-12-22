@@ -27,6 +27,12 @@
     }
   }
 
+  /* A ::before or ::after in the elements menu, as the DOM tree shows one: italic, dimmed. */
+  :scope[data-pseudo] .tag {
+    font-style: italic;
+    color: var(--plt-color-contrast-low);
+  }
+
   /* The element's own background (DomRow.fill): the panel's color preview (.color-preview, base.css: its color in
      --_color over the checkerboard, so a see-through one reads as such), smaller, its squares and corners with it
      (the owner's call, 2026-12-21: circles were tried first); its image or gradient (--_image) over it; a faint

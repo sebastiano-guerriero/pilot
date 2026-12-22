@@ -227,17 +227,21 @@
     white-space: nowrap;
     cursor: default;
     user-select: none;
+    /* The row's color, opaque: what its icons' fade ends in (.row-marks, below). */
+    --_row: var(--plt-color-background);
   }
 
   .row:hover {
-    background: hsl(from var(--plt-color-contrast-high) h s l / 0.08);
+    --_row: color-mix(in srgb, var(--plt-color-contrast-high) 8%, var(--plt-color-background));
+    background: var(--_row);
   }
 
   /* The selected row: contrast-high behind it, its text in the background color (the owner's call, 2026-12-21: a
      solid accent row fought the swatches' colors, and a faint accent one didn't read as selected); what's dimmed in
      it (identifiers, the text snippet, the chevron) in the background color at 40%. */
   .row[aria-selected="true"] {
-    background: var(--plt-color-contrast-high);
+    --_row: var(--plt-color-contrast-high);
+    background: var(--_row);
     color: var(--plt-color-background);
   }
 
@@ -258,6 +262,30 @@
   .row[aria-selected="true"] .text,
   .row[aria-selected="true"] .toggle {
     color: hsl(from var(--plt-color-background) h s l / 0.4);
+  }
+
+  /* A row's icons (a comment, a job): pinned at the panel's right edge as the list scrolls sideways, on the row's
+     color, which fades in over 32px before them, so the text slides out of sight under them (the owner's call,
+     2026-12-22; cut with an ellipsis at first, which left a hole once scrolled). They reach the panel's edge, over
+     the list's 6px of padding and the row's 8px, so no text shows past them; the row clips them to its own
+     corners. */
+  .row .row-marks {
+    position: sticky;
+    right: -6px;
+    align-self: stretch;
+    margin-left: auto;
+    margin-right: -14px;
+    padding-inline: 40px 14px;
+    background: linear-gradient(to right, transparent, var(--_row) 32px);
+  }
+
+  .row:has(.row-marks) {
+    overflow: clip;
+  }
+
+  /* Its comment and job icons: the accent doesn't read on the light row. */
+  .row[aria-selected="true"] .row-marks {
+    color: var(--plt-color-background);
   }
 
   /* The empty swatch says no color is set: fainter than the row's text, at 20% as on other rows (the owner's call,

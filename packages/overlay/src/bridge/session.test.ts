@@ -1266,6 +1266,22 @@ describe("PilotSession", () => {
     expect(task.changeSet.request).toMatchObject({ kind: "responsive", references: [token] });
   });
 
+  it("a comment written with the ::before selected says so to the agent and in the thread; with an action or several elements, it's about the whole", () => {
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const on = (element: Element, others: Element[] = [], action?: "responsive") =>
+      s.comment(element, "Softer", [], action, others, [], false, undefined, undefined, undefined, undefined, "before").thread;
+    const thread = on(el);
+    const posted = posts.at(-1)?.body as { changeSet: { request: { thread: Array<{ pseudo?: string }> } } };
+    expect(posted.changeSet.request.thread[0]?.pseudo).toBe("before");
+    expect(thread.messages[0]?.pseudo).toBe("before");
+    s.resolve(thread.id);
+    const p = () => document.body.appendChild(document.createElement("p"));
+    const [a, b, c] = [p(), p(), p()];
+    expect(on(a, [b]).messages[0]?.pseudo).toBeUndefined();
+    expect(on(c, [], "responsive").messages[0]?.pseudo).toBeUndefined();
+  });
+
   it("an action from the comment box (/responsive) goes as that task, with the words and files, and the agent's notes come back in the thread", async () => {
     vi.useFakeTimers();
     const s = session();

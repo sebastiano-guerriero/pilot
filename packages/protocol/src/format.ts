@@ -785,7 +785,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
           ? [`The designer picked your version **${latest.version}** and sent it as the edits below, with no words: write it in the project's code.`]
           : !latest?.text.trim() && !latest?.attachments?.length && edits.length
             ? ["The designer sent the edits below, with no words: apply them."]
-            : [...commentLines(latest), ...(latest?.version ? ["", `The edits below are your version **${latest.version}**, which the designer picked.`] : [])]),
+            : [...commentLines(latest), ...(latest?.pseudo ? ["", `The designer had the element's \`::${latest.pseudo}\` selected when writing it: that's most likely what it's about.`] : []), ...(latest?.version ? ["", `The edits below are your version **${latest.version}**, which the designer picked.`] : [])]),
   ];
   // A skill the designer picked from the `/` list: theirs, installed for their agent; the agent runs it as it would in its chat.
   if (latest?.skill) {

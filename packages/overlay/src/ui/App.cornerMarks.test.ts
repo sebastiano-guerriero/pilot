@@ -144,4 +144,37 @@ describe("App: a comment's icon and its job's loader on the element's corner", (
     // The same one all along: its loader and its icon's wiggle don't start over.
     expect(mark.isConnected).toBe(true);
   });
+
+  it("a comment on a card's layer, edits sent for the card: the loader is drawn last, and both elements' rows say what's on them", async () => {
+    const history = new EditHistory(inlinePreview());
+    const session = new PilotSession(history, { bridge: "http://hub", onLaunch: () => {} });
+    (session.bridge as unknown as { EventSourceImpl: unknown }).EventSourceImpl = FakeEventSource;
+    session.start();
+    const layer = document.createElement("div");
+    el.append(layer);
+    act(() => render(h(App, { host, history, session, onQuit: () => {} }), host));
+    act(() => hub().emit({ type: "agents", agents: [agent], waiting: 1 }));
+    let id = "";
+    act(() => void (id = (session.comment(layer, "Why blue?").job as { id: string }).id));
+    await act(async () => {
+      const page = { url: "", title: "", viewport: { width: 0, height: 0 } };
+      hub().emit({ type: "job", job: { id, origin: "", changeSet: { id, createdAt: "", page, edits: [] }, status: "done", agent, notes: "It's the brand's.", createdAt: "", updatedAt: "" } });
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    history.apply(el, "padding-top", "20px");
+    act(() => void session.send());
+    const icons = [...host.querySelectorAll(".corner-marks .action")].map((a) => (a.classList.contains("busy") ? "loader" : a.getAttribute("aria-label")));
+    expect(icons).toEqual(["Toggle comment", "loader"]);
+
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "∂", code: "KeyD", altKey: true, bubbles: true, cancelable: true, composed: true }));
+    });
+    const row = (element: Element) => [...host.querySelectorAll(".dom-tree .row")].find((r) => (element === el ? r.getAttribute("aria-description") === "job running" : r.getAttribute("aria-description") === "comment"));
+    act(() => (row(el)?.querySelector(".toggle") as HTMLElement).click());
+    expect(row(el)?.querySelector(".row-marks .loader")).not.toBeNull();
+    expect(row(el)?.querySelector(".row-marks .icon")).toBeNull();
+    expect(row(layer)?.querySelector(".row-marks .icon")).not.toBeNull();
+    expect(row(layer)?.querySelector(".row-marks .loader")).toBeNull();
+    expect(host.querySelectorAll(".dom-tree .row-marks")).toHaveLength(2);
+  });
 });

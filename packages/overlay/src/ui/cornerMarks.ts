@@ -1,4 +1,6 @@
+import type { RecordedChange } from "../edits/history.ts";
 import { type CommentThread, type JobRecord, needsYou } from "../bridge/session.ts";
+import type { RowMark } from "./components/RowMarks/RowMarks.tsx";
 
 /** What shows on an element's top-right corner: a job's loader, a thread's comment icon. */
 export interface CornerMark {
@@ -48,4 +50,60 @@ export function cornerMarks({ loaders, threads, threadJob, threadElement, isStuc
     marks.set(element, { ...marks.get(element), thread });
   }
   return { marks, waiting };
+}
+
+/**
+ * The marks in the order they're drawn, the last on top: elements as large as each other (a card and the layer that
+ * fills it) have their icons on one spot. A job's loader is over every comment, wherever its element is, so what's
+ * being changed always shows (the owner's call, 2026-12-22); then as the elements are, a later one or one inside
+ * over the others.
+ */
+export function stacked(marks: ReadonlyMap<Element, CornerMark>): Array<[Element, CornerMark]> {
+  return [...marks].sort(([a, x], [b, y]) => {
+    if (!!x.job !== !!y.job) return x.job ? 1 : -1;
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  });
+}
+
+/**
+ * The same, on the elements' rows in the DOM tree and the elements menu (RowMarks): every unresolved thread, with the
+ * agent or not, beside the job's loader. What's about an element's ::before or ::after is on that row too (the owner's
+ * ask, 2026-12-22): a comment written with it selected, a job with edits to it. The element's own row has it all: on
+ * the page, its corner does.
+ */
+export function rowMarks({
+  marks,
+  threads,
+  threadElement,
+  isStuck,
+  changesOf,
+}: Pick<Sources, "threads" | "threadElement" | "isStuck"> & {
+  marks: ReadonlyMap<Element, CornerMark>;
+  /** The changes a job has (EditHistory.changes). */
+  changesOf: (job: JobRecord) => ReadonlyArray<Pick<RecordedChange, "element" | "states">>;
+}): Map<Element, RowMark> {
+  const rows = new Map<Element, RowMark>();
+  const add = (element: Element, mark: Pick<RowMark, "comment" | "job">, pseudos: Iterable<"before" | "after">) => {
+    const row = rows.get(element) ?? {};
+    const on = { ...row.pseudos };
+    for (const pseudo of pseudos) on[`::${pseudo}`] = { ...on[`::${pseudo}`], ...mark };
+    rows.set(element, { ...row, ...mark, ...(Object.keys(on).length ? { pseudos: on } : {}) });
+  };
+  for (const [element, { job }] of marks) {
+    if (!job) continue;
+    const pseudos = new Set<"before" | "after">();
+    for (const change of changesOf(job)) {
+      if (change.element !== element) continue;
+      for (const state of change.states ?? []) if (state === "before" || state === "after") pseudos.add(state);
+    }
+    const { request } = job.changeSet;
+    const asked = request?.kind === "comment" ? request.thread.at(-1)?.pseudo : undefined;
+    if (asked) pseudos.add(asked);
+    add(element, { job: isStuck(job) ? "stuck" : "running" }, pseudos);
+  }
+  for (const thread of threads) {
+    const element = threadElement(thread);
+    if (element) add(element, { comment: true }, thread.messages.flatMap((m) => (m.pseudo ? [m.pseudo] : [])));
+  }
+  return rows;
 }

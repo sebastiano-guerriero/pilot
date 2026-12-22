@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { elementsAt } from "./underPointer.ts";
+import { elementsAt, layersAt } from "./underPointer.ts";
 
 /**
  * The page laid out by hand: happy-dom has no layout. Each element gets a box (`getClientRects`), and the browser's
@@ -70,5 +70,84 @@ describe("elementsAt: every element under the pointer, the top one first, hidden
     const hits = document.elementsFromPoint(20, 20);
     document.elementsFromPoint = (() => [layer.firstElementChild!, layer, ...hits]) as typeof document.elementsFromPoint;
     expect(ids(elementsAt(20, 20, host))).toEqual(["shade", "badge", "photo", "back", "card", "page", "body"]);
+  });
+});
+
+/** A browser's hit test, as far as layersAt asks: which of the painted boxes under the point take the pointer, by the stylesheet that's on. */
+describe("layersAt: the ::before and ::after under the pointer too, where they're painted", () => {
+  let page: HTMLElement;
+  // What's under the point, the top one first: `card::before` is the card's.
+  let painted: string[];
+  const el = (id: string) => (id === "body" ? document.body : id === "html" ? document.documentElement : document.getElementById(id)) as Element;
+  const list = () => layersAt(20, 20).map((l) => `${l.element.id || l.element.localName}${l.pseudo ?? ""}`);
+
+  beforeEach(() => {
+    page = document.createElement("main");
+    page.id = "page";
+    page.innerHTML = `<a id="card"><img id="photo"><p id="title">Tokyo</p></a>`;
+    document.body.append(page);
+    const styles: Record<string, Partial<CSSStyleDeclaration>> = {};
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((e, pseudo) => {
+      const id = `${e.id || e.localName}${pseudo ?? ""}`;
+      const style = real(e);
+      if (!pseudo) return { ...styles[id], display: style.display, position: styles[id]?.position ?? "static", isolation: styles[id]?.isolation ?? "auto", zIndex: "auto" } as CSSStyleDeclaration;
+      const drawn = painted.includes(id);
+      return { zIndex: styles[id]?.zIndex ?? "auto", getPropertyValue: (name: string) => (name === "content" && drawn ? '""' : "none") } as unknown as CSSStyleDeclaration;
+    });
+    set = (id, style) => (styles[id] = style);
+    document.elementsFromPoint = (() => {
+      const css = document.adoptedStyleSheets.at(-1) ? [...document.adoptedStyleSheets.at(-1)!.cssRules].map((r) => r.cssText).join("") : "";
+      const only = /\*:not\([^)]*\)(::\w+)/.exec(css)?.[1];
+      const alone = /pointer-events: ?none[^}]*\}([^{*]*?):not[^{]*(::\w+) ?\{/.exec(css);
+      const hits = painted.filter((name) => {
+        const [id, pseudo] = name.split("::") as [string, string?];
+        if (alone) return pseudo ? document.querySelector(alone[1] as string) === el(id) && `::${pseudo}` === alone[2] : document.querySelector(alone[1] as string) !== el(id);
+        if (/::before, ?\*/.test(css)) return !pseudo;
+        if (only) return pseudo ? `::${pseudo}` === only : id === "html";
+        return true;
+      });
+      return [...new Set(hits.map((name) => el(name.split("::")[0] as string)))];
+    }) as typeof document.elementsFromPoint;
+  });
+  let set: (id: string, style: Partial<CSSStyleDeclaration>) => void;
+  afterEach(() => {
+    page.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("each on a row of its own: over its element, among what's in it as it's painted", () => {
+    painted = ["card::after", "title", "photo", "card::before", "card", "page", "body", "html"];
+    expect(list()).toEqual(["card::after", "title", "photo", "card::before", "card", "page", "body"]);
+  });
+
+  it("one that reaches out of its element is listed where the element isn't", () => {
+    painted = ["card::before", "page", "body", "html"];
+    expect(list()).toEqual(["card::before", "page", "body"]);
+  });
+
+  it("a negative z-index: under its element, or over it when the element holds it (isolation)", () => {
+    set("card::before", { zIndex: "-1" });
+    painted = ["title", "card", "card::before", "page", "body", "html"];
+    expect(list()).toEqual(["title", "card", "card::before", "page", "body"]);
+    set("card", { isolation: "isolate" });
+    painted = ["title", "card::before", "card", "page", "body", "html"];
+    expect(list()).toEqual(["title", "card::before", "card", "page", "body"]);
+  });
+
+  it("the body's own too (a page's grain), the body last; none where it draws none", () => {
+    painted = ["body::after", "card", "page", "body", "html"];
+    expect(list()).toEqual(["body::after", "card", "page", "body"]);
+    painted = ["card", "page", "body", "html"];
+    expect(list()).toEqual(["card", "page", "body"]);
+  });
+
+  it("leaves the page's stylesheets as they were", () => {
+    const own = new CSSStyleSheet();
+    document.adoptedStyleSheets = [own];
+    painted = ["card::before", "card", "page", "body", "html"];
+    list();
+    expect(document.adoptedStyleSheets).toEqual([own]);
+    document.adoptedStyleSheets = [];
   });
 });

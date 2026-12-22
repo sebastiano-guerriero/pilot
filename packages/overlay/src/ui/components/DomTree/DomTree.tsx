@@ -7,6 +7,7 @@ import { scrollWithin } from "../../../dom/reveal.ts";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { ElementLabel } from "../ElementLabel/ElementLabel.tsx";
+import { type RowMark, RowMarks, rowMarkText } from "../RowMarks/RowMarks.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { pointerOnScreen, screenRect, windowBox } from "../../../dom/zoom.ts";
 
@@ -19,6 +20,8 @@ interface DomTreeProps {
   also?: readonly Element[];
   /** The pseudo-element pill that's on (`before`, `after`): the selected element's row for it is marked instead of the element's. */
   pseudo?: Pseudo | null;
+  /** The elements with a comment or a job on them: their rows say so. */
+  marks?: ReadonlyMap<Element, RowMark>;
   /** Calls `listener` after every edit, undo and redo (the history's subscribe): the rows' swatches follow them. */
   watchEdits?(listener: () => void): () => void;
   /** A row is hovered (null: none): its element is highlighted on the page. */
@@ -113,7 +116,7 @@ const keyOf = (el: Element, pseudo = "") => {
  *   takes the pill off. The row the pill is on is the one marked.
  * The tree updates as the page changes (a MutationObserver on the body).
  */
-export function DomTree({ selected, also = [], pseudo = null, watchEdits, onHover, onSelect, onClose, onType, veiled = false }: DomTreeProps) {
+export function DomTree({ selected, also = [], pseudo = null, marks, watchEdits, onHover, onSelect, onClose, onType, veiled = false }: DomTreeProps) {
   const root = document.body;
   // Open down to the selection from the first render, so the panel opens
   // centered on its real height (and the effect below keeps it following).
@@ -405,43 +408,49 @@ export function DomTree({ selected, also = [], pseudo = null, watchEdits, onHove
             onKeyDown={onKeyDown}
             onPointerLeave={() => onHover(null)}
           >
-            {rows.map((row, index) => (
-              <div
-                key={keyOf(row.element, row.pseudo)}
-                class="row"
-                role="treeitem"
-                aria-level={row.depth + 1}
-                aria-expanded={row.expandable ? row.expanded : undefined}
-                aria-selected={index === selectedIndex || (!row.pseudo && also.includes(row.element))}
-                data-index={index}
-                data-pseudo={row.pseudo ? "" : undefined}
-                style={{ paddingLeft: px(8 + row.depth * 12) }}
-                onPointerEnter={() => onHover(row.element, row.pseudo)}
-                onClick={(e) => {
-                  if (!isSelectableRow(row)) return;
-                  if (e.metaKey || e.ctrlKey) {
-                    picked.current = row.element;
-                    onSelect(row.element, { add: true });
-                  } else if (e.shiftKey) onSelect(row.element, { range: rangeTo(index) });
-                  else selectRow(row);
-                }}
-              >
-                <span
-                  class="toggle"
-                  data-open={row.expanded || undefined}
-                  aria-hidden="true"
+            {rows.map((row, index) => {
+              const own = marks?.get(row.element);
+              const mark = row.pseudo ? own?.pseudos?.[row.pseudo] : own;
+              return (
+                <div
+                  key={keyOf(row.element, row.pseudo)}
+                  class="row"
+                  role="treeitem"
+                  aria-level={row.depth + 1}
+                  aria-expanded={row.expandable ? row.expanded : undefined}
+                  aria-selected={index === selectedIndex || (!row.pseudo && also.includes(row.element))}
+                  aria-description={rowMarkText(mark).slice(2) || undefined}
+                  data-index={index}
+                  data-pseudo={row.pseudo ? "" : undefined}
+                  style={{ paddingLeft: px(8 + row.depth * 12) }}
+                  onPointerEnter={() => onHover(row.element, row.pseudo)}
                   onClick={(e) => {
-                    if (!row.expandable) return;
-                    e.stopPropagation();
-                    toggle(row.element, !row.expanded);
+                    if (!isSelectableRow(row)) return;
+                    if (e.metaKey || e.ctrlKey) {
+                      picked.current = row.element;
+                      onSelect(row.element, { add: true });
+                    } else if (e.shiftKey) onSelect(row.element, { range: rangeTo(index) });
+                    else selectRow(row);
                   }}
                 >
-                  {row.expandable && <Icon name="chevron-down" />}
-                </span>
-                {/* Its swatch, a column down the tree, then how its code would tell it apart. */}
-                <ElementLabel row={row} />
-              </div>
-            ))}
+                  <span
+                    class="toggle"
+                    data-open={row.expanded || undefined}
+                    aria-hidden="true"
+                    onClick={(e) => {
+                      if (!row.expandable) return;
+                      e.stopPropagation();
+                      toggle(row.element, !row.expanded);
+                    }}
+                  >
+                    {row.expandable && <Icon name="chevron-down" />}
+                  </span>
+                  {/* Its swatch, a column down the tree, then how its code would tell it apart. */}
+                  <ElementLabel row={row} />
+                  <RowMarks mark={mark} />
+                </div>
+              );
+            })}
           </div>
         )}
         {/* Rows fade out at the list's top and bottom edges as they scroll, like

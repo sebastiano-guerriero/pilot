@@ -28,6 +28,11 @@
         gap: 6px;
         padding-right: 16px;
       }
+
+      /* A row's comment and job icons go into that room, 8px from the edge (the owner's call, 2026-12-22). */
+      & .row-marks {
+        margin-right: -8px;
+      }
     }
 
     /* The toolbar's menus (ContextMenu's hug): one item, as wide as it, in the toolbar's look

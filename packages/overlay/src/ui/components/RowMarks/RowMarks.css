@@ -1,0 +1,20 @@
+/* What's going on on an element, on its row (RowMarks.tsx): the corner's icons in the accent, at the swatch's size. */
+@scope (.row-marks) {
+  :scope {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--plt-color-accent);
+  }
+
+  .icon {
+    width: 10px;
+    height: 10px;
+  }
+
+  /* As on the element's corner (SelectionActions.css). */
+  .stuck {
+    color: var(--plt-color-red);
+  }
+}

@@ -597,6 +597,8 @@ export interface CommentMessage {
   skill?: string;
   /** What the designer mentioned with `@` (a token, a component, an element), picked from Pilot's list: exact, for the agent to use as is. */
   references?: CommentReference[];
+  /** The element's pseudo-element that was selected when the designer wrote it (its row in the DOM tree, its pill on). */
+  pseudo?: "before" | "after";
   /** The props the designer set on the instance, from the agent's `/props` list: where it's written, not in the component. */
   props?: { component: string; usedIn?: string; set: PropChange[] };
   /** pilot-variants: the version the edits sent with it are (`B · Brand halo`), picked from the agent's versions. */

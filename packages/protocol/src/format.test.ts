@@ -582,6 +582,12 @@ describe("formatPrompt", () => {
     expect(later).not.toContain("## The skill to use");
   });
 
+  it("a comment written with the element's ::before selected says so; one without says nothing of it", () => {
+    const comment = (pseudo?: "before") => formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target: changeSet.edits[0]!.target, breakpoints: [], thread: [{ from: "designer", text: "Softer", at: "", ...(pseudo ? { pseudo } : {}) }] } });
+    expect(comment("before")).toContain("The designer had the element's `::before` selected when writing it");
+    expect(comment()).not.toContain("::before");
+  });
+
   it("what the comment mentions with @: each as it reads in the comment, then what it is and where to find it", () => {
     const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
     const references = [

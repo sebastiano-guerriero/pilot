@@ -34,8 +34,9 @@ import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/Jo
 import { DomTree } from "./components/DomTree/DomTree.tsx";
 import { ContextMenu } from "./components/ContextMenu/ContextMenu.tsx";
 import { ElementLabel } from "./components/ElementLabel/ElementLabel.tsx";
-import { describe as describeRow, fillOf } from "../dom/domTree.ts";
-import { elementsAt } from "../dom/underPointer.ts";
+import { RowMarks, rowMarkText } from "./components/RowMarks/RowMarks.tsx";
+import { describe as describeRow, fillOf, pseudoElements } from "../dom/domTree.ts";
+import { type Layer, layersAt } from "../dom/underPointer.ts";
 import { actionsBox, type Busy, SelectionActions } from "./components/SelectionActions/SelectionActions.tsx";
 import { type CommentOutcome, CommentWidget, type Composer } from "./components/CommentWidget/CommentWidget.tsx";
 import { type MentionOption, mentionOptions } from "./components/CommentWidget/mentions.ts";
@@ -55,7 +56,7 @@ import { usePageZoomed } from "./usePageZoomed.ts";
 import { playSound } from "../sounds/output.ts";
 import { watchCues } from "../sounds/cues.ts";
 import { windowSize, zoomOf } from "../dom/zoom.ts";
-import { cornerMarks } from "./cornerMarks.ts";
+import { cornerMarks, rowMarks as rowMarksOf, stacked } from "./cornerMarks.ts";
 
 interface AppProps {
   /** Pilot's Shadow DOM host, so the picker can ignore events from Pilot's own UI. */
@@ -243,6 +244,12 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     setDomHover(element);
     setDomPseudo(pseudo ?? null);
   }, []);
+  // A row picked, in the DOM tree or the elements menu: its pseudo-element's pill on, the element's own row, neither's.
+  const pickPseudo = useCallback((pseudo: "::before" | "::after" | null) => {
+    const now = statesRef.current;
+    const next = pseudo ? withState(now, pseudo === "::before" ? "before" : "after") : now.filter((s) => s !== "before" && s !== "after");
+    if (!sameStates(now, next) || (pseudo && defaultStateRef.current)) setStates(next);
+  }, []);
   // In the DOM tree: Cmd/Ctrl+click adds a row's element (or takes it out), Shift+click selects a range of rows.
   const pickFromDom = useCallback((element: Element, how?: { add?: boolean; range?: readonly Element[]; pseudo?: "::before" | "::after" | null }) => {
     if (!isEditable(element)) return;
@@ -261,12 +268,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     else {
       selectOnly(element, "dom");
       // A ::before / ::after row: the element, with that pill on (one pseudo-element at a time, withState); its own row: neither.
-      const pseudo = how?.pseudo;
-      if (pseudo !== undefined) {
-        const now = statesRef.current;
-        const next = pseudo ? withState(now, pseudo === "::before" ? "before" : "after") : now.filter((s) => s !== "before" && s !== "after");
-        if (!sameStates(now, next) || (pseudo && defaultStateRef.current)) setStates(next);
-      }
+      if (how?.pseudo !== undefined) pickPseudo(how.pseudo);
     }
   }, []);
   useEffect(() => {
@@ -400,6 +402,14 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // element's outline.
   // A thread's icon waits while a loader is on its element, wiggling once it goes (cornerMarks).
   const { marks, waiting: waitingNow } = liveMarks(session);
+  // The same, on the elements' rows in the DOM tree and the elements menu.
+  const rowMarks = rowMarksOf({
+    marks,
+    threads: session?.threads ?? [],
+    threadElement: (thread) => session?.threadElement(thread),
+    isStuck,
+    changesOf: (job) => history.changes({ job: job.id }),
+  });
   // The threads to review, as the page shows them: not one whose icon waits behind a loader yet (it's counted when it
   // shows), so the toolbar's pill counts the icons there are.
   const toReview = (session?.attention ?? []).filter((thread) => !waitingNow.has(thread.id));
@@ -539,11 +549,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // The elements under the pointer, Cmd/Ctrl+right-click (Figma's Select layer menu, the owner's ask, 2026-12-21): all
   // of them, hidden ones too, the top one first; one picked is selected, as a click on it would. With Select off too
   // (the owner's call, 2026-12-22: the shortcut says it's for Pilot, as Option+D does): a pick turns Select on.
-  const [elementsMenu, setElementsMenu] = useState<{ x: number; y: number; elements: EditableElement[] } | null>(null);
+  const [elementsMenu, setElementsMenu] = useState<{ x: number; y: number; layers: Layer[] } | null>(null);
   const listElements = useCallback(
     (at: { x: number; y: number }) => {
-      const elements = elementsAt(at.x, at.y, host);
-      if (elements.length) setElementsMenu({ ...at, elements });
+      const layers = layersAt(at.x, at.y, host);
+      if (layers.length) setElementsMenu({ ...at, layers });
     },
     [host],
   );
@@ -553,10 +563,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   }, []);
   const hovered = useElementPicker(selecting && !hidden, host, onPick, { editing: editing?.host ?? null, onDoubleClick, onList: listElements });
   useElementsShortcut(!selecting && !hidden, host, listElements);
-  const pickFromList = (element: EditableElement) => {
+  const pickFromList = ({ element, pseudo }: Layer) => {
     setReading(false);
     if (!tool) setTool(lastPanel.current);
     onPick(element);
+    pickPseudo(pseudo ?? null);
   };
   const hoverRect = useElementRect(hovered !== selected?.element ? hovered : null);
   // While the selected element is being found again (it left the page, see
@@ -784,6 +795,9 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       session.sendOn([element, ...othersRef.current]);
       return "sent";
     }
+    // Its ::before or ::after selected: said with the comment, when the element draws one (the pill can stay on from another).
+    const pill = defaultStateRef.current ? null : pseudoPill(statesRef.current);
+    const pseudo = pill && pseudoElements(element).includes(pill) ? (pill === "::before" ? "before" : "after") : undefined;
     const attachments = files.length ? await session.uploadFiles(files, thumbnail) : [];
     if (!attachments) return { title: "The file couldn't be attached", detail: "Try again, or send it without the file" };
     // Props picked from the agent's `/props` list: set on this instance, where it's written.
@@ -791,7 +805,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     const setting = instance ? { component: instance.component, ...(instance.usedIn ? { usedIn: instance.usedIn } : {}), set: props } : undefined;
     // pilot-variants: a picture of the element as it is now goes with the job, for the agent to see.
     const picture = action === "variants" ? ((await session.pictureOf(element)) ?? undefined) : undefined;
-    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, picture, level);
+    session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, picture, level, pseudo);
     return "sent";
   };
   // How many of them there are, for the chip: on the selection and inside it (the history's changes re-render this).
@@ -882,9 +896,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           itself): their outline and their loader, until it's finished. And the ones with a
           comment. They go with the highlights while a change is looked at (clearView): on an
           element around the selected one, or as large, they look like the selection still there.
-          Hidden, not taken out: their loaders and the icon's wiggle would start over. */}
+          Icons on one spot (a card and a layer as large) cover each other: a loader over any comment, then
+          as the elements are stacked (stacked). Hidden, not taken out: their loaders and the icon's wiggle would start over. */}
       <div class="corner-marks" style={{ display: "contents", visibility: clearView ? "hidden" : undefined }}>
-        {[...marks].map(([element, { job, thread }]) =>
+        {stacked(marks).map(([element, { job, thread }]) =>
           element === selected?.element ? null : (
             <CornerMarks
               key={elementKey(element)}
@@ -1120,19 +1135,35 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           class="elements-menu"
           x={elementsMenu.x}
           y={elementsMenu.y}
-          items={elementsMenu.elements.map((element, i) => {
-            const row = describeRow(element);
-            const fill = fillOf(element);
+          items={elementsMenu.layers.map((layer, i, layers) => {
+            const { element, pseudo } = layer;
+            const own = describeRow(element);
+            const name = `${own.tag}${own.identifiers ?? ""}`;
+            // A pseudo-element with whose it is: in a flat list, nothing else says.
+            const row = pseudo ? { tag: pseudo, text: `of ${name}` } : own;
+            const fill = fillOf(element, pseudo);
+            const mark = pseudo ? rowMarks.get(element)?.pseudos?.[pseudo] : rowMarks.get(element);
+            // As in the DOM tree: with a pseudo-element's pill on, its row is the selected one, where it's listed.
+            const pill = pseudoPill(states);
+            const on = pill && layers.some((l) => l.element === element && l.pseudo === pill) ? pill : undefined;
             return {
               key: String(i),
-              label: `${row.tag}${row.identifiers ?? ""}`,
-              content: <ElementLabel row={{ ...row, ...(fill ? { fill } : {}) }} truncate />,
-              checked: element === selected?.element || others.includes(element),
-              onSelect: () => pickFromList(element),
+              label: `${pseudo ? `${pseudo} of ${name}` : name}${rowMarkText(mark)}`,
+              content: (
+                <>
+                  <ElementLabel row={{ ...row, ...(fill ? { fill } : {}) }} pseudo={!!pseudo} truncate />
+                  <RowMarks mark={mark} />
+                </>
+              ),
+              checked: element === selected?.element ? pseudo === on : !pseudo && others.includes(element),
+              onSelect: () => pickFromList(layer),
             };
           })}
           // Its element highlighted on the page, as a DOM tree row's is.
-          onActive={(i) => hoverInDom(i === null ? null : (elementsMenu.elements[i] ?? null))}
+          onActive={(i) => {
+            const layer = i === null ? undefined : elementsMenu.layers[i];
+            hoverInDom(layer?.element ?? null, layer?.pseudo);
+          }}
           onClose={closeElementsMenu}
         />
       )}
@@ -1141,6 +1172,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           selected={selected?.element ?? null}
           also={others}
           pseudo={pseudoPill(states)}
+          marks={rowMarks}
           watchEdits={(listener) => history.subscribe(listener)}
           onHover={hoverInDom}
           onSelect={pickFromDom}

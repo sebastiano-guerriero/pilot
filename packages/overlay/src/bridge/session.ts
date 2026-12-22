@@ -760,6 +760,8 @@ export class PilotSession {
     picture?: CommentAttachment,
     /** pilot-variants: how close to the design system. */
     level?: SystemLevel,
+    /** The element's pseudo-element selected while writing (CommentMessage.pseudo). */
+    pseudo?: "before" | "after",
   ): { thread: CommentThread; job: JobRecord | null; changeSet: ChangeSet; waiting: boolean } {
     let thread = this.threadFor(element);
     // The agent asked something here: this message is the answer, and goes with its job.
@@ -789,6 +791,8 @@ export class PilotSession {
     // A skill goes with a comment (an action is a task of its own instead).
     else if (skill) message.skill = skill;
     if (references.length) message.references = references;
+    // An action is about the whole element; several selected, about them.
+    if (pseudo && !action && !thread.others) message.pseudo = pseudo;
     if (picture && action === "variants") message.picture = picture;
     if (level && action === "variants") message.level = level;
     // With an action or a skill, they go first, as a job of their own (see postComment).
@@ -837,7 +841,7 @@ export class PilotSession {
   private commentSet(element: Element, messages: ThreadMessage[], others: Element[], id?: string, session?: AgentSession): ChangeSet {
     // Attachments go by id (the hub adds where it saved them); their previews stay here. A message that only says
     // which edits went (before an agent's question about them, see ask) isn't said: the agent had those edits.
-    const thread = messages.filter((m) => !onlyEdits(m)).map(({ from, text, at, attachments, action, skill, references, props, stopped, version, newValues }) => ({
+    const thread = messages.filter((m) => !onlyEdits(m)).map(({ from, text, at, attachments, action, skill, references, pseudo, props, stopped, version, newValues }) => ({
       from,
       // Pilot's note, not the agent's words: what it means for the work.
       text: stopped ? STOPPED_FOR_AGENT : text,
@@ -846,6 +850,7 @@ export class PilotSession {
       ...(action ? { action } : {}),
       ...(skill ? { skill } : {}),
       ...(references?.length ? { references } : {}),
+      ...(pseudo ? { pseudo } : {}),
       ...(props ? { props } : {}),
       ...(version ? { version } : {}),
       ...(newValues ? { newValues } : {}),
