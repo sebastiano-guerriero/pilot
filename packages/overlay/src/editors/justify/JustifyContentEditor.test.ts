@@ -75,11 +75,19 @@ describe("justify-content", () => {
     expect(trigger().querySelector(".option-icon svg")).not.toBeNull();
   });
 
-  it("a value set some other way shows, without an icon", () => {
-    element.style.justifyContent = "flex-start";
-    mount();
-    expect(trigger().querySelector(".value")?.textContent).toBe("flex-start");
-    expect(trigger().querySelector(".option-icon svg")).toBeNull();
+  it("a value set some other way shows as written, with the icon of the place it stands for", () => {
+    const shown = (value: string) => {
+      render(null, container);
+      element.style.justifyContent = value;
+      mount();
+      expect(trigger().querySelector(".value")?.textContent).toBe(value);
+      return trigger().querySelector(".option-icon svg")?.outerHTML;
+    };
+    expect(shown("flex-end")).toBe(shown("end"));
+    expect(shown("flex-start")).toBe(shown("start"));
+    expect(shown("end")).not.toBe(shown("start"));
+    // none for one that stands for no place offered
+    expect(shown("normal")).toBeUndefined();
   });
 
   it("Tailwind's justify-* utilities find it", () => {

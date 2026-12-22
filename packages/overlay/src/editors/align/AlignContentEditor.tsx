@@ -1,5 +1,6 @@
 import { ALIGN_CONTENT_VALUES } from "../../css/properties.ts";
 import { keywordEditor } from "../keyword/KeywordEditor.tsx";
+import { ALONG_ROW, DOWN_COLUMN, FLEX_FLOW, flexIcons } from "./flexIcons.ts";
 
 /**
  * align-content, as a select with an icon per value: where the lines (a
@@ -11,16 +12,8 @@ export const alignContentEditor = keywordEditor({
   property: "align-content",
   label: "Align content",
   options: ALIGN_CONTENT_VALUES,
-  icons: {
-    "": "layout-empty",
-    start: "align-content-start",
-    end: "align-content-end",
-    center: "align-content-center",
-    "space-between": "align-content-between",
-    "space-around": "align-content-around",
-    "space-evenly": "align-content-evenly",
-    stretch: "align-content-stretch",
-  },
+  icons: flexIcons({ axis: "cross", row: DOWN_COLUMN, column: ALONG_ROW }),
+  follows: FLEX_FLOW,
   // Tailwind's content-* utilities.
   aliases: [
     "content-start",

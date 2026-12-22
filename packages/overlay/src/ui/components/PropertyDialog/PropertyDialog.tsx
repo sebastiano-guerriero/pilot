@@ -1,13 +1,14 @@
 import { actionsBox } from "../SelectionActions/SelectionActions.tsx";
 import { isModifierQuery } from "../../../search/modifiers.ts";
 import { usedModifiers } from "../../../search/used.ts";
-import { type ElementState, type WidthRange, isPseudoElement } from "@pilot/protocol";
+import { type ElementState, type WidthRange, isColorScheme, isPseudoElement } from "@pilot/protocol";
 import { defaultStates } from "../../../edits/states.ts";
 import { Component, type ComponentChildren, Fragment } from "preact";
 import { type Declared, conditionValue, declaredValue, isFromReset } from "../../../dom/declared.ts";
 import { type Condition, conditionKey } from "../../../edits/condition.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import type { BoxArea } from "../../../dom/boxModel.ts";
+import { layoutParent } from "../../../dom/layoutParent.ts";
 import type { EditableElement } from "../../../dom/target.ts";
 import { type ImageAttribute, attributeOf, attributeValue, isImage, storedPageAttribute } from "../../../dom/attributes.ts";
 import { type Span, type WidthKey, applyChange, hasWidthRules, keyFor, mixedReach, pageValueAt, spansOf } from "../../../edits/reach.ts";
@@ -15,7 +16,7 @@ import { type WidthChip, clickWidth, partialWidth, sameChip, takeWidths, widthTo
 import { EditHistory, type RecordedChange, longhandsOf } from "../../../edits/history.ts";
 import { editors as allEditors, matchEditors } from "../../../editors/registry.ts";
 import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
-import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
+import { type FocusRequest, followedBy, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
 import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { focusablesIn } from "../../focusable.ts";
 import { claimsFocus } from "../../panelFocus.ts";
@@ -1107,6 +1108,56 @@ function fieldValues(
   );
 }
 
+/** The element that lays out what's edited: its parent, or, for its ::before and ::after, the element itself. */
+function containerOf(element: EditableElement, states?: readonly ElementState[]): EditableElement | null {
+  return states?.some(isPseudoElement) ? element : (layoutParent(element) as EditableElement | null);
+}
+
+/**
+ * What applies to the element for `properties` an editor only follows: as its
+ * field would show it, else, where the picked state, condition or breakpoint
+ * sets none, what applies without them (a hovered flex column is still a
+ * column). A color scheme and a pseudo-element are kept as long as they can
+ * be: `::before` is another box, never read as the element.
+ */
+function followedValues(
+  element: EditableElement,
+  properties: string[],
+  history: EditHistory,
+  states: readonly ElementState[] | undefined,
+  widths: WidthChip | null | undefined,
+  width: number,
+  condition?: Condition | null,
+): Record<string, string> {
+  const kept = states?.filter((s) => isColorScheme(s) || isPseudoElement(s));
+  const pseudo = states?.filter(isPseudoElement);
+  const base = widths ? {} : widths;
+  const reads: Array<[readonly ElementState[] | undefined, WidthChip | null | undefined, (Condition | null)?]> = [
+    [states, widths, condition],
+    [states, widths],
+    [kept, widths],
+    [pseudo, widths],
+    [pseudo, base],
+  ];
+  const out: Record<string, string> = {};
+  const done = new Set<string>();
+  let left = properties;
+  for (const [s, w, c] of reads) {
+    const key = JSON.stringify([s ?? [], w ?? null, c ? conditionKey(c) : null]);
+    if (!left.length || done.has(key)) continue;
+    done.add(key);
+    Object.assign(out, fieldValues(element, left, history, s, w, width, c));
+    left = left.filter((p) => !out[p]);
+  }
+  return out;
+}
+
+/** What the same properties read on several elements: each one's value, or "" where they differ. */
+function shared(values: Array<Record<string, string>>): Record<string, string> {
+  const [first = {}, ...rest] = values;
+  return Object.fromEntries(Object.entries(first).map(([p, v]) => [p, rest.every((r) => r[p] === v) ? v : ""]));
+}
+
 /** A property's page value, and the widths Pilot's own is read at (the history's key). */
 interface PageValue {
   declared: Declared | null;
@@ -1282,8 +1333,11 @@ export function signatureOf({
   others = [],
   changes,
 }: Pick<EditorRowProps, "editor" | "element" | "others" | "changes">): string {
-  const elements = [element, ...others];
-  const properties = propertiesOf(editor);
+  const selected = [element, ...others];
+  // What it follows on the parents counts there (align-self's icons).
+  const { followsParent } = editor;
+  const elements = followsParent ? [...selected, ...selected.map((e) => layoutParent(e) as EditableElement | null).filter((e) => !!e)] : selected;
+  const properties = [...propertiesOf(editor), ...followedBy(editor), ...(followsParent ?? [])];
   const related = (property: string) =>
     properties.some((p) => p === property || longhandsOf(property).includes(p) || longhandsOf(p).includes(property));
   return changes
@@ -1381,12 +1435,28 @@ function MatchedEditor({
     if (before.width === width || before.values === shownKey) return;
     onResized?.(properties.filter((p) => before.declared[p] !== declared[p]));
   }, [width, shownKey]);
+  // What it only follows (the alignment icons, flex-direction), on the elements and on their parents.
+  const follows = followedBy(editor);
+  const followed = follows.length ? shared(all.map((el) => followedValues(el, follows, history, states, widths, width, condition))) : undefined;
+  const { followsParent } = editor;
+  const followedParent = followsParent
+    ? shared(
+        all.map((el) => {
+          const container = containerOf(el, states);
+          // The element's hover isn't its parent's: only the color scheme is both's.
+          const theirs = states?.filter(container === el ? (s) => !isPseudoElement(s) : isColorScheme);
+          return container ? followedValues(container, followsParent, history, theirs, widths, width) : {};
+        }),
+      )
+    : undefined;
   const Editor = editor.component;
   return (
     <Editor
       element={element}
       values={values}
       declared={declared}
+      followed={followed}
+      followedParent={followedParent}
       page={page}
       own={own}
       mixed={mixed}

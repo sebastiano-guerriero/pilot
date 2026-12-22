@@ -10,12 +10,29 @@ interface KeywordOptions {
   options: readonly string[];
   /**
    * The icon variant: an icon per value, and for "" (nothing set). A value
-   * without one (set some other way) shows no icon.
+   * that isn't offered shows the icon of the one it stands for (SAME_AS),
+   * else none (`normal`). A function, when they depend on the element's
+   * other values (`follows`: a flex column's alignments).
    */
-  icons?: Record<string, IconName>;
+  icons?: Record<string, IconName> | ((props: PropertyEditorProps) => Record<string, IconName>);
   /** The row's label, when it isn't the property's name (overscroll-behavior → overscroll). */
   name?: string;
 }
+
+/**
+ * Other names for a place that's offered: projects' CSS says `flex-end` as
+ * often as `end`. Shown as written, with that place's icon, unless the icons
+ * have one for it (a reversed flex row's: align/flexIcons.ts).
+ */
+const SAME_AS: Record<string, string> = {
+  "flex-start": "start",
+  "self-start": "start",
+  left: "start",
+  "flex-end": "end",
+  "self-end": "end",
+  right: "end",
+  "first baseline": "baseline",
+};
 
 /**
  * A one-value editor for a keyword property (justify-content, align-items…):
@@ -36,7 +53,7 @@ export function KeywordEditor({
   useLayoutEffect(() => {
     if (focusRequest) ref.current?.focus();
   }, [focusRequest]);
-  const { icons } = config;
+  const icons = typeof config.icons === "function" ? config.icons(props) : config.icons;
   const name = config.name ?? property;
   return (
     <PropertyRow label={name}>
@@ -49,7 +66,7 @@ export function KeywordEditor({
         iconFor={
           icons
             ? (v) => {
-                const name = icons[v];
+                const name = icons[v] ?? (SAME_AS[v] ? icons[SAME_AS[v]] : undefined);
                 return name ? <Icon name={name} /> : null;
               }
             : undefined
@@ -68,6 +85,8 @@ export function keywordEditor(
     label: string;
     aliases?: string[];
     family?: string;
+    follows?: string[];
+    followsParent?: string[];
   } & KeywordOptions,
 ): PropertyEditor {
   const { property, options, icons, name, ...rest } = definition;

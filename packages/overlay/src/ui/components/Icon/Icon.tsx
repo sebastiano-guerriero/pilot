@@ -1333,6 +1333,11 @@ export const ICONS = {
   "justify-around": justify([2, 8]),
   // Equal space before, between and after: 8px free, a third each.
   "justify-evenly": justify([8 / 3, 2 + (2 * 8) / 3]),
+  // Derived: align-content's stretch turned a quarter (its lines in a flex column).
+  "justify-stretch": rounded([
+    { x: 0, y: 5, w: 5.5 },
+    { x: 6.5, y: 5, w: 5.5 },
+  ]),
   // align-items: the designed icons, a short and a tall item.
   "align-start": align(0, 0),
   "align-center": align(5, 4),

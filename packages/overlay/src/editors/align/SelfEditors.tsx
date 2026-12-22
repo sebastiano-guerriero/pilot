@@ -1,25 +1,20 @@
 import { ALIGN_SELF_VALUES, JUSTIFY_SELF_VALUES } from "../../css/properties.ts";
 import { keywordEditor } from "../keyword/KeywordEditor.tsx";
+import { FLEX_FLOW, flexIcons, SELF_IN_COLUMN, SELF_IN_ROW } from "./flexIcons.ts";
 
 /**
  * align-self and justify-self: where one item sits in its own area, over
  * its parent's align-items / justify-items. Selects with an icon per value;
- * auto (follow the parent) is the centered one, dimmed. justify-self only
- * works in a grid.
+ * auto (follow the parent) is the centered one, dimmed. In a flex column,
+ * align-self moves the item left and right, and its icons say so.
+ * justify-self only works in a grid.
  */
 export const alignSelfEditor = keywordEditor({
   property: "align-self",
   label: "Align self",
   options: ALIGN_SELF_VALUES,
-  icons: {
-    "": "layout-empty",
-    auto: "align-self-auto",
-    start: "align-self-start",
-    center: "align-self-center",
-    end: "align-self-end",
-    stretch: "align-self-stretch",
-    baseline: "align-baseline",
-  },
+  icons: flexIcons({ axis: "cross", of: "parent", row: SELF_IN_ROW, column: SELF_IN_COLUMN }),
+  followsParent: FLEX_FLOW,
   // Tailwind's self-* utilities.
   aliases: ["self-auto", "self-start", "self-center", "self-end", "self-stretch", "self-baseline"],
 });

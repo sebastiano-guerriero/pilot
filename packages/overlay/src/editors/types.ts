@@ -64,6 +64,15 @@ export interface PropertyEditor {
    */
   reads?: string[];
   /**
+   * Properties its look depends on, only shown by it: it gets their values
+   * in `followed`, and nothing else counts them as its own (not copied,
+   * cleared, searched nor marked at its row, as `reads` are). The alignment
+   * selects' icons follow flex-direction.
+   */
+  follows?: string[];
+  /** As `follows`, for the element that lays this one out (its parent): `followedParent`. align-self's icons. */
+  followsParent?: string[];
+  /**
    * Only for some elements: an image's own (src, alt) for an `<img>`. Elsewhere it isn't listed or found by
    * the search. None: every element.
    */
@@ -74,6 +83,11 @@ export interface PropertyEditor {
 /** Every property an editor reads: its own, its `reads`, then its embedded editors'. */
 export function propertiesOf(editor: PropertyEditor): string[] {
   return [...editor.properties, ...(editor.reads ?? []), ...(editor.embeds ?? []).flatMap(propertiesOf)];
+}
+
+/** Every property an editor's look follows (`follows`), its embedded editors' too. */
+export function followedBy(editor: PropertyEditor): string[] {
+  return [...new Set([...(editor.follows ?? []), ...(editor.embeds ?? []).flatMap(followedBy)])];
 }
 
 export interface PropertyEditorProps {
@@ -99,6 +113,14 @@ export interface PropertyEditorProps {
    * shorthand gives isn't one set on its own). Read it with `pageOf()`.
    */
   page?: Record<string, string>;
+  /**
+   * The editor's `follows`: what applies to the element, Pilot's changes too.
+   * Unlike `declared`, never empty because a state or a breakpoint is picked
+   * that sets none: a hovered column is still a column.
+   */
+  followed?: Record<string, string>;
+  /** The same for its `followsParent`, on the element that lays this one out. */
+  followedParent?: Record<string, string>;
   /** The properties Pilot sets itself (a value of its own, not one its shorthand gives). Read it with `isOwn()`. */
   own?: ReadonlySet<string>;
   /**
