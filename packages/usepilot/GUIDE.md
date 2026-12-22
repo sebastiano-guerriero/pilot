@@ -1,6 +1,6 @@
 # Pilot guide
 
-How to use Pilot, task by task. This guide is for **usepilot 0.35.1**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
+How to use Pilot, task by task. This guide is for **usepilot 0.36.0**: it ships with Pilot, so the copy in your project (`node_modules/usepilot/GUIDE.md`, or `npx usepilot guide`) always matches the version you have.
 
 **Agents:** when someone asks how to do something with Pilot, answer from this file. If it isn't here, Pilot doesn't do it yet: say so rather than guessing.
 
@@ -198,6 +198,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 ## Comments
 
 - **Select** an element (Shift+click for several), go to the **Chat** tab (Option+C), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept, and comes back as you left it, an open `@` or `/` list included).
+- **About a `::before` or `::after`:** select it first (its row in the [DOM tree](#the-dom-tree), or in Cmd+right-click's list), then write in **Chat**: the agent is told which one you had selected.
 - **Attach** images, text files or PDFs with the attach button, or drop them on the box.
 - **Unsent edits go along:** edits you made on those elements, or on what's inside them, show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. Send with nothing typed sends just those edits, as the toolbar's Send would, and leaves your other edits for the toolbar; a version picked from the agent's (**pilot-variants**) goes in the thread instead, named. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
 - **Pilot reviews what you ask the agent to make:** when your comment has words, Pilot looks at the result on the page. If the agent left a careless mistake (lines too long to read, a heading with one word on its last line, edges almost aligned, a heading that doesn't stand out, too many font sizes, text against its box's edge, low contrast), Pilot sends it back once to fix, before the job finishes, with a picture of the result as your page shows it. When the agent made something new and didn't look at it during its work (below), it also looks at that picture once, as a designer would, even when Pilot found nothing wrong, and Pilot checks that the new part doesn't spill out at a phone width or your site's breakpoints. Its second reply in the thread says what it fixed, or what it kept on purpose and why. Only what the agent added: your own edits are never sent back. Edits sent on their own aren't reviewed, so they stay fast.
