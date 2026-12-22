@@ -44,6 +44,8 @@ Then style any element:
 
 The settings are registered with their types, so they transition like any CSS property: `.card { transition: --glass-highlight 0.3s, --glass-angle 0.6s; } .card:hover { --glass-highlight: 1; --glass-angle: 120deg; }`. `--glass` itself switches at once.
 
+The glass takes the element's corners: `border-radius`, each corner its own, and `corner-shape` where the browser has it (Chrome).
+
 Set them in any rule, for any width or state; the glass follows. `--glass: none` (or no `--glass`) and the element is as it was.
 
 Made for [Pilot](https://www.npmjs.com/package/usepilot), which sets these variables from its Glass editor; it works on its own too.

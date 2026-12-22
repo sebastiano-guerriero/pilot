@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Glass: corners and bend</title>
+    <style>
+      body { margin: 0; height: 1180px; background: linear-gradient(#264, #247); font: 11px ui-monospace, monospace; color: #fff; }
+      .dots { position: absolute; inset: 0 0 auto; height: 590px; background: radial-gradient(circle at 8px 8px, #9d8 2px, transparent 2.5px) 0 0 / 16px 16px; }
+      .stripes { position: absolute; inset: 590px 0 0; background: #fff; overflow: hidden; }
+      .stripes i { position: absolute; top: 0; bottom: 0; width: 4px; background: #000; }
+      .glass { position: absolute; border-radius: 44px; --glass: liquid; }
+      .corner { width: 130px; height: 150px; background: rgb(255 60 60 / 0.18); --glass-depth: 24px; --glass-highlight: 1; --glass-backlight: 1; --glass-stroke: 2px; --glass-angle: 45deg; }
+      .corner span { position: absolute; top: 154px; left: 0; white-space: nowrap; }
+      .bend { left: 100px; top: 660px; width: 400px; height: 450px; border-radius: 26px; --glass-refraction: 150px; --glass-depth: 172px; --glass-highlight: 0; --glass-backlight: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- Above, the corners: the rim's light and the tint must follow each shape (Chrome; round elsewhere), the last
+         two with a radius or a shape of their own per corner. Below, the bend: the stripes crossing the glass from top
+         to bottom must stay upright (on a wide-gamut screen they leaned, in Chrome). -->
+    <div class="dots"></div>
+    <div class="stripes"></div>
+    <script>
+      const shapes = ['round', 'superellipse(1.33)', 'squircle', 'superellipse(4)', 'square', 'bevel', 'superellipse(0.5)', 'scoop', 'superellipse(-2)', 'notch', '60px 0 20px 40px', 'squircle bevel scoop round'];
+      shapes.forEach((shape, i) => {
+        const glass = document.createElement('div');
+        glass.className = 'glass corner';
+        glass.style.cssText = `left: ${15 + (i % 4) * 146}px; top: ${15 + Math.floor(i / 4) * 190}px`;
+        if (shape.includes('px')) glass.style.borderRadius = shape;
+        else glass.style.setProperty('corner-shape', shape);
+        glass.innerHTML = `<span>${shape}</span>`;
+        document.body.append(glass);
+      });
+      for (let x = 0; x < 2000; x += 40) {
+        const stripe = document.createElement('i');
+        stripe.style.left = `${x}px`;
+        document.querySelector('.stripes').append(stripe);
+      }
+      const bend = document.createElement('div');
+      bend.className = 'glass bend';
+      document.body.append(bend);
+    </script>
+    <script src="glass/glass.js"></script>
+  </body>
+</html>

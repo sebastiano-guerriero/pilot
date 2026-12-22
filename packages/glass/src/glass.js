@@ -71,7 +71,7 @@
 
   const BASE_CSS = `
 :where([${HOST}]) { position: relative; isolation: isolate; }
-.glass-layer, .glass-tint { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+.glass-layer, .glass-tint { position: absolute; inset: 0; z-index: -1; border-radius: inherit; corner-shape: inherit; pointer-events: none; }
 /* The window reaches past the glass, and a glass near the edge of a box that scrolls made it scroll sideways.
    Layout containment has what reaches out count as drawn, not as content to scroll to (Chrome, Safari), and
    clips nothing: Safari feeds a filter only what a clip shows (an overflow clip here darkened the rim).
@@ -113,8 +113,16 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   //
   // Red and green: where each pixel takes its color from, 128 being right here. Blue: the light, a thin
   // line just inside the edge, brightest where the edge faces the light (and the opposite edge).
-
-  const mapCanvas = document.createElement('canvas');
+  //
+  // They're numbers, but a color to Chrome, which turns the map into the screen's own colors before it bends by it:
+  // on a wide-gamut screen (P3, a Mac's) a strong green gained red, and what bent up or down leaned sideways too.
+  // There the map is written in the screen's colors (a P3 canvas), and nothing's left to turn. (In grey, an image
+  // for each of the three, Chrome still leaned: it's the bend itself that turns the map, once red and green are
+  // back together.) Safari and Firefox take the map as it is.
+  const wideScreen = BLINK ? window.matchMedia('(color-gamut: p3)') : null;
+  /** The colors the map is written in: the screen's. */
+  const mapSpace = () => (wideScreen?.matches ? 'display-p3' : 'srgb');
+  const mapCanvases = {};
   const MAX_MAP = 1024;
   /** The map's pixels per px of the glass, at most: a screen's 2, times a zoom. */
   const MAX_DENSITY = 8;
@@ -189,10 +197,146 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   /** This frame's maps so far, in ms. */
   let mapSpent = 0;
 
+  // ── The corners ────────────────────────────────────────────────────────────────────────────────────
+  // Each has its radius and its shape (`corner-shape`, Chrome only for now): the number of its superellipse, 1
+  // round, 2 a squircle, 0 a bevel, below 0 cut in, from which every keyword comes.
+  const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+  const CORNER_SHAPES = { round: 1, squircle: 2, square: Infinity, bevel: 0, scoop: -1, notch: -Infinity };
+  /** From here on a corner is as good as square (or, below 0, a notch). */
+  const SQUARE = 7;
+
+  /** A corner's shape as CSS computes it (`superellipse(1.33)`, a keyword), as its number; round without one. */
+  function cornerShape(value) {
+    const text = String(value ?? '').trim();
+    if (text in CORNER_SHAPES) return CORNER_SHAPES[text];
+    const inner = text.match(/^superellipse\((.+)\)$/)?.[1].trim();
+    if (inner === undefined) return 1;
+    if (/^[+-]?infinity$/i.test(inner)) return inner.startsWith('-') ? -Infinity : Infinity;
+    const number = parseFloat(inner);
+    return Number.isNaN(number) ? 1 : number;
+  }
+
+  /**
+   * The glass's corners, clockwise from the top left: radii in px (a percentage is of the glass's size, `50%` on a
+   * circle), all smaller by the same share when two don't fit on a side, as CSS does.
+   */
+  function cornersOf(style, width, height) {
+    const corners = CORNERS.map((name) => {
+      const first = style.getPropertyValue(`border-${name}-radius`).trim().split(/\s+/)[0];
+      const number = parseFloat(first) || 0;
+      const shape = cornerShape(style.getPropertyValue(`corner-${name}-shape`));
+      return { radius: first.endsWith('%') ? (number / 100) * Math.min(width, height) : number, shape };
+    });
+    const [a, b, c, d] = corners.map((corner) => corner.radius);
+    const fit = Math.min(1, width / (a + b || 1), height / (b + c || 1), width / (c + d || 1), height / (d + a || 1));
+    return corners.map((corner) => ({ radius: corner.radius * fit, shape: corner.shape }));
+  }
+
+  /**
+   * A corner that isn't round, as a line of points with the way out at each, from its side to its top: measured
+   * from `radius` in on both sides (a round corner's center), outward.
+   */
+  function cornerLine(radius, shape) {
+    const steps = 48;
+    const inward = shape < 0;
+    const power = 2 ** Math.min(SQUARE, Math.abs(shape));
+    const points = [];
+    for (let i = 0; i <= steps; i++) {
+      const turn = (i / steps) * (Math.PI / 2);
+      const x = i === steps ? 0 : Math.cos(turn) ** (2 / power);
+      const y = i === 0 ? 0 : Math.sin(turn) ** (2 / power);
+      const nx = x ** (power - 1);
+      const ny = y ** (power - 1);
+      const length = Math.hypot(nx, ny) || 1;
+      points.push({ x: radius * (inward ? 1 - x : x), y: radius * (inward ? 1 - y : y), nx: nx / length, ny: ny / length });
+    }
+    return points;
+  }
+
+  /**
+   * How far in from the edge a point is, and the way out from it, near one corner: `ax`, `ay` from the glass's
+   * middle toward that corner, `hw`, `hh` its half sizes. Written into `out`, called for every pixel of the map.
+   */
+  function edgeNear(corner, hw, hh, reach) {
+    const { shape } = corner;
+    const r = shape >= SQUARE ? 0 : corner.radius;
+    if (r === 0 || shape === 1) {
+      return (ax, ay, out) => {
+        const qx = ax - hw + r;
+        const qy = ay - hh + r;
+        out.nx = 0;
+        out.ny = 0;
+        if (qx > 0 && qy > 0) {
+          const d = Math.hypot(qx, qy);
+          out.inside = r - d;
+          out.nx = qx / d;
+          out.ny = qy / d;
+        } else {
+          out.inside = -(Math.max(qx, qy) - r);
+          if (qx > qy) out.nx = 1;
+          else out.ny = 1;
+        }
+      };
+    }
+    const line = cornerLine(r, shape);
+    const power = 2 ** Math.min(SQUARE, Math.abs(shape));
+    const beyond = (x, y) => (shape < 0 ? (1 - x) ** power + (1 - y) ** power < 1 : x ** power + y ** power > 1);
+    return (ax, ay, out) => {
+      const qx = ax - hw + r;
+      const qy = ay - hh + r;
+      // the straight sides, each as far as the corner starts
+      const side = qy <= 0 ? hw - ax : Infinity;
+      const top = qx <= 0 ? hh - ay : Infinity;
+      out.inside = Math.min(side, top);
+      out.nx = side < top ? 1 : 0;
+      out.ny = side < top ? 0 : 1;
+      // the corner's line, unless a side is nearer (one that bulges out is nearest only from its own square)
+      const within = qx > 0 && qy > 0;
+      if (!within && (shape >= 1 || Math.hypot(Math.max(0, -qx), Math.max(0, -qy)) >= Math.min(out.inside, reach))) return;
+      let best = within ? Infinity : out.inside * out.inside;
+      let at = -1;
+      let share = 0;
+      for (let i = 0; i < line.length - 1; i++) {
+        const from = line[i];
+        const dx = line[i + 1].x - from.x;
+        const dy = line[i + 1].y - from.y;
+        const t = Math.max(0, Math.min(1, ((qx - from.x) * dx + (qy - from.y) * dy) / (dx * dx + dy * dy || 1)));
+        const ex = from.x + t * dx - qx;
+        const ey = from.y + t * dy - qy;
+        const d = ex * ex + ey * ey;
+        if (d < best) {
+          best = d;
+          at = i;
+          share = t;
+        }
+      }
+      if (at < 0) return;
+      const from = line[at];
+      const to = line[at + 1];
+      const distance = Math.sqrt(best);
+      const outside = within && beyond(qx / r, qy / r);
+      out.inside = outside ? -distance : distance;
+      if (!outside && distance > 0.5 && (share === 0 || share === 1)) {
+        // nearest a point of the line (a corner cut in): straight at it
+        const point = share ? to : from;
+        out.nx = (point.x - qx) / distance;
+        out.ny = (point.y - qy) / distance;
+        return;
+      }
+      // the way out, turning along the line, not in steps
+      const nx = from.nx + share * (to.nx - from.nx);
+      const ny = from.ny + share * (to.ny - from.ny);
+      const length = Math.hypot(nx, ny) || 1;
+      out.nx = nx / length;
+      out.ny = ny / length;
+    };
+  }
+
   /**
    * The lens map, at the screen's pixel density: the rim's bend (red, green) and its light and shade (blue, above 128
-   * and below it). One corner is worked out, the other three mirror it. (Grey around it, drawn in, made Chrome
-   * slower: it draws the image again every frame, and that was the whole region instead of the glass.)
+   * and below it), as an image. Four corners alike: one is worked out, the other three mirror it. (Grey around it, drawn
+   * in, made Chrome slower: it draws the image again every frame, and that was the whole region instead of the
+   * glass.)
    */
   function makeMap(width, height, o) {
     // as many map pixels as the screen shows of the glass: its own px times the screen's density and the
@@ -202,17 +346,19 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     const fit = Math.min(density, MAX_MAP / Math.max(width, height));
     const mw = Math.max(2, Math.round(width * fit));
     const mh = Math.max(2, Math.round(height * fit));
-    mapCanvas.width = mw;
-    mapCanvas.height = mh;
+    const canvas = (mapCanvases[o.space] ??= document.createElement('canvas'));
+    // Chrome: a px of grey (no bend) around it, for the last smoothing to blend the edge with (filterMarkup)
+    const margin = BLINK ? Math.ceil(mw / width) : 0;
+    const across = mw + 2 * margin;
+    canvas.width = across;
+    canvas.height = mh + 2 * margin;
     // read back as a PNG each time: kept in memory (Chrome's canvas on the GPU took 4 to 14 ms to read and
     // encode a card's map, 0.6 ms so; an angle transitioned redrew it at a few frames a second)
-    const ctx = mapCanvas.getContext('2d', { willReadFrequently: true });
-    const image = ctx.createImageData(mw, mh);
-    const data = image.data;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true, colorSpace: o.space });
+    const image = ctx.createImageData(canvas.width, canvas.height);
 
     const hw = width / 2;
     const hh = height / 2;
-    const r = Math.max(0, Math.min(o.radius, hw, hh));
     const depth = Math.max(0.5, Math.min(o.depth, hw, hh));
     // the way to the light, on screen (y down): the angle as CSS counts one (rotate, linear-gradient), 0deg
     // up and clockwise, so 90deg is light from the right (counted from the right and the other way round,
@@ -227,71 +373,64 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     // a map pixel's size, in the element's px: the line's inner edge is smoothed over one
     const pixel = width / mw;
 
-    const put = (x, y, red, green, blue) => {
-      const i = (y * mw + x) * 4;
-      data[i] = red;
-      data[i + 1] = green;
-      data[i + 2] = blue;
-      data[i + 3] = 255;
-    };
+    const pixels = new Uint32Array(image.data.buffer);
+    // grey: no bend and no light, all of the middle
+    pixels.fill(0xff808080);
 
-    for (let y = 0; y < qh; y++) {
-      const ay = hh - ((y + 0.5) / mh) * height; // from the middle, toward the top edge
-      for (let x = 0; x < qw; x++) {
-        const ax = hw - ((x + 0.5) / mw) * width; // from the middle, toward the left edge
-        const x2 = mw - 1 - x;
-        const y2 = mh - 1 - y;
-        // how far in from the edge, and the way out (the rounded box's normal)
-        const qx = ax - hw + r;
-        const qy = ay - hh + r;
-        let nx = 0;
-        let ny = 0;
-        let inside;
-        if (qx > 0 && qy > 0) {
-          const d = Math.hypot(qx, qy);
-          inside = r - d;
-          nx = qx / d;
-          ny = qy / d;
-        } else {
-          inside = -(Math.max(qx, qy) - r);
-          if (qx > qy) nx = 1;
-          else ny = 1;
+    // the corners alike: one, for all four quarters; else each for its own (left or right, top or bottom)
+    const quarters = [{ sx: -1, sy: -1 }, { sx: 1, sy: -1 }, { sx: 1, sy: 1 }, { sx: -1, sy: 1 }];
+    const { highlight, backlight, shadow } = o;
+    const alike = o.corners.every((c) => c.radius === o.corners[0].radius && c.shape === o.corners[0].shape);
+    const parts = alike ? [{ corner: o.corners[0], quarters }] : o.corners.map((corner, i) => ({ corner, quarters: [quarters[i]] }));
+    const edge = { inside: 0, nx: 0, ny: 0 };
+
+    for (const { corner, quarters: sides } of parts) {
+      const reach = Math.max(depth, line + pixel);
+      const edgeAt = edgeNear(corner, hw, hh, reach);
+      const { radius } = corner;
+      for (let y = 0; y < qh; y++) {
+        const ay = hh - ((y + 0.5) / mh) * height; // from the middle, toward the corner's top (or bottom) edge
+        for (let x = 0; x < qw; x++) {
+          const ax = hw - ((x + 0.5) / mw) * width; // from the middle, toward its left (or right) edge
+          // far from the sides and the corner, as most of a large glass is: nothing
+          if (hw - ax >= reach + radius && hh - ay >= reach + radius) break;
+          // how far in from the edge, and the way out
+          edgeAt(ax, ay, edge);
+          const nx = edge.nx;
+          const ny = edge.ny;
+          // just outside the edge, the edge's bend: the browser blends neighbouring pixels of the map, and a
+          // blend of the edge's bend with none lands anywhere in between (dots along the edge)
+          const inside = edge.inside <= 0 ? 0.01 : edge.inside;
+          if (inside >= depth && inside - pixel / 2 >= line) continue;
+          const bend = inside < depth ? bends[Math.min(SAMPLES - 1, Math.floor((inside / depth) * SAMPLES))] : 0;
+          // toward the middle: the left and top take from the right and below, higher values
+          const dx = Math.round(127 * nx * bend);
+          const dy = Math.round(127 * ny * bend);
+          // the light: a line `line` wide from the edge, as bright across all of it (a sharp line at any width:
+          // brightest halfway and fading to its sides, a 2px line looked blurred), its inner edge smoothed over a
+          // pixel; as strong as the edge faces the light, at the `highlight`'s strength, the far edge at the
+          // `backlight`'s (light that crossed the glass and bounced off its inside; half the highlight by default:
+          // equal, the glass looked lit from both sides, its light's way unreadable). Each its own: the backlight
+          // was a share of the highlight, and a backlight of 1 wasn't as bright as a highlight of 1.
+          // The shade (`--glass-shadow`) on the same line, as the edge turns from the light: the light less it,
+          // as blue above 128, the shade below (the filter splits them), 128 neither
+          const lit = Math.min(1, Math.max(0, (line - (inside - pixel / 2)) / pixel));
+          for (let i = 0; i < sides.length; i++) {
+            const { sx, sy } = sides[i];
+            // the way out on screen (y down): (sx × nx, sy × ny)
+            const facing = sx * nx * lx + sy * ny * ly;
+            const light = facing * facing * (facing < 0 ? backlight : highlight);
+            const net = (light - shadow * (1 - facing * facing)) * lit;
+            const blue = 128 + Math.round(net > 0 ? 127 * net : 128 * net);
+            const at = ((sy < 0 ? y : mh - 1 - y) + margin) * across + (sx < 0 ? x : mw - 1 - x) + margin;
+            pixels[at] = (255 << 24) | (blue << 16) | ((128 - sy * dy) << 8) | (128 - sx * dx);
+          }
         }
-        // just outside the edge, the edge's bend: the browser blends neighbouring pixels of the map, and a
-        // blend of the edge's bend with none lands anywhere in between (dots along the edge)
-        if (inside <= 0) inside = 0.01;
-        if (inside >= depth && inside - pixel / 2 >= line) {
-          put(x, y, 128, 128, 128); put(x2, y, 128, 128, 128); put(x, y2, 128, 128, 128); put(x2, y2, 128, 128, 128);
-          continue;
-        }
-        const bend = inside < depth ? bends[Math.min(SAMPLES - 1, Math.floor((inside / depth) * SAMPLES))] : 0;
-        // toward the middle: the left and top take from the right and below, higher values
-        const dx = Math.round(127 * nx * bend);
-        const dy = Math.round(127 * ny * bend);
-        // the light: a line `line` wide from the edge, as bright across all of it (a sharp line at any width:
-        // brightest halfway and fading to its sides, a 2px line looked blurred), its inner edge smoothed over a
-        // pixel; as strong as the edge faces the light, at the `highlight`'s strength, the far edge at the
-        // `backlight`'s (light that crossed the glass and bounced off its inside; half the highlight by default:
-        // equal, the glass looked lit from both sides, its light's way unreadable). Each its own: the backlight
-        // was a share of the highlight, and a backlight of 1 wasn't as bright as a highlight of 1.
-        // The shade (`--glass-shadow`) on the same line, as the edge turns from the light: the light less it,
-        // as blue above 128, the shade below (the filter splits them), 128 neither
-        const across = Math.min(1, Math.max(0, (line - (inside - pixel / 2)) / pixel));
-        const lit = (fx, fy) => {
-          const facing = fx * lx + fy * ly;
-          const light = facing * facing * (facing < 0 ? o.backlight : o.highlight);
-          const net = (light - o.shadow * (1 - facing * facing)) * across;
-          return 128 + Math.round(net > 0 ? 127 * net : 128 * net);
-        };
-        // the normal per corner, on screen (y down): top-left is (-nx, -ny)
-        put(x, y, 128 + dx, 128 + dy, lit(-nx, -ny));
-        put(x2, y, 128 - dx, 128 + dy, lit(nx, -ny));
-        put(x, y2, 128 + dx, 128 - dy, lit(-nx, ny));
-        put(x2, y2, 128 - dx, 128 - dy, lit(nx, ny));
       }
     }
     ctx.putImageData(image, 0, 0);
-    return mapCanvas.toDataURL();
+    // the image, and how far it reaches past the glass on each side
+    return { image: canvas.toDataURL(), x: (margin * width) / mw, y: (margin * height) / mh };
   }
 
   // ── The filter ─────────────────────────────────────────────────────────────────────────────────────
@@ -340,16 +479,16 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     if (o.blur > 0) parts.push(`<feGaussianBlur in="SourceGraphic" stdDeviation="${fx(o.blur)} ${fy(o.blur)}" result="frosted"/>`);
     parts.push(
       `<feGaussianBlur in="SourceGraphic" stdDeviation="${fx(softness)} ${fy(softness)}" result="soft"/>`,
-      `<feFlood flood-color="rgb(128,128,128)" result="neutral"/>`,
-      `<feImage href="${map}" x="${place.lens.x}" y="${place.lens.y}" width="${place.lens.width}" height="${place.lens.height}" preserveAspectRatio="none" result="lens"/>`,
-      `<feComposite in="lens" in2="neutral" operator="over" result="full"/>`,
-      `<feColorMatrix in="full" type="matrix" values="${ax} 0 0 0 ${0.5 * (1 - ax)}  0 ${ay} 0 0 ${0.5 * (1 - ay)}  0 0 1 0 0  0 0 0 1 0" result="map"/>`,
+      `<feImage href="${map.image}" x="${place.lens.x - fx(map.x)}" y="${place.lens.y - fy(map.y)}" width="${place.lens.width + 2 * fx(map.x)}" height="${place.lens.height + 2 * fy(map.y)}" preserveAspectRatio="none" result="lens"/>`,
+      // grey around it: no bend. In Chrome the map has its own: a composite turns its colors once more (mapSpace)
+      ...(BLINK ? [] : ['<feFlood flood-color="rgb(128,128,128)" result="neutral"/>', '<feComposite in="lens" in2="neutral" operator="over" result="full"/>']),
+      `<feColorMatrix in="${BLINK ? 'lens' : 'full'}" type="matrix" values="${ax} 0 0 0 ${0.5 * (1 - ax)}  0 ${ay} 0 0 ${0.5 * (1 - ay)}  0 0 1 0 0  0 0 0 1 0" result="map"/>`,
       // whether a point is moved, as an alpha: 0 where nothing moves (the map's 128, or 127 rounded the other
       // way: a step of 1/255 from the middle each), 1 from about 3 steps, a fraction of a px. Every moved point
       // is taken from the softened copy: Chrome and Firefox pick the nearest pixel of what's behind, never a
       // blend, and over a steep gradient (a light's soft edge) a point moved by a little broke into grain.
       // Safari blends them: there, as before, only what's moved by a quarter of the most (6% faster)
-      `<feComponentTransfer in="full" result="away"><feFuncR type="table" tableValues="1 0 1"/><feFuncG type="table" tableValues="1 0 1"/></feComponentTransfer>`,
+      `<feComponentTransfer in="${BLINK ? 'lens' : 'full'}" result="away"><feFuncR type="table" tableValues="1 0 1"/><feFuncG type="table" tableValues="1 0 1"/></feComponentTransfer>`,
       `<feColorMatrix in="away" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${WEBKIT ? '4 4 0 0 0' : '40 40 0 0 -0.32'}" result="rim"/>`,
       displace(sharp, scale, 'still'),
     );
@@ -1263,14 +1402,9 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       const width = LIVE ? own.width / scaleOf(this.element, own) : this.layer.clientWidth;
       const height = LIVE ? own.height / scaleOf(this.element, own) : this.layer.clientHeight;
       if (!width || !height) return;
-      // the corners in px: a percentage is of the glass's size (`50%` on a circle)
-      const corner = (value) => {
-        const first = String(value).trim().split(/\s+/)[0];
-        const number = parseFloat(first) || 0;
-        return first.endsWith('%') ? (number / 100) * Math.min(width, height) : number;
-      };
-      const radius = corner(style.borderTopLeftRadius);
-      const corners = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((name) => `${corner(style[name])}px`).join(' ');
+      const shaped = cornersOf(style, width, height);
+      const corners = shaped.map((corner) => `${corner.radius}px`).join(' ');
+      const shapes = shaped.map((corner) => corner.shape).join(' ');
       // the bend, at most 60% of the shorter side: a small chip bends gently, a large card fully, a ball whose
       // rim is its radius stretches its middle to the edge. Past that the edge breaks up (rings, a doubled
       // outline): it reads further than the middle, then past the other side
@@ -1303,7 +1437,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         lens = { x: reach, y: reach, width, height };
         const margin = reach + 80;
         this.refreshNear(now, { left: layerBox.left - margin, top: layerBox.top - margin, right: layerBox.left + width + margin, bottom: layerBox.top + height + margin });
-        const clip = `inset(0 round ${corners})`;
+        // corners that aren't round: the layer's own (it takes the glass's radius and shape), which inset() can't make
+        const clip = shaped.every((corner) => corner.shape === 1) ? `inset(0 round ${corners})` : 'border-box';
         if (clip !== this.clip) {
           this.clip = clip;
           this.layer.style.clipPath = clip;
@@ -1335,7 +1470,8 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       // the map's density in steps (a zoom's steps, a screen's): redrawn when it changes by a quarter, not on every
       // frame of a zoom gesture
       const density = Math.round(Math.min(MAX_DENSITY, screenDensity() * scale) * 4) / 4;
-      const mapKey = [Math.round(width), Math.round(height), radius, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, settings.highlight, settings.backlight, density].join('|');
+      const space = mapSpace();
+      const mapKey = [space, Math.round(width), Math.round(height), corners, shapes, settings.depth, settings.lip, settings.stroke, settings.angle, settings.shadow, settings.highlight, settings.backlight, density].join('|');
       // The map again (a setting it holds changed: a field dragged, a transition): every frame while it's cheap
       // (a button, a card: an angle or a stroke transitioned glides), else at most every MAP_EVERY ms (a large
       // panel's took a frame's worth; drawn every frame, the page stuttered). Its cost is timed each time.
@@ -1344,7 +1480,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
         const start = performance.now();
         this.mapKey = mapKey;
         this.mapAt = now;
-        this.map = makeMap(width, height, { radius, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, highlight: settings.highlight, backlight: settings.backlight, scale: density / screenDensity() });
+        this.map = makeMap(width, height, { space, corners: shaped, depth: settings.depth, lip: settings.lip, lineWidth: settings.stroke, angle: settings.angle, shadow: settings.shadow, highlight: settings.highlight, backlight: settings.backlight, scale: density / screenDensity() });
         this.filterKey = '';
         this.mapCost = performance.now() - start;
         mapSpent += this.mapCost;
