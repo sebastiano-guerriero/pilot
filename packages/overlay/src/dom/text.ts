@@ -1,4 +1,4 @@
-import { GLASS_OWN } from "./glass.ts";
+import { isScriptOwn } from "./scriptOwn.ts";
 
 /**
  * Text edits: the designer double-clicks a text and types (see
@@ -248,7 +248,7 @@ export function pageTextContent(element: Element): string {
   let text = "";
   // a glass's layer left out: the glass script's copy of what's behind, not the element's text (a blur's hold none)
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && (node as Element).hasAttribute(GLASS_OWN) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && isScriptOwn(node as Element) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType !== Node.TEXT_NODE) continue;

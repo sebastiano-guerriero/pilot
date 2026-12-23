@@ -1,0 +1,23 @@
+/* Progressive blur's preview (its chip, the type select): the mask types' rounded square and frame (.mask-swatch,
+   MaskImageEditor.css), the accent in it going from sharp to gone along the blur's direction (--direction). For
+   background, the accent fills the square's back at a low opacity, with a sharp dot of content over it. */
+@scope (.blur-swatch) {
+  :scope {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 2.5px;
+    background: linear-gradient(var(--direction, 180deg), var(--plt-color-accent), hsl(from var(--plt-color-accent) h s l / 0.15));
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+  }
+
+  :scope[data-type="background"]::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 1px;
+    background: var(--plt-color-contrast-high);
+  }
+}

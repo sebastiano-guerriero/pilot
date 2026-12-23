@@ -64,6 +64,11 @@ export interface ElementTarget {
    * works. Absent: no glass.
    */
   glass?: true;
+  /**
+   * It has the progressive blur on the page (`--progressive-blur`, drawn by its script), or something in it does: the
+   * prompt says how it works. Absent: none.
+   */
+  progressiveBlur?: true;
   /** The component rendering it and its file, from the framework's dev info (React, Vue), when the page has it; the CLI finds a file the page couldn't name (`componentFile`). */
   source?: {
     component?: string;

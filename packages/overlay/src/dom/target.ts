@@ -1,4 +1,5 @@
 import { GLASS_OWN } from "./glass.ts";
+import { isScriptOwn, SCRIPT_OWN } from "./scriptOwn.ts";
 import type { ElementTarget } from "@pilot/protocol";
 import { componentSource } from "./component.ts";
 import { samePage } from "./pages.ts";
@@ -34,6 +35,7 @@ export function describeElement(el: Element): ElementTarget {
   const context = elementContext(el);
   if (context) target.context = context;
   if (hasGlass(el)) target.glass = true;
+  if (hasProgressiveBlur(el)) target.progressiveBlur = true;
   return target;
 }
 
@@ -41,6 +43,13 @@ export function describeElement(el: Element): ElementTarget {
 function hasGlass(el: Element): boolean {
   if (el.hasAttribute("data-glass")) return true;
   for (const glass of el.querySelectorAll("[data-glass]")) if (!glass.closest(`[${GLASS_OWN}]`)) return true;
+  return false;
+}
+
+/** Whether it has the progressive blur (its script marks each element it blurs), or something in it does. */
+function hasProgressiveBlur(el: Element): boolean {
+  if (el.hasAttribute("data-progressive-blur")) return true;
+  for (const blur of el.querySelectorAll("[data-progressive-blur]")) if (!blur.closest(`[${GLASS_OWN}]`)) return true;
   return false;
 }
 
@@ -79,8 +88,8 @@ export function elementContext(el: Element): ElementTarget["context"] | undefine
     addAttrs(node);
     for (const child of node.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) addText(child.textContent ?? "");
-      // a glass's layer, the glass script's (its copy of what's behind): not the element's
-      else if (child instanceof Element && !child.hasAttribute(GLASS_OWN) && depth < 4 && texts.length < CONTEXT_TEXTS) walk(child, depth + 1);
+      // a glass's layer (its copy of what's behind), a blur's: the scripts', not the element's
+      else if (child instanceof Element && !isScriptOwn(child) && depth < 4 && texts.length < CONTEXT_TEXTS) walk(child, depth + 1);
     }
   };
   walk(el, 0);
@@ -107,7 +116,7 @@ function headingAbove(el: Element): string | undefined {
   const headings = el.ownerDocument.querySelectorAll("h1, h2, h3, h4, h5, h6");
   for (let i = headings.length - 1; i >= 0; i--) {
     const h = headings[i] as Element;
-    if (h.contains(el) || h.closest(`[${GLASS_OWN}]`) || !(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    if (h.contains(el) || h.closest(SCRIPT_OWN) || !(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
     const text = (h.textContent ?? "").replace(/\s+/g, " ").trim();
     return text.length >= 2 && text.length <= 80 ? text : undefined;
   }
@@ -137,7 +146,7 @@ function textBeside(el: Element, forward: boolean): string | undefined {
     const node = walker.currentNode;
     const parent = node.parentElement;
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
-    if (parent && !parent.closest(`script, style, noscript, template, [${GLASS_OWN}]`) && text.length >= 2 && text.length <= 80) return text;
+    if (parent && !parent.closest(`script, style, noscript, template, ${SCRIPT_OWN}`) && text.length >= 2 && text.length <= 80) return text;
     if (!(forward ? walker.nextNode() : walker.previousNode())) return undefined;
   }
   return undefined;

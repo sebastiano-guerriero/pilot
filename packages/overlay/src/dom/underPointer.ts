@@ -1,5 +1,5 @@
 import { pseudoElements } from "./domTree.ts";
-import { GLASS_OWN } from "./glass.ts";
+import { SCRIPT_OWN } from "./scriptOwn.ts";
 import { type EditableElement, isEditable, structuralSelector } from "./target.ts";
 
 /**
@@ -11,7 +11,8 @@ import { type EditableElement, isEditable, structuralSelector } from "./target.t
  * placed among them the way the page paints them without z-index: above their ancestors and above what comes before
  * them in the page, below what comes after (a `z-index` can put one elsewhere: it's in the list all the same).
  * `<body>` is always last, the page itself; `<html>` and Pilot's own UI (`host`) never, nor what the
- * glass script adds (its layers, and its copies of the page's elements: an edit on a copy wouldn't be on the element).
+ * glass and progressive blur scripts add (their layers, and glass's copies of the page's elements: an edit on a copy
+ * wouldn't be on the element).
  */
 
 /** Not drawn: never listed. */
@@ -21,7 +22,7 @@ export function elementsAt(x: number, y: number, host?: Element | null, hits?: E
   const body = document.body;
   if (!body) return [];
   const listed = (el: Element): el is EditableElement =>
-    isEditable(el) && el !== document.documentElement && el !== body && el !== host && !host?.contains(el) && !SKIP.has(el.localName) && !el.closest(`[${GLASS_OWN}]`);
+    isEditable(el) && el !== document.documentElement && el !== body && el !== host && !host?.contains(el) && !SKIP.has(el.localName) && !el.closest(SCRIPT_OWN);
   const hit = (hits ?? (typeof document.elementsFromPoint === "function" ? document.elementsFromPoint(x, y) : [])).filter(listed);
   const order: EditableElement[] = [...hit];
   const known = new Set<Element>(hit);
@@ -74,7 +75,7 @@ export function layersAt(x: number, y: number, host?: Element | null): Layer[] {
   if (!alone) return layers;
   const found = (["::before", "::after"] as const).flatMap((pseudo) =>
     (hitsWith(`${ANY}{pointer-events:none!important}${ANY}${pseudo}{pointer-events:auto!important}`, x, y) ?? [])
-      .filter((el): el is EditableElement => isEditable(el) && el !== document.documentElement && el !== host && !el.closest(`[${GLASS_OWN}]`))
+      .filter((el): el is EditableElement => isEditable(el) && el !== document.documentElement && el !== host && !el.closest(SCRIPT_OWN))
       // Not one hit for something else: a component's shadow content, a video's controls.
       .filter((el) => pseudoElements(el).includes(pseudo))
       .map((element) => ({ element, pseudo, z: Number.parseInt(getComputedStyle(element, pseudo).zIndex, 10) || 0 })),

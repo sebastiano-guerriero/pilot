@@ -1,7 +1,7 @@
 import type { WidthCheck, WidthReport } from "@pilot/protocol";
 import { describe } from "../dom/domTree.ts";
 import { textRuns } from "../dom/text.ts";
-import { GLASS_OWN } from "../dom/glass.ts";
+import { isScriptOwn, SCRIPT_OWN } from "../dom/scriptOwn.ts";
 import { isZoomNode, withoutZoom, ZOOM_ATTRIBUTE } from "../dom/pageZoom.ts";
 import { writtenRule } from "../dom/written.ts";
 
@@ -518,9 +518,9 @@ function copyOf(source: Document, options: CopyOptions): string {
     const copied = Array.from(root.querySelectorAll(sheets));
     live.forEach((node, i) => {
       const target = copied[i];
-      // The zoom's sheet and the glass script's: removed with Pilot's other nodes below (their attribute is kept: not
+      // The zoom's sheet and the glass and blur scripts': removed with Pilot's other nodes below (their attribute is kept: not
       // rewritten here).
-      if (isZoomNode(node) || node.hasAttribute(GLASS_OWN)) return;
+      if (isZoomNode(node) || isScriptOwn(node)) return;
       const href = node instanceof HTMLLinkElement ? node.href : undefined;
       const text = rulesOf(node.sheet, href);
       if (!target || (!text && href)) return;
@@ -547,7 +547,8 @@ function copyOf(source: Document, options: CopyOptions): string {
   }
   // Glass's own nodes too (its copy of what's behind each glass): written out as HTML, they don't come back as they
   // were (a copy holding a button, in a glass button, is closed by the parser where it starts, and spills into the page).
-  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, ${ZOOM_STYLES}, iframe[name="${PROBE_NAME}"], [${GLASS_OWN}]${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
+  // And a progressive blur's layers: with Pilot's previews out, they'd be of a blur that isn't there.
+  for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, ${ZOOM_STYLES}, iframe[name="${PROBE_NAME}"], ${SCRIPT_OWN}${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
   const head = root.querySelector("head") ?? root.insertBefore(source.createElement("head"), root.firstChild);
   const adopted = (source.adoptedStyleSheets ?? []).map((sheet) => rulesOf(sheet)).filter(Boolean).join("\n");
   if (adopted) {

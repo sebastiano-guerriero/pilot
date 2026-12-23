@@ -5,7 +5,7 @@ import { cssProperty, GLOBAL_KEYWORDS } from "../css/properties.ts";
 import { mediaRange } from "./breakpoints.ts";
 import { mediaScheme, selectorScheme, withoutScheme } from "./scheme.ts";
 import { EDIT_ATTRIBUTE, isPilotSheet } from "./preview.ts";
-import { GLASS_OWN } from "./glass.ts";
+import { isScriptOwn } from "./scriptOwn.ts";
 import { declaredIn } from "./written.ts";
 
 /**
@@ -641,17 +641,17 @@ function sheetsOf(element: Element): CSSStyleSheet[] {
   return [
     ...Array.from(root.styleSheets ?? []),
     ...Array.from((root as { adoptedStyleSheets?: CSSStyleSheet[] }).adoptedStyleSheets ?? []),
-  ].filter((sheet) => !isPilotSheet(sheet) && !isGlassSheet(sheet));
+  ].filter((sheet) => !isPilotSheet(sheet) && !isScriptSheet(sheet));
 }
 
 /**
- * A stylesheet of the glass script's (dom/glass.ts): it places the script's own elements, by `[data-glass]`,
- * an attribute the script sets while the element is glass. Not the project's CSS: Pilot's rules anchored
+ * A stylesheet of the glass or progressive blur script's (dom/scriptOwn.ts): it places the script's own elements, by
+ * `[data-glass]`, an attribute the script sets while the element is glass. Not the project's CSS: Pilot's rules anchored
  * to it stopped matching once `--glass: none` took the attribute off, and couldn't turn glass back on.
  */
-function isGlassSheet(sheet: CSSStyleSheet): boolean {
+function isScriptSheet(sheet: CSSStyleSheet): boolean {
   const owner = sheet.ownerNode;
-  return owner instanceof Element && owner.hasAttribute(GLASS_OWN);
+  return owner instanceof Element && isScriptOwn(owner);
 }
 
 interface Walk {

@@ -101,6 +101,8 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
       "background-blend-mode",
       "filter",
       "backdrop-filter",
+      // a blur that grows along the element, of what's behind it or of itself: with the filters (placed for the owner to move, 2026-12-23)
+      "progressive-blur",
       // what's behind, bent at the edges: after backdrop-filter, which changes what's behind too (placed for the owner to move, 2026-12-14)
       "glass",
     ],

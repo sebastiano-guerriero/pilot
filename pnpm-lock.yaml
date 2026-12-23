@@ -35,6 +35,9 @@ importers:
       usepilot-glass:
         specifier: workspace:^
         version: link:../../packages/glass
+      usepilot-progressive-blur:
+        specifier: workspace:^
+        version: link:../../packages/progressive-blur
     devDependencies:
       preact:
         specifier: ^11.2.0
@@ -63,6 +66,11 @@ importers:
       usepilot-glass:
         specifier: workspace:^
         version: link:../glass
+      usepilot-progressive-blur:
+        specifier: workspace:^
+        version: link:../progressive-blur
+
+  packages/progressive-blur: {}
 
   packages/protocol: {}
 

@@ -92,7 +92,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
       "Elements marked *(changed on …)* are on that page of the site, not the one above: find their code there. If you can't find one's, say which in your notes.",
     );
   lines.push(...fileTokenLines(changeSet.fileTokens));
-  lines.push(...glassLines(edits));
+  lines.push(...glassLines(edits), ...blurLines(edits));
 
   return `${lines.join("\n")}\n`;
 }
@@ -154,11 +154,60 @@ function glassLines(edits: ChangeSet["edits"], explained = false): string[] {
     "",
     `\`--glass\` and its \`--glass-*\` settings are drawn by a script, the \`${GLASS_PACKAGE}\` npm package (one file, no dependencies), which Pilot ran on the page for the preview. If the project doesn't have it yet (look in its package.json):`,
     "",
-    `- Add it as a regular dependency, with the project's package manager: it runs on the real site, since it's what draws the glass.`,
-    `- Import it once, in code that runs in the browser on every page: the app's entry, or the root layout's client side (\`import "${GLASS_PACKAGE}";\`). Not in code that runs only on the server.`,
-    `- With no bundler (a server-rendered site), copy \`node_modules/${GLASS_PACKAGE}/src/glass.js\` into the folder the site serves, and load it with one \`<script>\` in the layout every page shares.`,
+    ...scriptSteps(GLASS_PACKAGE, "glass.js", "the glass"),
     "",
     "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--glass:liquid]`). The element's background color is the glass's tint: leave it as it is.",
+  ];
+}
+
+/** How a project gets a script that draws an effect (glass, progressive blur): its package, its file and what it draws. */
+function scriptSteps(name: string, file: string, draws: string): string[] {
+  return [
+    `- Add it as a regular dependency, with the project's package manager: it runs on the real site, since it's what draws ${draws}.`,
+    `- Import it once, in code that runs in the browser on every page: the app's entry, or the root layout's client side (\`import "${name}";\`). Not in code that runs only on the server.`,
+    `- With no bundler (a server-rendered site), copy \`node_modules/${name}/src/${file}\` into the folder the site serves, and load it with one \`<script>\` in the layout every page shares.`,
+  ];
+}
+
+/** The npm package that draws progressive blur (packages/progressive-blur), as glass's. */
+const BLUR_PACKAGE = "usepilot-progressive-blur";
+
+/** Its script's settings, for the agent (the overlay's progressiveBlur.test.ts checks they're the script's). */
+export const BLUR_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; does: string }> = [
+  { name: "--progressive-blur-direction", initial: "180deg", does: "the way it goes, as a CSS gradient's angle" },
+  { name: "--progressive-blur-from", initial: "0%", does: "where the blur starts to change, along the direction" },
+  { name: "--progressive-blur-from-blur", initial: "0px", does: "the blur there (a length)" },
+  { name: "--progressive-blur-to", initial: "100%", does: "where it stops changing" },
+  { name: "--progressive-blur-to-blur", initial: "16px", does: "the blur there (a length)" },
+];
+
+/** How progressive blur works, for an agent changing it or what's around it (glassWorks). */
+function blurWorks(): string[] {
+  return [
+    `An element whose CSS sets \`--progressive-blur\` gets a blur that grows along a direction, drawn in the browser by the \`${BLUR_PACKAGE}\` script. Never rebuild it with masks or \`backdrop-filter\`:`,
+    "",
+    "- `--progressive-blur: background` blurs what's behind the element and its own background, its content sharp; `content` blurs the element, content included; `none` is no blur.",
+    "- Its settings are CSS variables, written like any property, in any rule (transitions animate them):",
+    ...BLUR_SETTINGS_HELP.map((s) => `  - \`${s.name}\` (${s.initial}): ${s.does}`),
+    "- The script adds nodes of its own (`<progressive-blur>`, first in the element, or right after an image): they aren't the project's. Don't edit, style or select them.",
+  ];
+}
+
+/** What a progressive blur asks of the project, said when glass's is (glassLines). */
+function blurLines(edits: ChangeSet["edits"], explained = false): string[] {
+  const sets = edits.some((edit) => edit.changes.some((c) => c.property === "--progressive-blur" && !c.removed && c.to.trim() !== "none"));
+  const works = explained ? [] : ["", ...blurWorks()];
+  if (!sets) return !explained && edits.some((edit) => edit.target.progressiveBlur) ? ["", "## Progressive blur", ...works] : [];
+  return [
+    "",
+    explained ? "## The progressive blur script" : "## Progressive blur",
+    ...works,
+    "",
+    `Pilot ran the script, the \`${BLUR_PACKAGE}\` npm package (one file, no dependencies), on the page for the preview. If the project doesn't have it yet (look in its package.json):`,
+    "",
+    ...scriptSteps(BLUR_PACKAGE, "progressive-blur.js", "the blur"),
+    "",
+    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--progressive-blur:content]`).",
   ];
 }
 
@@ -841,6 +890,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest, options: P
     );
     edits.forEach((edit, index) => lines.push("", ...formatEdit(edit, index + 1).map((l) => (l.startsWith("## ") ? `#${l}` : l))));
     lines.push(...glassLines(edits, requestTargets(request).some((t) => t.glass)));
+    lines.push(...blurLines(edits, requestTargets(request).some((t) => t.progressiveBlur)));
     lines.push(...fileTokenLines(changeSet.fileTokens));
     lines.push(...newValueLines(latest?.newValues));
   }
@@ -983,16 +1033,19 @@ function elementsSection(request: AgentRequest): string[] {
   const inner = (n: number) => (request.kind === "variants" ? insideLines(request, n) : []);
   if (targets.length === 1) {
     const one = request.kind === "variants" && request.inside?.length ? `## 1. \`${request.target.path}\`` : `## \`${request.target.path}\``;
-    return [one, "", ...targetLines(request.target), ...inner(1), ...glassSection(targets)];
+    return [one, "", ...targetLines(request.target), ...inner(1), ...effectSections(targets)];
   }
   const out = [`## The elements (${targets.length})`];
   targets.forEach((target, i) => out.push("", `### ${i + 1}. \`${target.path}\``, "", ...targetLines(target), ...inner(i + 1)));
-  return [...out, ...glassSection(targets)];
+  return [...out, ...effectSections(targets)];
 }
 
-/** How glass works, after the job's elements when one is glass or has glass in it (ElementTarget.glass). */
-function glassSection(targets: readonly ElementTarget[]): string[] {
-  return targets.some((t) => t.glass) ? ["", "## Glass", "", ...glassWorks()] : [];
+/** How glass and progressive blur work, after the job's elements when one has them, or something in it (ElementTarget). */
+function effectSections(targets: readonly ElementTarget[]): string[] {
+  return [
+    ...(targets.some((t) => t.glass) ? ["", "## Glass", "", ...glassWorks()] : []),
+    ...(targets.some((t) => t.progressiveBlur) ? ["", "## Progressive blur", "", ...blurWorks()] : []),
+  ];
 }
 
 /**
@@ -1029,6 +1082,7 @@ function targetLines(target: ElementTarget): string[] {
     );
   if (target.text) out.push(`- Text: "${target.text}"`);
   if (target.glass) out.push("- Glass: it's glass on the page, or has glass in it (*Glass*, below)");
+  if (target.progressiveBlur) out.push("- Progressive blur: it has it on the page, or something in it does (*Progressive blur*, below)");
   if (target.source?.component || target.source?.file) {
     const { component, file, line } = target.source;
     const where = [component && `\`${component}\``, file && `\`${file}${line ? `:${line}` : ""}\``].filter(Boolean).join(", in ");

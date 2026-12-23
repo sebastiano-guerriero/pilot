@@ -1,0 +1,100 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 16px/1.6 system-ui, sans-serif;
+  color: #1c1f2a;
+  background: #f6f5f2;
+}
+
+/* A progressive blur the page has in its code: what scrolls under the header, blurred most at the top. */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 96px;
+  padding: 0 32px 24px;
+  --progressive-blur: background;
+  --progressive-blur-from-blur: 0px;
+  --progressive-blur-to-blur: 12px;
+  --progressive-blur-direction: 0deg;
+}
+
+.launch {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  color: #fff;
+  background: #1c1f2a;
+}
+
+.page {
+  display: grid;
+  gap: 32px;
+  width: min(100% - 64px, 640px);
+  margin: 0 auto;
+  padding-bottom: 50vh;
+}
+
+.photo {
+  position: relative;
+  margin: 0;
+}
+
+.photo-image {
+  display: block;
+  width: 100%;
+  height: 360px;
+  object-fit: cover;
+  border-radius: 20px;
+}
+
+.photo-caption {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  left: 24px;
+  color: #fff;
+}
+
+.card {
+  padding: 32px;
+  border-radius: 20px;
+  color: #fff;
+  background: url("/glass-scene.svg") center / cover;
+}
+
+.card-title {
+  margin: 0 0 80px;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.card-text {
+  margin: 0;
+}
+
+/* On hover, its blur goes: the settings transition. */
+.hover-card {
+  display: grid;
+  place-items: center;
+  height: 160px;
+  border-radius: 20px;
+  color: #fff;
+  background: url("/glass-scene.svg") bottom / cover;
+  --progressive-blur: background;
+  --progressive-blur-to-blur: 24px;
+  --progressive-blur-direction: 90deg;
+  transition: --progressive-blur-to-blur 400ms ease-out;
+}
+
+.hover-card:hover {
+  --progressive-blur-to-blur: 0px;
+}

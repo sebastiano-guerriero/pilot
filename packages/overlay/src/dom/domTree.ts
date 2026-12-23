@@ -1,4 +1,4 @@
-import { GLASS_OWN } from "./glass.ts";
+import { isScriptOwn } from "./scriptOwn.ts";
 import { isEditable } from "./target.ts";
 
 /**
@@ -44,11 +44,11 @@ const HIDDEN_TAGS = new Set(["script", "style", "link", "meta", "template", "nos
 const MAX_TEXT = 32;
 
 /**
- * The children shown for an element: its elements (no scripts, styles, Pilot, nor the glass script's own: its
- * filters, a glass's layer and copy of what's behind), in order.
+ * The children shown for an element: its elements (no scripts, styles, Pilot, nor what the glass and progressive
+ * blur scripts add: a glass's layer and copy of what's behind, a blur's layers), in order.
  */
 export function domChildren(element: Element): Element[] {
-  return Array.from(element.children).filter((c) => !HIDDEN_TAGS.has(c.tagName.toLowerCase()) && !c.hasAttribute(GLASS_OWN));
+  return Array.from(element.children).filter((c) => !HIDDEN_TAGS.has(c.tagName.toLowerCase()) && !isScriptOwn(c));
 }
 
 /** The element's ::before / ::after, when they're drawn (`content` set). */
@@ -157,7 +157,8 @@ export function describe(element: Element): Pick<DomRow, "tag" | "identifiers" |
   const tag = element.tagName.toLowerCase();
   let identifiers = element.id ? `#${element.id}` : "";
   for (const { name, value } of Array.from(element.attributes)) {
-    if (!name.startsWith("data-") || name.startsWith("data-pilot")) continue;
+    // not Pilot's own, nor the number the glass and progressive blur scripts put on an element that has them
+    if (!name.startsWith("data-") || /^data-(pilot|glass(-ready|-held)?$|progressive-blur)/.test(name)) continue;
     identifiers += value ? `[${name}=${quoteIfNeeded(shorten(value))}]` : `[${name}]`;
   }
   const attr = (name: string) => element.getAttribute(name)?.trim() || undefined;

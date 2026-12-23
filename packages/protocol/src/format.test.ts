@@ -114,6 +114,31 @@ describe("formatPrompt", () => {
     expect(send).not.toContain("npm package");
   });
 
+  it("progressive blur: its script asked for when a change sets it, how it works when the element has it, once", () => {
+    const plain = changeSet.edits[0]!.target;
+    const target = { ...plain, progressiveBlur: true as const };
+    const send = (t: typeof plain, changes: ChangeSet["edits"][number]["changes"]) => formatPrompt({ ...changeSet, edits: [{ target: t, changes }] });
+    const set = send(plain, [{ property: "--progressive-blur", from: "", to: "content" }]);
+    expect(set).toContain("## Progressive blur");
+    expect(set).toContain('`import "usepilot-progressive-blur";`');
+    expect(set).toContain("node_modules/usepilot-progressive-blur/src/progressive-blur.js");
+    expect(set).not.toContain("## Glass");
+    const setting = send(target, [{ property: "--progressive-blur-to-blur", from: "16px", to: "24px" }]);
+    expect(setting).toContain("- `--progressive-blur-to-blur` (16px):");
+    expect(setting).not.toContain("npm package");
+    for (const off of [{ to: "none" }, { to: "", removed: true as const }])
+      expect(send(plain, [{ property: "--progressive-blur", from: "content", ...off }])).not.toContain("## Progressive blur");
+    expect(formatPrompt(changeSet)).not.toContain("rogressive blur");
+    const both = formatPrompt({
+      ...changeSet,
+      edits: [{ target, changes: [{ property: "--progressive-blur", from: "", to: "content" }] }],
+      request: { kind: "comment", target, thread: [{ from: "designer", text: "Softer", at: "" }], breakpoints: [] },
+    });
+    expect(both).toContain("- Progressive blur: it has it on the page");
+    expect(both.match(/gets a blur that grows along a direction/g)).toHaveLength(1);
+    expect(both).toContain("## The progressive blur script");
+  });
+
   it("spells out a removal: not a new value, and where the page sets it", () => {
     const prompt = formatPrompt({
       ...changeSet,

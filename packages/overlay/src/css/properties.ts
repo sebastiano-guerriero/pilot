@@ -474,6 +474,13 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "--glass-backlight": { initial: "0.15", keywords: [], negative: false, kind: "number" },
   "--glass-shadow": { initial: "0", keywords: [], negative: false, kind: "number" },
   "--glass-stroke": { initial: "1px", keywords: [], negative: false },
+  // Progressive blur (editors/progressive-blur): its script's variables, `--progressive-blur` and its settings.
+  "--progressive-blur": { initial: "none", keywords: ["content", "background", "none"], negative: false },
+  "--progressive-blur-direction": { initial: "180deg", keywords: [], negative: true },
+  "--progressive-blur-from": { initial: "0%", keywords: [], negative: true },
+  "--progressive-blur-from-blur": { initial: "0px", keywords: [], negative: false },
+  "--progressive-blur-to": { initial: "100%", keywords: [], negative: true },
+  "--progressive-blur-to-blur": { initial: "16px", keywords: [], negative: false },
   "mask-composite": { initial: "add", keywords: [...MASK_COMPOSITE_VALUES], negative: false },
   // A mask image's own size, position and repeat: background-image's layers' (editors/mask).
   "mask-size": { initial: "auto", keywords: [...BACKGROUND_SIZE_VALUES], negative: false, kind: "pair" },

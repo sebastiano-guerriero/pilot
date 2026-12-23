@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@pilot/overlay": "workspace:^",
-    "usepilot-glass": "workspace:^"
+    "usepilot-glass": "workspace:^",
+    "usepilot-progressive-blur": "workspace:^"
   },
   "devDependencies": {
     "preact": "^11.2.0"

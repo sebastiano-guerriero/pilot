@@ -296,6 +296,26 @@ describe("menuPosition", () => {
   });
 });
 
+describe("a disabled option", () => {
+  it("is shown, and never picked: clicked, by the arrows, or typed", () => {
+    act(() =>
+      render(h(PropertySelect, { value: "content", options: ["content", "background", "none"], disabled: ["background"], label: "type", clearable: false, onChange: (v: string) => changes.push(v) }), container),
+    );
+    key("b");
+    expect(changes).toEqual([]);
+    key("Enter");
+    const off = options()[1]!;
+    expect([off.textContent, off.getAttribute("aria-disabled")]).toEqual(["background", "true"]);
+    act(() => off.click());
+    expect(menu()).not.toBeNull();
+    key("ArrowDown");
+    expect(active()).toBe("none");
+    key("ArrowUp");
+    expect(active()).toBe("content");
+    expect(changes).toEqual([]);
+  });
+});
+
 describe("typeaheadMatch", () => {
   const list = ["", "block", "inline-block", "inline", "flex", "inline-flex", "grid"];
 

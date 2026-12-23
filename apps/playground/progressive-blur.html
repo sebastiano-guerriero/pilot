@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pilot Playground · Progressive blur</title>
+    <link rel="stylesheet" href="/src/progressive-blur.css" />
+  </head>
+  <body>
+    <header class="header">
+      <strong>Field notes</strong>
+      <button class="launch" type="button" data-launch-pilot>Launch Pilot</button>
+    </header>
+
+    <main class="page">
+      <figure class="photo">
+        <img class="photo-image" src="/glass-scene.svg" alt="A lake at dusk" />
+        <figcaption class="photo-caption">Lake Serein, an hour before dark</figcaption>
+      </figure>
+
+      <article class="card">
+        <h1 class="card-title">Evening on the water</h1>
+        <p class="card-text">Blur this card, or the photo: search <code>progressive</code> in Pilot and press +.</p>
+      </article>
+
+      <div class="hover-card"><span>Hover me</span></div>
+
+      <section class="text">
+        <p>The road ends at the boathouse. From there it's twenty minutes on foot, along the shore and then up through the birches, to the clearing where the whole lake comes into view.</p>
+        <p>Bring something warm. The wind drops as the sun does, but the cold comes off the water quickly, and there's no shelter until you're back at the car.</p>
+        <p>Scroll: the header blurs what passes under it, most at the top.</p>
+        <p>We counted eleven herons on the first evening and none on the second. The boatman says they follow the light, which is as good an explanation as any we found.</p>
+        <p>The best spot is the flat rock past the second jetty. It holds the day's heat for an hour, and nobody else seems to know about it.</p>
+        <p>On the way back the path is easy to lose. Keep the water on your left until the fence, then follow the fence.</p>
+      </section>
+    </main>
+
+    <script type="module" src="/src/progressive-blur.ts"></script>
+  </body>
+</html>

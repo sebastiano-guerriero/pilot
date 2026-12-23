@@ -168,6 +168,10 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] clip-path: one row, a few shapes by name, custom and none
 - [x] clip-path polygons drawn on a canvas under the row
 - [x] clip-path inset (split sides and radius, variables) and the box keywords
+- [ ] **Progressive blur** (2026-12-23): a blur that grows along an element, of itself or of what's behind it ([editors.md](editors.md), *Progressive blur*)
+  - [x] The script, its row in Effects, the preview, the prompt, its settings as one in transitions
+  - [ ] `usepilot-progressive-blur` published, before the `usepilot` release that has it
+  - [ ] Firefox looked at by eye, and scrolling speed measured in Safari
 - [ ] Other properties about what's drawn
 - [ ] **Glass** (2026-12-13, prototyped): Liquid Glass's look in Chrome, Firefox and Safari, from any framework ([labs/glass](../labs/glass/README.md)). A script, installed in the project by an agent job, bends what's behind the elements whose CSS sets `--glass: liquid`; Pilot edits its `--glass-*` variables like any CSS, with no Chrome-only preview
   - [x] The lab: kube.io's refraction (a squircle rim, a lip, the light on the rim), through a copy of the background kept in step with the page in every browser (its changes, scrolls, animations, videos, canvases and form fields)

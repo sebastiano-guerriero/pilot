@@ -59,13 +59,18 @@ describe("elementsAt: every element under the pointer, the top one first, hidden
     expect(list).not.toContain(document.documentElement);
   });
 
-  it("not what the glass script adds, nor its copies of the page's elements", () => {
+  it("not what the glass and progressive blur scripts add, nor glass's copies of the page's elements", () => {
     const card = document.querySelector("#card")!;
     const layer = document.createElement("glass-layer");
     layer.setAttribute("data-glass-own", "");
     layer.innerHTML = `<div id="copy"></div>`;
     card.prepend(layer);
     for (const el of [layer, layer.firstElementChild!]) box(el, 0, 0, 200, 200);
+    const blur = document.createElement("progressive-blur");
+    blur.setAttribute("data-progressive-blur-own", "");
+    blur.innerHTML = `<progressive-blur-layer id="blur" data-progressive-blur-own></progressive-blur-layer>`;
+    card.prepend(blur);
+    for (const el of [blur, blur.firstElementChild!]) box(el, 0, 0, 200, 200);
     // One the browser's own list has, too.
     const hits = document.elementsFromPoint(20, 20);
     document.elementsFromPoint = (() => [layer.firstElementChild!, layer, ...hits]) as typeof document.elementsFromPoint;

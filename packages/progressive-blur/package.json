@@ -1,0 +1,33 @@
+{
+  "name": "usepilot-progressive-blur",
+  "version": "0.1.0",
+  "license": "FSL-1.1-MIT",
+  "description": "Progressive blur, driven by CSS: any element whose CSS sets --progressive-blur blurs what's behind it, or itself, more and more along a direction. One file, no dependencies.",
+  "keywords": [
+    "progressive-blur",
+    "gradient-blur",
+    "blur",
+    "backdrop-filter",
+    "css"
+  ],
+  "type": "module",
+  "main": "./src/progressive-blur.js",
+  "exports": {
+    ".": {
+      "types": "./src/progressive-blur.d.ts",
+      "default": "./src/progressive-blur.js"
+    }
+  },
+  "sideEffects": true,
+  "files": [
+    "src/progressive-blur.js",
+    "src/progressive-blur.d.ts",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "types": "./src/progressive-blur.d.ts",
+  "scripts": {
+    "prepack": "node -e \"require('node:fs').cpSync('../../LICENSE.md', 'LICENSE.md')\"",
+    "postpack": "node -e \"require('node:fs').rmSync('LICENSE.md', { force: true })\""
+  }
+}

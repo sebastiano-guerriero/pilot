@@ -1,5 +1,6 @@
 import { splitTopLevel } from "../../dom/declared.ts";
 import { GLASS_SETTINGS } from "../glass/glass.ts";
+import { BLUR_SETTINGS } from "../progressive-blur/progressiveBlur.ts";
 
 /**
  * transition as the editor sees it (TransitionEditor, the owner's model,
@@ -50,6 +51,7 @@ export const TRANSITION_PROPERTIES = [
   "border-color",
   "box-shadow",
   "glass",
+  "progressive-blur",
   "filter",
   "clip-path",
   "width",
@@ -57,16 +59,18 @@ export const TRANSITION_PROPERTIES = [
 ] as const;
 
 /**
- * Glass in the property select: CSS has no `glass` to transition, so it stands for every glass setting
- * (`--glass-angle`…, the script registers them with their types), one transition each with the same timing,
- * read back as one (`--glass` itself only switches).
+ * Glass and progressive blur in the property select: CSS has neither to transition, so each stands for every one of its
+ * settings (`--glass-angle`…, their scripts register them with their types), one transition each with the same timing,
+ * read back as one (`--glass` and `--progressive-blur` themselves only switch).
  */
-export const GLASS_TRANSITION = "glass";
-const GLASS_NAMES = GLASS_SETTINGS.map((s) => s.property);
+const SETTING_GROUPS: ReadonlyArray<{ name: string; settings: string[] }> = [
+  { name: "glass", settings: GLASS_SETTINGS.map((s) => s.property) },
+  { name: "progressive-blur", settings: BLUR_SETTINGS.map((s) => s.property) },
+];
 
-/** The transitions as CSS writes them: glass as one per glass setting. */
-export function expandGlass(items: Item[]): Item[] {
-  return items.flatMap((item) => (item.name === GLASS_TRANSITION ? GLASS_NAMES.map((name) => ({ ...item, name })) : [item]));
+/** The transitions as CSS writes them: a group as one per setting. */
+export function expandGroups(items: Item[]): Item[] {
+  return items.flatMap((item) => SETTING_GROUPS.find((g) => g.name === item.name)?.settings.map((name) => ({ ...item, name })) ?? [item]);
 }
 
 const sameTiming = (a: Item, b: Item) => a.duration === b.duration && a.easing === b.easing && a.delay === b.delay && a.behavior === b.behavior;
@@ -75,19 +79,16 @@ const sameTiming = (a: Item, b: Item) => a.duration === b.duration && a.easing =
  * The transitions as the editor shows them: every setting of a group, next to each other with the same timing, is
  * one (in any order); some of them alone stay as they are (custom).
  */
-export function collapseGlass(items: Item[]): Item[] {
+export function collapseGroups(items: Item[]): Item[] {
   const out: Item[] = [];
   for (let i = 0; i < items.length; i++) {
-    const run = items.slice(i, i + GLASS_NAMES.length);
-    const first = run[0] as Item;
-    if (
-      run.length === GLASS_NAMES.length &&
-      new Set(run.map((item) => item.name)).size === GLASS_NAMES.length &&
-      run.every((item) => GLASS_NAMES.includes(item.name) && sameTiming(item, first))
-    ) {
-      out.push({ ...first, name: GLASS_TRANSITION });
-      i += GLASS_NAMES.length - 1;
-    } else out.push(items[i] as Item);
+    const first = items[i] as Item;
+    const group = SETTING_GROUPS.find(({ settings }) => {
+      const run = items.slice(i, i + settings.length);
+      return run.length === settings.length && new Set(run.map((r) => r.name)).size === settings.length && run.every((r) => settings.includes(r.name) && sameTiming(r, first));
+    });
+    out.push(group ? { ...first, name: group.name } : first);
+    if (group) i += group.settings.length - 1;
   }
   return out;
 }
@@ -211,13 +212,13 @@ export function parseShorthand(value: string): Item[] | "none" | null {
     items.push({ ...item, name: item.name || "all" });
   }
   if (items.length === 1 && items[0]?.name === "none") return "none";
-  return collapseGlass(items);
+  return collapseGroups(items);
 }
 
 /** Transitions as the shorthand: each its property, then what its panel sets (a delay needs a duration before it). */
 export function formatShorthand(items: Item[] | "none"): string {
   if (items === "none") return "none";
-  return expandGlass(items)
+  return expandGroups(items)
     .map((i) => [i.name, i.duration || (i.delay ? "0s" : ""), i.easing, i.delay, i.behavior === "allow-discrete" ? i.behavior : ""].filter(Boolean).join(" "))
     .join(", ");
 }

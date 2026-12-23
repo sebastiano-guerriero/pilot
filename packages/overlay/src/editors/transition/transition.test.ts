@@ -52,6 +52,15 @@ describe("transition's values", () => {
   });
 });
 
+describe("progressive blur in the property select", () => {
+  it("as glass: one, written as each of its settings, read back as one beside glass's", () => {
+    const item = (name: string) => ({ name, duration: "300ms", easing: "", delay: "", behavior: "" });
+    const written = formatShorthand([item("glass"), item("progressive-blur"), item("opacity")]);
+    expect(written).toContain("--progressive-blur-to-blur 300ms");
+    expect(parseShorthand(written)).toEqual([item("glass"), item("progressive-blur"), item("opacity")]);
+  });
+});
+
 describe("glass in the property select", () => {
   const glass = { name: "glass", duration: "300ms", easing: "ease-out", delay: "", behavior: "" };
 
