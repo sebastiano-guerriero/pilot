@@ -67,7 +67,7 @@ export function effectsGuide(): string {
     "",
     "## Progressive blur",
     "",
-    "For a blur that grows along a direction (a photo that blurs toward its caption, a header that blurs what scrolls under it). The same blur all over is `filter: blur()` or `backdrop-filter: blur()`.",
+    "For a blur that grows along a direction (a caption over a photo that blurs under it, a header that blurs what scrolls under it). The same blur all over is `backdrop-filter: blur()`.",
     "",
     ...blurWorks(),
     "",

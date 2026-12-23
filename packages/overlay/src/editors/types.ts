@@ -119,6 +119,13 @@ export interface PropertyEditorProps {
    * that sets none: a hovered column is still a column.
    */
   followed?: Record<string, string>;
+  /**
+   * What applies to the element for a property right now, the changes just made included, whatever sets it: a hover
+   * shows only what's set for it in `declared`, yet the element's own applies there too. "" when nothing does.
+   */
+  applied?(property: string): string;
+  /** A ::before's or ::after's pill is on: it can't hold what a script adds (a progressive blur's layers). */
+  pseudo?: boolean;
   /** The same for its `followsParent`, on the element that lays this one out. */
   followedParent?: Record<string, string>;
   /** The properties Pilot sets itself (a value of its own, not one its shorthand gives). Read it with `isOwn()`. */

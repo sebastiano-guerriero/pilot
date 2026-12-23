@@ -78,6 +78,22 @@ export const NEW_FILTER: Filter = { fn: "blur", value: FILTERS.blur.start };
 
 const isFunction = (name: string): name is FilterFunction => Object.hasOwn(FILTERS, name);
 
+/** Tailwind's own variables in `property`, one per function (`backdrop-blur-md` sets `--tw-backdrop-blur: blur(…)`). */
+export const tailwindVars = (property: string): string[] => Object.keys(FILTERS).map((fn) => `--tw-${property === "backdrop-filter" ? "backdrop-" : ""}${fn}`);
+
+/**
+ * A value with Tailwind's variables for what they hold (`read`, by name): the ones a class set, the others gone. Any of
+ * its filter classes writes them all (`var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) …`).
+ */
+export function withoutTailwindVars(value: string, read: (name: string) => string): string {
+  if (!value.includes("--tw-")) return value;
+  const known = new Set([...tailwindVars("filter"), ...tailwindVars("backdrop-filter")]);
+  return value
+    .replace(/var\(\s*(--tw-[\w-]+)\s*,?\s*\)/g, (text, name: string) => (known.has(name) ? read(name).trim() : text))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** A value as filters: null when nothing is set, `none` when it says so. */
 export function parseFilter(value: string): Filter[] | "none" | null {
   const v = value.trim();

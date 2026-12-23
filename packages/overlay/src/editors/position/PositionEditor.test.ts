@@ -94,7 +94,7 @@ describe("z-index, border-radius and visibility", () => {
     }
   });
 
-  it("Position (position, inset, z-index, isolation), then Appearance (bg-color, bg-image, bg-clip, border, border-radius, corner-shape, opacity), Effects (box-shadow, the outline, the blend modes, filter, backdrop-filter, progressive-blur, glass), Transform (transform, transform-origin, transform-style, backface-visibility, perspective, perspective-origin), Transition (transition, its timing rows), then Typography (color first)", () => {
+  it("Position (position, inset, z-index, isolation), then Appearance (bg-color, bg-image, bg-clip, border, border-radius, corner-shape, opacity), Effects (box-shadow, the outline, the blend modes, filter, backdrop-filter, glass), Transform (transform, transform-origin, transform-style, backface-visibility, perspective, perspective-origin), Transition (transition, its timing rows), then Typography (color first)", () => {
     const ids = inListOrder(editors).map((e) => e.id);
     const at = ids.indexOf("position");
     const order = [
@@ -118,7 +118,6 @@ describe("z-index, border-radius and visibility", () => {
       "background-blend-mode",
       "filter",
       "backdrop-filter",
-      "progressive-blur",
       "glass",
       "transform",
       "transform-origin",
@@ -136,7 +135,7 @@ describe("z-index, border-radius and visibility", () => {
     expect(order.map(groupOf)).toEqual([
       ...Array(4).fill("Position"),
       ...Array(7).fill("Appearance"),
-      ...Array(11).fill("Effects"),
+      ...Array(10).fill("Effects"),
       ...Array(6).fill("Transform"),
       ...Array(4).fill("Transition"),
       "Typography",

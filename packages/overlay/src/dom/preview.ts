@@ -1,5 +1,5 @@
 import { isGlass, previewGlass } from "./glass.ts";
-import { isProgressiveBlur, previewProgressiveBlur } from "./progressiveBlur.ts";
+import { isProgressiveBlur, placesProgressiveBlur, previewProgressiveBlur } from "./progressiveBlur.ts";
 import type { ElementState } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
 import { sameStates, stateSelector } from "../edits/states.ts";
@@ -87,6 +87,8 @@ const ids = new WeakMap<Element, number>();
 let nextId = 1;
 /** Elements carrying EDIT_ATTRIBUTE now, to take it off when they have no rules left. */
 const marked = new Set<Element>();
+/** The rules that said where a progressive blur's layers go, as last shown. */
+let placed = "[]";
 
 /** The stylesheet preview. One per page: every EditHistory shares the same sheets. */
 export const stylesheetPreview: Preview = {
@@ -221,6 +223,11 @@ function draw(rules: PreviewRule[], forced: ForcedRequest[], check: boolean) {
       if (!before || !updateValues(style, before.lines, lines)) style.textContent = text;
       written.set(style, { lines, text });
     }
+    // Rules put in the page's own sheets, or changed in place, are nothing the progressive blur script can see: told
+    // when one that says where its layers go is new, changed or gone (its element's mask, filters, transition).
+    const placing = JSON.stringify(rules.filter((r) => placesProgressiveBlur(r.property)).map(({ element, removal, ...rest }) => [idOf(element), !!removal, rest]));
+    if (placing !== placed) window.progressiveBlur?.refresh();
+    placed = placing;
 }
 
 /** Whether `rule` sets a longhand of `earlier`'s shorthand, on the same element, widths, states and condition. */

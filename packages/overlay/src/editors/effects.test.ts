@@ -35,7 +35,7 @@ describe("the effects file's examples are read back by their panels", () => {
     for (const example of Object.values(EFFECT_EXAMPLES)) expect(guide).toContain(example);
     const changes = [
       ["--glass", "liquid"],
-      ["--progressive-blur", "content"],
+      ["--progressive-blur", "background"],
       ["box-shadow", EFFECT_EXAMPLES.shadow],
       ["background-image", EFFECT_EXAMPLES.gradient],
       ["mask-image", EFFECT_EXAMPLES.mask],

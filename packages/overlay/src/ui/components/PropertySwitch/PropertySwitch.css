@@ -1,0 +1,44 @@
+/* Versions side by side in a row's value area (PropertySwitch.tsx), equal halves (the owner's design): the track is
+   the darkest, as the + buttons, sunk in by a light line under it instead of their ring; the current one a field at
+   rest (`.field-box`, base.css). */
+@scope (.property-switch) {
+  :scope {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: 24px;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--plt-color-background-dark);
+    box-shadow: 0 1px 0 hsl(0 0% 100% / 10%);
+  }
+
+  /* Inside the track's 2px: its height and corners, less that. */
+  button {
+    height: 20px;
+    border-radius: 4px;
+    text-align: center;
+    color: var(--plt-color-contrast-low);
+    /* Focused, it's always the current one: a field's own focus (`.field-box`). */
+    outline: none;
+    cursor: pointer;
+
+    &:not(.field-box) {
+      background: none;
+    }
+
+    &:hover,
+    &[aria-checked="true"] {
+      color: var(--plt-color-contrast-high);
+    }
+
+    /* Nothing to pick: a field's fill at rest, hovered too. */
+    &[aria-checked="true"] {
+      cursor: default;
+
+      &:hover:not(:focus-visible) {
+        background: hsl(from var(--plt-color-background-light) h s l / 90%);
+      }
+    }
+  }
+}

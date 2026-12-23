@@ -498,6 +498,10 @@ export function resolve(
   const sources = sourcesOf(property);
   const holds = element && sources.some((s) => s.pick) ? holdsOn(element) : undefined;
   const read = (style: CSSStyleDeclaration) => {
+    // Tailwind's "none" is its variable set to nothing (`backdrop-blur-none`: `--tw-backdrop-blur: ;`): a value, so it wins over another rule's.
+    if (property.startsWith("--tw-") && !style.getPropertyValue(property).trim() && Array.from(style).includes(property)) {
+      return { value: " ", important: style.getPropertyPriority(property) === "important", implicit: false };
+    }
     for (const source of sources) {
       // CSSOM's reading, or the block as written where CSSOM lost it (a var() shorthand a longhand follows: dom/written.ts).
       const own = source.read ? source.read(style).trim() : "";

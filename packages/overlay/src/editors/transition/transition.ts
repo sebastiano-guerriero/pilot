@@ -1,6 +1,5 @@
 import { splitTopLevel } from "../../dom/declared.ts";
 import { GLASS_SETTINGS } from "../glass/glass.ts";
-import { BLUR_SETTINGS } from "../progressive-blur/progressiveBlur.ts";
 
 /**
  * transition as the editor sees it (TransitionEditor, the owner's model,
@@ -51,21 +50,20 @@ export const TRANSITION_PROPERTIES = [
   "border-color",
   "box-shadow",
   "glass",
-  "progressive-blur",
   "filter",
+  "backdrop-filter",
   "clip-path",
   "width",
   "height",
 ] as const;
 
 /**
- * Glass and progressive blur in the property select: CSS has neither to transition, so each stands for every one of its
- * settings (`--glass-angle`…, their scripts register them with their types), one transition each with the same timing,
- * read back as one (`--glass` and `--progressive-blur` themselves only switch).
+ * Glass in the property select: CSS has none to transition, so it stands for every one of its settings
+ * (`--glass-angle`…, its script registers them with their types), one transition each with the same timing, read back
+ * as one (`--glass` itself only switches). A progressive blur needs none: its script gives it backdrop-filter's.
  */
 const SETTING_GROUPS: ReadonlyArray<{ name: string; settings: string[] }> = [
   { name: "glass", settings: GLASS_SETTINGS.map((s) => s.property) },
-  { name: "progressive-blur", settings: BLUR_SETTINGS.map((s) => s.property) },
 ];
 
 /** The transitions as CSS writes them: a group as one per setting. */

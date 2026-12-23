@@ -19,6 +19,13 @@ export function isProgressiveBlur(value: string | undefined): boolean {
   return v !== "" && v !== "none";
 }
 
+/**
+ * Whether the script has to look again when this property changes: where its layers go (in the element, or before it: a
+ * mask, a filter on what's behind), whether they go to both edges, and the transition they take from the element.
+ */
+export const placesProgressiveBlur = (property: string): boolean =>
+  property === "--progressive-blur" || property === "--progressive-blur-direction" || /^(-webkit-)?(mask(-image)?|backdrop-filter)$|^transition/.test(property);
+
 /** Runs Pilot's copy of the script unless the page has one (or Pilot's is on its way). */
 export function previewProgressiveBlur(): void {
   if (typeof window === "undefined" || window.progressiveBlur || loading) return;
@@ -30,8 +37,9 @@ export function previewProgressiveBlur(): void {
 
 /**
  * The live page's blurs put into a copy of it (`doc`, a look's frame: dom/look.ts), which has none (pageCopy leaves
- * the script's nodes out) and runs no scripts: its stylesheet, and each element's layers, first in it or right after it
- * (an image's), as on the page. The layers' CSS reads the element's settings, so they follow the copy's width.
+ * the script's nodes out) and runs no scripts: its stylesheet, and each element's layers, first in it or right before it
+ * (under it: an image's, or one's with a mask or a filter on what's behind), as on the page. The layers' CSS reads the
+ * element's settings, so they follow the copy's width.
  */
 export function copyProgressiveBlur(doc: Document, source: Document = document): void {
   for (const node of source.head.querySelectorAll(`[${BLUR_OWN}]`)) doc.head.prepend(doc.importNode(node, true));
@@ -39,8 +47,9 @@ export function copyProgressiveBlur(doc: Document, source: Document = document):
     const copy = doc.querySelector(`[${HOST}="${CSS.escape(host.getAttribute(HOST) ?? "")}"]`);
     if (!copy) continue;
     const inside = host.firstElementChild;
-    const beside = host.nextElementSibling;
+    const before = host.previousElementSibling;
+    // (one with a picture for background has some in it too)
+    if (before?.hasAttribute(BLUR_OWN)) copy.before(doc.importNode(before, true));
     if (inside?.hasAttribute(BLUR_OWN)) copy.prepend(doc.importNode(inside, true));
-    else if (beside?.hasAttribute(BLUR_OWN)) copy.after(doc.importNode(beside, true));
   }
 }

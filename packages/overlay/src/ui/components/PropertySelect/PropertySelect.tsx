@@ -50,8 +50,6 @@ interface PropertySelectProps {
    * rest (custom and none, after the values).
    */
   separateFrom?: string;
-  /** Options shown but not to pick, dimmed (progressive blur's background on an image): the keyboard goes past them. */
-  disabled?: readonly string[];
 }
 
 /** The menu's padding: its options line up with the trigger once it's moved left by this. */
@@ -100,7 +98,6 @@ export function PropertySelect({
   placeholder = "Select",
   iconOnly = false,
   separateFrom,
-  disabled = [],
 }: PropertySelectProps) {
   // "" is the "Select" option: no value.
   const list = [...(clearable ? [""] : []), ...(value && !options.includes(value) ? [value] : []), ...options];
@@ -129,9 +126,7 @@ export function PropertySelect({
   const close = () => setOpen(false);
   // Anything else scrolling (the dialog's list, the page) closes it, as a native select: it doesn't follow its trigger.
   useCloseOnScroll(menu, open, close);
-  const isOff = (index: number) => disabled.includes(list[index] as string);
   const choose = (index: number) => {
-    if (isOff(index)) return; // a click on it leaves the menu open, as a native select's
     close();
     const next = list[index];
     if (next !== undefined && next !== value) onChange(next);
@@ -172,7 +167,7 @@ export function PropertySelect({
   // list's end, it would jump away from the pointer (as in the comment box's `/` list).
   const hovered = useRef(false);
   const hover = (index: number) => {
-    if (index === active || isOff(index)) return;
+    if (index === active) return;
     hovered.current = true;
     setActive(index);
   };
@@ -211,7 +206,7 @@ export function PropertySelect({
     const now = Date.now();
     const text = (now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "") + char.toLowerCase();
     typed.current = { text, at: now };
-    const index = typeaheadMatch(list.map((o) => (disabled.includes(o) ? "" : o)), text, open ? active : Math.max(0, list.indexOf(value)));
+    const index = typeaheadMatch(list, text, open ? active : Math.max(0, list.indexOf(value)));
     if (index < 0) return;
     if (open) setActive(index);
     else if (list[index] !== value) onChange(list[index] as string);
@@ -240,17 +235,11 @@ export function PropertySelect({
       }
       return; // Esc bubbles to the dialog: back to the search.
     }
-    // The next option that can be picked from `index`, going `step`; none, where it was.
-    const move = (index: number, step: 1 | -1) =>
-      setActive((now) => {
-        let i = index;
-        while (i >= 0 && i < list.length && isOff(i)) i += step;
-        return i >= 0 && i < list.length ? i : now;
-      });
-    if (e.key === "ArrowDown") move(active + 1, 1);
-    else if (e.key === "ArrowUp") move(active - 1, -1);
-    else if (e.key === "Home") move(0, 1);
-    else if (e.key === "End") move(list.length - 1, -1);
+    const last = list.length - 1;
+    if (e.key === "ArrowDown") setActive((i) => Math.min(last, i + 1));
+    else if (e.key === "ArrowUp") setActive((i) => Math.max(0, i - 1));
+    else if (e.key === "Home") setActive(0);
+    else if (e.key === "End") setActive(last);
     else if (e.key === "Enter" || e.key === " ") choose(active);
     else if (e.key === "Escape") {
       e.stopPropagation(); // only close the menu, don't leave the editor
@@ -319,7 +308,6 @@ export function PropertySelect({
               class="option"
               role="option"
               aria-selected={option === value}
-              aria-disabled={isOff(index) || undefined}
               data-index={index}
               data-active={index === active || undefined}
               onPointerMove={() => hover(index)}

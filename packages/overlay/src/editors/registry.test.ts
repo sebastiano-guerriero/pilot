@@ -244,7 +244,7 @@ describe("matchEditors: a group's name, from three letters, lists the group (the
   const ids = (q: string) => matchEditors(q).map((e) => e.id);
 
   it("every editor of the group, in the list's order, any case", () => {
-    const effects = ["box-shadow", "outline-width", "outline-style", "outline-color", "outline-offset", "mix-blend-mode", "background-blend-mode", "filter", "backdrop-filter", "progressive-blur", "glass"];
+    const effects = ["box-shadow", "outline-width", "outline-style", "outline-color", "outline-offset", "mix-blend-mode", "background-blend-mode", "filter", "backdrop-filter", "glass"];
     expect(ids("effects")).toEqual(effects);
     expect(ids("Effects ")).toEqual(effects);
     expect(ids("typography").slice(0, 3)).toEqual(["color", "font-family", "font-size"]);

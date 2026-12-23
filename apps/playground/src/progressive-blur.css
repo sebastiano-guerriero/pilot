@@ -58,9 +58,11 @@ body {
 
 .photo-caption {
   position: absolute;
-  right: 24px;
-  bottom: 20px;
-  left: 24px;
+  inset: 40% 0 0;
+  display: flex;
+  align-items: end;
+  padding: 20px 24px;
+  border-radius: 0 0 20px 20px;
   color: #fff;
 }
 
@@ -81,7 +83,7 @@ body {
   margin: 0;
 }
 
-/* On hover, its blur goes: the settings transition. */
+/* On hover, its blur goes: backdrop-filter's transition is the blur's too. */
 .hover-card {
   display: grid;
   place-items: center;
@@ -92,7 +94,7 @@ body {
   --progressive-blur: background;
   --progressive-blur-to-blur: 24px;
   --progressive-blur-direction: 90deg;
-  transition: --progressive-blur-to-blur 400ms ease-out;
+  transition: backdrop-filter 400ms ease-out;
 }
 
 .hover-card:hover {

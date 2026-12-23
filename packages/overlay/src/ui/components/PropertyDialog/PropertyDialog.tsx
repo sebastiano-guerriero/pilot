@@ -1457,6 +1457,12 @@ function MatchedEditor({
       declared={declared}
       followed={followed}
       followedParent={followedParent}
+      // Under what's set here (a breakpoint's rule taken off): the base value.
+      applied={(property) =>
+        followedValues(element, [property], history, states, widths, width, condition)[property] ||
+        (widths ? "" : followedValues(element, [property], history, states, {}, width, condition)[property] || "")
+      }
+      pseudo={!!pseudo}
       page={page}
       own={own}
       mixed={mixed}

@@ -194,16 +194,28 @@ export function easedColorStops(stops: readonly ColorStop[], easing: string | un
   });
 }
 
-/** A `color-mix(in …, B y%, A)` as its parts, null for any other color. */
+/** A color and its percentage (`red 40%`), null when it has none. */
+function amountOf(part: string): { color: string; amount: number | null } {
+  const words = splitTopLevel(part, " ").filter(Boolean);
+  const m = words.length > 1 ? /^(\d*\.?\d+)%$/.exec(words[words.length - 1] ?? "") : null;
+  return m ? { color: words.slice(0, -1).join(" "), amount: Number(m[1]) / 100 } : { color: words.join(" "), amount: null };
+}
+
+/**
+ * A `color-mix(in …, B y%, A)` as its parts, null for any other color. Also as browsers rewrite one of plain colors
+ * (with variables they keep it as written): A's percentage said too, none at 50%, and no `in oklab`, the default.
+ */
 function mixOf(color: string): { space: string; to: string; amount: number; from: string } | null {
   const m = /^color-mix\((.*)\)$/is.exec(color.trim());
   if (!m) return null;
   const parts = splitTopLevel(m[1] as string, ",").map((p) => p.trim());
-  if (parts.length !== 3 || !/^in\s/i.test(parts[0] as string)) return null;
-  const words = splitTopLevel(parts[1] as string, " ").filter(Boolean);
-  const amount = /^(-?\d*\.?\d+)%$/.exec(words[words.length - 1] ?? "");
-  if (!amount || words.length < 2) return null;
-  return { space: parts[0] as string, to: words.slice(0, -1).join(" "), amount: Number(amount[1]) / 100, from: parts[2] as string };
+  if (!/^in\s/i.test(parts[0] as string)) parts.unshift("in oklab");
+  if (parts.length !== 3) return null;
+  const to = amountOf(parts[1] as string);
+  const from = amountOf(parts[2] as string);
+  // Less than the whole color, together: a see-through mix, never one written here.
+  if (to.amount !== null && from.amount !== null && Math.abs(to.amount + from.amount - 1) > 0.001) return null;
+  return { space: parts[0] as string, to: to.color, amount: to.amount ?? (from.amount === null ? 0.5 : 1 - from.amount), from: from.color };
 }
 
 /**

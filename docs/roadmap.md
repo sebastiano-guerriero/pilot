@@ -162,14 +162,15 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] An image's url picked from a list: the images the page loaded, then the project's served folder's (`public/`), behind the variables button ([property-dialog.md](property-dialog.md), *Images*)
 - [x] An image's Image section: its `src` (with that list) and `alt`, not CSS, shown through the preview stylesheet and checked by what the image shows ([edits.md](edits.md), *Image attributes*). Not yet: an empty `alt` on purpose, Firefox tried
 - [x] mask-image: chips and + in the row, a panel per mask (PropertyPanel), linear (sides, corners, axes, angle) and radial (nine positions) fades, custom and none; mask-composite: intersect with them
-- [x] Easing gradients (2026-12-18): an easing row in a gradient's panel, written as the curve's stops, never shown, read back as the two stops and the easing ([editors.md](editors.md), *mask*, *Easing*; *Background image*, *Easing*)
+- [x] Easing gradients (2026-12-18): an easing row in a gradient's panel, written as the curve's stops, never shown, read back as the two stops and the easing ([editors.md](editors.md), *mask*, *Easing*; *Background image*, *Easing*); read back too as browsers rewrite plain colors (2026-12-23)
   - [x] The mask's fades
   - [x] background-image's linear and radial gradients, between each two color stops
 - [x] clip-path: one row, a few shapes by name, custom and none
 - [x] clip-path polygons drawn on a canvas under the row
 - [x] clip-path inset (split sides and radius, variables) and the box keywords
-- [ ] **Progressive blur** (2026-12-23): a blur that grows along an element, of itself or of what's behind it ([editors.md](editors.md), *Progressive blur*)
-  - [x] The script, its row in Effects, the preview, the prompt, its settings as one in transitions
+- [ ] **Progressive blur** (2026-12-23): backdrop-filter's blur, growing along the element ([editors.md](editors.md), *Progressive blur*)
+  - [x] The script, the preview, the prompt; uniform or progressive in backdrop-filter, whose transition moves it
+  - [ ] `usepilot-progressive-blur` 0.2.0 published (no `content`; beside other filters; backdrop-filter's transition), before the `usepilot` release that needs it
   - [x] `usepilot-progressive-blur` published (0.1.0, 2026-12-23), before the `usepilot` release that has it
   - [ ] Firefox looked at by eye, and scrolling speed measured in Safari
 - [ ] Other properties about what's drawn

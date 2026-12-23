@@ -386,3 +386,18 @@ describe("background-color out of a background shorthand", () => {
     expect(sourcesOf("background-color").map((s) => s.property)).toEqual(["background-color", "background"]);
   });
 });
+
+describe("Tailwind's variable set to nothing (`backdrop-blur-none`)", () => {
+  it("wins over the rule that set it; one a rule doesn't name leaves the other's", () => {
+    const style = (set: Record<string, string>) => {
+      const names = Object.keys(set);
+      return { ...names, length: names.length, getPropertyValue: (p: string) => set[p] ?? "", getPropertyPriority: () => "", [Symbol.iterator]: () => names[Symbol.iterator]() } as unknown as CSSStyleDeclaration;
+    };
+    const rule = (set: Record<string, string>, order: number) => ({ style: style(set), selector: ".x", specificity: [0, 1, 0] as [number, number, number], layer: [Number.POSITIVE_INFINITY], order });
+    const blur = rule({ "--tw-backdrop-blur": "blur(8px)" }, 0);
+    expect(resolve("--tw-backdrop-blur", undefined, [blur, rule({ "--tw-backdrop-blur": "" }, 1)])?.value.trim()).toBe("");
+    expect(resolve("--tw-backdrop-blur", undefined, [blur, rule({ color: "red" }, 1)])?.value).toBe("blur(8px)");
+    // only Tailwind's: any other property set to nothing is nothing declared
+    expect(resolve("--mine", undefined, [rule({ "--mine": "" }, 0)])).toBeNull();
+  });
+});

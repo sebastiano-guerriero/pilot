@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { formatFilter, formatShadow, parseFilter, parseFilterValue, parseShadow, stepFilterValue } from "./filter.ts";
+import { formatFilter, formatShadow, parseFilter, parseFilterValue, parseShadow, stepFilterValue, tailwindVars, withoutTailwindVars } from "./filter.ts";
 
 describe("parseFilter / formatFilter", () => {
   it("reads the functions in order; anything else is a custom filter; none is its own", () => {
@@ -70,5 +70,20 @@ describe("parseShadow / formatShadow", () => {
   it("writes the parts back; empty offsets are 0, an empty blur or color left out", () => {
     expect(formatShadow({ x: "", y: "4px", blur: "", color: "" })).toBe("0 4px");
     expect(formatShadow({ x: "1px", y: "2px", blur: "3px", color: "red" })).toBe("1px 2px 3px red");
+  });
+});
+
+describe("Tailwind's filter classes", () => {
+  it("their variables read as what a class set, the others gone; any other variable stays", () => {
+    const value = tailwindVars("backdrop-filter").filter((v) => !v.endsWith("drop-shadow")).map((v) => `var(${v}, )`).join(" ");
+    const set: Record<string, string> = { "--tw-backdrop-blur": "blur(var(--blur-md))", "--tw-backdrop-saturate": "saturate(150%)" };
+    const read = (name: string) => set[name] ?? "";
+    expect(parseFilter(withoutTailwindVars(value, read))).toEqual([
+      { fn: "blur", value: "var(--blur-md)" },
+      { fn: "saturate", value: "150%" },
+    ]);
+    // v3's have no fallback
+    expect(withoutTailwindVars("var(--tw-backdrop-blur) var(--tw-backdrop-sepia)", read)).toBe("blur(var(--blur-md))");
+    expect(withoutTailwindVars("var(--glow) var(--tw-mine,)", read)).toBe("var(--glow) var(--tw-mine,)");
   });
 });

@@ -39,7 +39,6 @@ import {
 } from "./transition/TransitionEditor.tsx";
 import { boxShadowEditor } from "./box-shadow/BoxShadowEditor.tsx";
 import { glassEditor } from "./glass/GlassEditor.tsx";
-import { progressiveBlurEditor } from "./progressive-blur/ProgressiveBlurEditor.tsx";
 import { aspectRatioEditor } from "./aspect-ratio/AspectRatioEditor.tsx";
 import { borderEditor } from "./border/BorderEditor.tsx";
 import { borderRadiusEditor } from "./border-radius/BorderRadiusEditor.tsx";
@@ -166,7 +165,6 @@ export const editors: PropertyEditor[] = [
   boxShadowEditor,
   filterEditor,
   backdropFilterEditor,
-  progressiveBlurEditor,
   glassEditor,
   // translate, rotate and scale are its panel's rows (its embeds), not editors of their own.
   transformEditor,

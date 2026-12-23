@@ -143,16 +143,6 @@
     &[data-active] {
       background: hsl(from var(--plt-color-contrast-high) h s l / 10%);
     }
-
-    /* Shown, not to pick (disabled): dimmed as the context menu's, its icon too. */
-    &[aria-disabled] {
-      color: var(--plt-color-contrast-low);
-      cursor: default;
-
-      .option-icon {
-        opacity: 0.4;
-      }
-    }
   }
 
   /* A line between groups of options (separateFrom): custom and none, apart from the values. */

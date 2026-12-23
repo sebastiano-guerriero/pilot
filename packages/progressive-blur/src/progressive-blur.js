@@ -1,5 +1,5 @@
 // Progressive blur, driven by CSS. An element whose CSS sets `--progressive-blur: background` blurs what's behind it,
-// more and more along a direction; `content` blurs the element itself. Importing this file is all it takes:
+// more and more along a direction: a `backdrop-filter: blur()` that grows. Importing this file is all it takes:
 //
 //   .header { --progressive-blur: background; --progressive-blur-to-blur: 16px; --progressive-blur-direction: 0deg; }
 //
@@ -15,22 +15,24 @@
 (() => {
   if (typeof window === 'undefined' || window.progressiveBlur) return;
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   /** On every element the script adds. */
   const OWN = 'data-progressive-blur-own';
   /** On each element that has the blur: its number. */
   const HOST = 'data-progressive-blur';
-  /** On an ancestor that clips an image with the blur (Blur.clip). */
+  /** On an ancestor that clips layers outside their element (Blur.clip). */
   const CLIPS = 'data-progressive-blur-clips';
-  const TYPES = ['background', 'content'];
+  const TYPES = ['background'];
 
   const SETTINGS = [
-    { name: '--progressive-blur-direction', syntax: '<angle>', initial: '180deg', label: 'The way it goes, as a CSS gradient: 180deg from top to bottom' },
+    { name: '--progressive-blur-direction', syntax: '<angle> | left-and-right | top-and-bottom', initial: '180deg', label: 'The way it goes, as a CSS gradient: 180deg from top to bottom; or to both edges, from the middle' },
     { name: '--progressive-blur-from', syntax: '<length-percentage>', initial: '0%', label: 'Where the blur starts to change, along the direction' },
     { name: '--progressive-blur-from-blur', syntax: '<length>', initial: '0px', label: 'The blur there, and before it' },
     { name: '--progressive-blur-to', syntax: '<length-percentage>', initial: '100%', label: 'Where it stops changing' },
     { name: '--progressive-blur-to-blur', syntax: '<length>', initial: '16px', label: 'The blur there, and after it' },
   ];
+
+  const DIRECTION = SETTINGS[0].name;
 
   // Where each layer's stretch ends, along the way (0 to 1): short ones first, where a small step in blur shows most.
   // Six are within a few levels of a true progressive blur (each line of pixels blurred on its own), 3 aren't, and
@@ -72,17 +74,78 @@
   const START = 'var(--progressive-blur-from)';
   const END = 'max(var(--progressive-blur-from), var(--progressive-blur-to))';
 
+  // To both edges of an axis, on one set of layers: the way to the right (or the bottom), and the same mirrored. Its
+  // places are that way's, no nearer than the middle, where the two meet. A blur that gets weaker along the way can't
+  // just turn around here: each layer shows in the middle instead of at the edges (`flip` swaps the two ends).
+  const BOTH = { 'left-and-right': '90deg', 'top-and-bottom': '180deg' };
+  const MIDDLE = `max(50%, ${START})`;
+  const EDGE = `max(${MIDDLE}, var(--progressive-blur-to))`;
+
+  function bothStretch(before, at) {
+    const place = (t, u) => `(${MIDDLE} + (${EDGE} - ${MIDDLE}) * (${t} + var(--_pb-flip) * ${u - t}))`;
+    const near = place(before, 1 - at);
+    const far = place(at, 1 - before);
+    const inner = 'rgb(0 0 0 / var(--_pb-flip))';
+    const outer = 'rgb(0 0 0 / calc(1 - var(--_pb-flip)))';
+    return `linear-gradient(var(--_pb-direction), ${outer} calc(100% - ${far}), ${inner} calc(100% - ${near}), ${inner} calc(${near}), ${outer} calc(${far}))`;
+  }
+
   function layerCSS(i) {
     const before = stops[i - 1];
     const at = stops[i];
     // the blur still missing: the square root of (blur at its end)² − (blur at its start)²
     const missing = `(var(--_pb-high) - var(--_pb-low)) * ${at - before} * (2 * var(--_pb-low) + (var(--_pb-high) - var(--_pb-low)) * ${at + before})`;
     const blur = `blur(calc(1px * sqrt(max(0, ${missing}))))`;
-    const mask = `linear-gradient(var(--_pb-direction), transparent ${along(before)}, #000 ${along(at)})`;
-    return `progressive-blur-layer:nth-of-type(${i + 1}) { -webkit-backdrop-filter: ${blur}; backdrop-filter: ${blur}; -webkit-mask-image: ${mask}; mask-image: ${mask}; }`;
+    const stretch = `linear-gradient(var(--_pb-direction), transparent ${along(before)}, #000 ${along(at)})`;
+    return `progressive-blur-layer:nth-of-type(${i + 1}) { --_pb-stretch: ${stretch}; -webkit-backdrop-filter: ${blur}; backdrop-filter: ${blur}; -webkit-mask-image: var(--_pb-stretch); mask-image: var(--_pb-stretch); }
+progressive-blur[both] > progressive-blur-layer:nth-of-type(${i + 1}) { --_pb-stretch: ${bothStretch(before, at)}; }`;
   }
 
-  /** Elements that hold no others: their layers go right after them. */
+  // An element that can't have its layers in it. One with a mask or a `backdrop-filter` of its own: browsers draw such an
+  // element and what's in it on its own, so layers inside have nothing behind them to blur. One that holds no others (a
+  // logo, a field). They go right before it instead (under it), each with the element's mask and its own stretch; its
+  // `backdrop-filter` (`saturate()`) then works on what they blurred. (An ancestor's mask still hides it all: it would
+  // have to come off the ancestor.)
+  const UNDER = 'under';
+  const MASK = ['image', 'position', 'size', 'repeat', 'composite', 'mode'];
+  const FIRST = { position: '0% 0%', size: 'auto', repeat: 'repeat', composite: 'intersect', mode: 'match-source' };
+
+  /** A CSS list's items: the commas outside parentheses and quotes. */
+  function listOf(value) {
+    const items = [''];
+    let depth = 0;
+    let quote = '';
+    for (let i = 0; i < value.length; i++) {
+      const c = value[i];
+      if (c === '\\') {
+        items[items.length - 1] += c + (value[++i] ?? '');
+        continue;
+      }
+      if (quote) quote = c === quote ? '' : quote;
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === '(') depth++;
+      else if (c === ')') depth--;
+      else if (c === ',' && depth === 0) {
+        items.push('');
+        continue;
+      }
+      items[items.length - 1] += c;
+    }
+    return items.map((item) => item.trim());
+  }
+
+  /** The element's mask, for its layers: every list as long as the images', since theirs have one more. */
+  function maskOf(style) {
+    const masked = (style.maskImage || 'none') !== 'none';
+    const images = masked ? listOf(style.maskImage) : ['linear-gradient(#000, #000)'];
+    const lists = MASK.map((name) => {
+      const items = name === 'image' ? images : masked ? listOf(style.getPropertyValue(`mask-${name}`)) : [];
+      return [`--_pb-mask-${name}`, images.map((_, i) => items[i % items.length] ?? FIRST[name]).join(', ')];
+    });
+    return { ...Object.fromEntries(lists), '--_pb-opacity': style.opacity, '--_pb-clip': style.clipPath };
+  }
+
+  /** Elements that hold no others: their layers go under them. */
   const HOLDS_NONE = new Set(['img', 'video', 'canvas', 'iframe', 'embed', 'object', 'input', 'textarea', 'select', 'svg', 'hr']);
 
   // The layers are placed from the element, so it has to hold them, and its position is never touched: `position:
@@ -136,7 +199,7 @@ ${[...SETTINGS.map(({ name, syntax, initial }) => [name, syntax, initial]), ...W
       : `[${HOST}]:not(${[...HOLDS_NONE].join(', ')}, ${PLACED}), [${CLIPS}] { position: relative; }`
   }
 }
-progressive-blur, progressive-blur-layer, progressive-blur > img {
+progressive-blur, progressive-blur-layer {
   all: initial !important;
   display: block !important;
   position: absolute !important;
@@ -146,7 +209,8 @@ progressive-blur, progressive-blur-layer, progressive-blur > img {
   pointer-events: none !important;
 }
 progressive-blur {
-  z-index: 2147483647 !important;
+  /* over the element's background, under its content */
+  z-index: -1 !important;
   --_pb-low: min(${FROM}, ${TO});
   --_pb-high: max(${FROM}, ${TO});
   --_pb-flip: clamp(0, (${FROM} - ${TO}) * 1000, 1);
@@ -154,63 +218,128 @@ progressive-blur {
   --_pb-start: calc(${START} + var(--_pb-flip) * (100% - ${END} - ${START}));
   --_pb-end: calc(${END} + var(--_pb-flip) * (100% - ${START} - ${END}));
 }
-progressive-blur > img { width: 100% !important; height: 100% !important; border-radius: 0 !important; }
-/* over the element's background, under its content */
-progressive-blur[type=background] { z-index: -1 !important; }
-progressive-blur-layer:nth-of-type(1) { -webkit-backdrop-filter: blur(calc(1px * var(--_pb-low))); backdrop-filter: blur(calc(1px * var(--_pb-low))); }
+${Object.entries(BOTH).map(([name, angle]) => `progressive-blur[both=${name}] { --_pb-direction: ${angle}; }`).join('\n')}
+/* right after the layers: they're under it only if it's drawn at once, over what's before it (an image isn't) */
+@layer progressive-blur { progressive-blur[${UNDER}] + [${HOST}] { isolation: isolate; } }
+progressive-blur-layer:nth-of-type(1) { --_pb-stretch: linear-gradient(#000, #000); -webkit-backdrop-filter: blur(calc(1px * var(--_pb-low))); backdrop-filter: blur(calc(1px * var(--_pb-low))); }
 ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
+progressive-blur[${UNDER}] > progressive-blur-layer {
+  ${MASK.slice(1).map((name) => `mask-${name}: ${FIRST[name]}, var(--_pb-mask-${name}) !important;`).join(' ')}
+  opacity: var(--_pb-opacity) !important;
+  clip-path: var(--_pb-clip) !important;
+}
+progressive-blur[${UNDER}] > progressive-blur-layer { -webkit-mask-image: var(--_pb-stretch), var(--_pb-mask-image); mask-image: var(--_pb-stretch), var(--_pb-mask-image); }
 `;
   // `all: initial` leaves custom properties alone; what the layers set themselves comes after it, important too.
   const sheetText = () => cssText().replace(/((?:-webkit-)?(?:backdrop-filter|mask-image): [^;]+);/g, '$1 !important;');
 
   let count = 0;
   let sheet;
+  /** The transition each box of layers has now (Blur.setTransition). */
+  const timings = new WeakMap();
 
   class Blur {
-    constructor(element, type) {
+    constructor(element) {
       this.element = element;
-      this.beside = HOLDS_NONE.has(element.localName);
+      this.holdsNone = HOLDS_NONE.has(element.localName);
       this.clips = new Set();
       element.setAttribute(HOST, String(++count));
-      this.box = document.createElement('progressive-blur');
-      this.box.setAttribute(OWN, '');
-      this.box.setAttribute('aria-hidden', 'true');
-      // not one of the element's children to the page's CSS that spaces them (`space-y`: `:not([hidden]) ~ …`)
-      this.box.setAttribute('hidden', '');
-      for (let i = 0; i <= LAYERS; i++) {
-        const layer = document.createElement('progressive-blur-layer');
-        layer.setAttribute(OWN, '');
-        this.box.append(layer);
-      }
-      this.setType(type);
+      this.box = this.layers();
       this.place();
     }
 
-    /** First in the element: a page's `:last-child` still finds its own. Beside one that holds none, right after it. */
-    place() {
-      if (this.beside) {
-        if (this.element.nextSibling !== this.box) this.element.after(this.box);
-      } else if (this.element.firstChild !== this.box) this.element.prepend(this.box);
-    }
-
-    setType(type) {
-      // nothing sits on top of an image's own content, and what's behind it doesn't show: always over it
-      const to = this.beside ? 'content' : type;
-      if (this.box.getAttribute('type') !== to) this.box.setAttribute('type', to);
+    layers() {
+      const box = document.createElement('progressive-blur');
+      box.setAttribute(OWN, '');
+      box.setAttribute('aria-hidden', 'true');
+      // not one of the element's children to the page's CSS that spaces them (`space-y`: `:not([hidden]) ~ …`)
+      box.setAttribute('hidden', '');
+      for (let i = 0; i <= LAYERS; i++) {
+        const layer = document.createElement('progressive-blur-layer');
+        layer.setAttribute(OWN, '');
+        box.append(layer);
+      }
+      return box;
     }
 
     /**
-     * Beside its element, what clips it (a card with `overflow: hidden`, a carousel) has to clip the layers too: they're
+     * First in the element: a page's `:last-child` still finds its own. Right before one whose background can't be
+     * blurred from inside (UNDER).
+     */
+    place() {
+      const style = getComputedStyle(this.element);
+      this.putUnder(this.goesUnder(style), style);
+      if (this.under) {
+        if (this.element.previousSibling !== this.box) this.element.before(this.box);
+      } else if (this.element.firstChild !== this.box) this.element.prepend(this.box);
+      this.setDirection(style.getPropertyValue(DIRECTION).trim());
+      this.setTransition(style);
+    }
+
+    goesUnder(style) {
+      return this.holdsNone || (style.maskImage || 'none') !== 'none' || backdropOf(style) !== 'none';
+    }
+
+    putUnder(under, style) {
+      if (under !== Boolean(this.under)) {
+        this.under = under;
+        this.box.toggleAttribute(UNDER, under);
+        this.box.removeAttribute('style');
+        timings.delete(this.box);
+        this.written = {};
+        this.left = this.top = 0;
+        this.fixed = this.placed = false;
+      }
+      // its own background picture is blurred too, in it, as without a mask: from outside it would be over the blur
+      if (under && !this.holdsNone && style.backgroundImage.includes('url(')) {
+        this.inner ??= this.layers();
+        if (this.element.firstChild !== this.inner) this.element.prepend(this.inner);
+      } else {
+        this.inner?.remove();
+        this.inner = null;
+      }
+    }
+
+    /** To both edges, or one way: its layers' masks (bothStretch). */
+    setDirection(direction) {
+      for (const box of [this.box, this.inner]) {
+        if (!box || box.getAttribute('both') === (direction in BOTH ? direction : null)) continue;
+        if (direction in BOTH) box.setAttribute('both', direction);
+        else box.removeAttribute('both');
+      }
+    }
+
+    /**
+     * The element's transition on `backdrop-filter`, its layers' too: a `blur()` there transitions, so this one does,
+     * with the same timing, without the page naming each setting. It's on the layers' box, which inherits the settings.
+     * Not when the page transitions them itself (by name, or `all`): one after the other, they'd lag.
+     */
+    setTransition(style) {
+      const names = listOf(style.transitionProperty);
+      const at = names.findLastIndex((name) => /^(-webkit-)?backdrop-filter$/.test(name));
+      const itself = names.some((name) => name === 'all' || name.startsWith('--progressive-blur-'));
+      const of = (list) => {
+        const items = listOf(list);
+        return items[at % items.length];
+      };
+      const timing = at < 0 || itself ? '' : `${of(style.transitionDuration)} ${of(style.transitionTimingFunction)} ${of(style.transitionDelay)}`;
+      for (const box of [this.box, this.inner]) {
+        if (!box || (timings.get(box) ?? '') === timing) continue;
+        timings.set(box, timing);
+        box.style.setProperty('transition', timing && SETTINGS.map(({ name }) => `${name} ${timing}`).join(', '), 'important');
+      }
+    }
+
+    /**
+     * Under its element, what clips it (a card with `overflow: hidden`, a carousel) has to clip the layers too: they're
      * placed (`position: absolute`), and one that isn't positioned lets them out. It's made to hold them, unless
-     * something else in it is placed from further out, and would move. Notes whether round corners cut the element (`square`).
+     * something else in it is placed from further out, and would move.
      */
     clip() {
-      this.cut = false;
-      if (!this.beside || /absolute|fixed/.test(getComputedStyle(this.element).position)) return;
+      if (!this.under || /absolute|fixed/.test(getComputedStyle(this.element).position)) return;
       for (let up = this.element.parentElement; up && up !== document.body; up = up.parentElement) {
         const style = getComputedStyle(up);
         if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
-        if (/[1-9]/.test(style.borderRadius)) this.cut = true;
         if (up.hasAttribute(CLIPS)) this.clips.add(up);
         else if (style.position === 'static' && !this.placedFurther(up)) {
           up.setAttribute(CLIPS, '');
@@ -227,9 +356,11 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
       );
     }
 
-    /** Beside its element: its box, shape, moves and settings, which it doesn't inherit. */
-    follow() {
+    /** Outside its element: its box, shape, moves and settings, which it doesn't inherit. */
+    follow(again = false) {
       const style = getComputedStyle(this.element);
+      // the mask or the `backdrop-filter` just went (a hover's, a width's): back in the element at the next look
+      if (!this.goesUnder(style)) queueScan();
       const own = {
         ...Object.fromEntries(SETTINGS.map(({ name }) => [name, style.getPropertyValue(name)])),
         'border-radius': style.borderRadius,
@@ -243,12 +374,18 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
         scale: style.scale,
         'transform-origin': style.transformOrigin,
       };
-      own['clip-path'] = this.square(style);
+      Object.assign(own, maskOf(style));
+      // under the element, whose z-index says nothing where it doesn't count
+      if (style.position === 'static' && !/flex|grid/.test(getComputedStyle(this.element.parentElement).display)) own['z-index'] = 'auto';
+      // stuck, it stays on screen while the page scrolls: so do its layers, or they'd shake
+      const sticky = style.position === 'sticky';
+      if (sticky && this.fixed) own.position = 'fixed';
       const target = this.element.getBoundingClientRect();
       const width = this.element.offsetWidth ?? target.width;
       const height = this.element.offsetHeight ?? target.height;
       if (!target.width || !target.height) own.visibility = 'hidden';
       this.write(own);
+      this.setDirection(own[DIRECTION].trim());
       if (!target.width || !target.height) return;
       // Where it is: off by how much, in the page's own px (it may be scaled), and moved by that. No need to know what
       // it's placed from. Turned or scaled, the element's box in whole px; otherwise as it is on screen.
@@ -259,41 +396,15 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
       const x = (target.left - box.left) / scale;
       const y = (target.top - box.top) / scale;
       if (Math.abs(x) < 0.05 && Math.abs(y) < 0.05) return;
+      if (sticky && !again && this.placed) {
+        // it moved from where they are: it just stuck, or came loose
+        this.fixed = !this.fixed;
+        return this.follow(true);
+      }
+      this.placed = true;
       this.left = (this.left ?? 0) + x;
       this.top = (this.top ?? 0) + y;
       this.write({ left: `${this.left}px`, top: `${this.top}px` });
-    }
-
-    /**
-     * An image with round corners, its own or of what clips it: a square copy of it under the layers, the whole cut to its corners. The layers blur
-     * what they see in their box, and past a round corner that's the page: it came in as a pale glow. Cut by a
-     * clip-path, they see only what's in the box. Not a see-through image (the sharp copy would show under the blur), nor
-     * corners a clip-path can't draw. Returns the clip-path.
-     */
-    square(style) {
-      const shape = style.getPropertyValue('corner-shape');
-      // (Chrome says `round` as `superellipse(1)`)
-      const round = shape.split(' ').every((corner) => ['', 'round', 'superellipse(1)'].includes(corner));
-      const wanted = this.element.localName === 'img' && (this.cut || /[1-9]/.test(style.borderRadius)) && style.opacity === '1' && round;
-      if (!wanted) {
-        this.copy?.remove();
-        this.copy = null;
-        return 'none';
-      }
-      if (!this.copy) {
-        this.copy = document.createElement('img');
-        this.copy.setAttribute(OWN, '');
-        this.copy.alt = '';
-        this.copy.decoding = 'sync';
-        this.box.prepend(this.copy);
-      }
-      const src = this.element.currentSrc || this.element.src;
-      if (this.copy.src !== src) this.copy.src = src;
-      for (const name of ['object-fit', 'object-position', 'filter', 'background-color']) {
-        const value = style.getPropertyValue(name);
-        if (this.copy.style.getPropertyValue(name) !== value) this.copy.style.setProperty(name, value, 'important');
-      }
-      return `inset(0 round ${style.borderRadius})`;
     }
 
     write(values) {
@@ -307,6 +418,7 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
 
     dispose() {
       this.box.remove();
+      this.inner?.remove();
       this.element.removeAttribute(HOST);
       if (!this.element.hasAttribute(CLIPS)) this.element.removeAttribute(HELD);
       for (const up of this.clips) if (![...blurs.values()].some((blur) => blur !== this && blur.clips.has(up))) {
@@ -334,54 +446,49 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
     }
   }
 
-  const typeOf = (element) => {
-    const value = getComputedStyle(element).getPropertyValue('--progressive-blur').trim();
-    return TYPES.includes(value) ? value : null;
-  };
+  const isOn = (element) => TYPES.includes(getComputedStyle(element).getPropertyValue('--progressive-blur').trim());
+  const backdropOf = (style) => style.backdropFilter || style.webkitBackdropFilter || 'none';
 
   /** Which elements have the blur now: layers for the new ones, none for those that lost it. */
   function scan() {
-    const wanted = new Map();
+    const wanted = new Set();
     // the page's elements: not the script's own, nor the glass script's copies of the page (their layers are copied)
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, {
       acceptNode: (node) => (node.hasAttribute(OWN) || node.hasAttribute('data-glass-own') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     });
     for (let element = walker.nextNode(); element; element = walker.nextNode()) {
-      const type = typeOf(element);
-      if (type) wanted.set(element, type);
+      if (isOn(element)) wanted.add(element);
     }
     for (const [element, blur] of blurs) {
       if (wanted.has(element)) continue;
       blur.dispose();
       blurs.delete(element);
     }
-    for (const [element, type] of wanted) {
+    for (const element of wanted) {
       const blur = blurs.get(element);
-      if (blur) {
-        blur.setType(type);
-        blur.place();
-      } else {
+      if (blur) blur.place();
+      else {
         prepare();
-        blurs.set(element, new Blur(element, type));
+        blurs.set(element, new Blur(element));
       }
     }
     keepFirst();
     for (const blur of blurs.values()) {
-      if (!blur.beside) hold(blur.element);
+      if (!blur.holdsNone && (!blur.under || blur.inner)) hold(blur.element);
       blur.clip();
     }
     followAll();
   }
 
-  // Beside their element (an image), every frame while there are some: nothing tells when a box moves.
+  // Under their element, every frame while there are some: nothing tells when a box moves.
   let following = false;
   function followAll() {
     if (following) return;
     const tick = () => {
-      const beside = [...blurs.values()].filter((blur) => blur.beside);
-      following = beside.length > 0;
+      const under = [...blurs.values()].filter((blur) => blur.under);
+      following = under.length > 0;
       if (!following) return;
-      for (const blur of beside) blur.follow();
+      for (const blur of under) blur.follow();
       requestAnimationFrame(tick);
     };
     tick();
@@ -406,22 +513,88 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
     else run();
   }
 
+  // A state's rule (`:hover { --progressive-blur: background }`) changes nothing in the page's nodes: the elements that
+  // could get the blur, or lose it, from one are looked at again when the pointer or the focus moves. Found by the
+  // selectors that set it, their states taken off; read again when a stylesheet changes. Not in a sheet of another
+  // origin, which can't be read.
+  const STATE = /(?<!\\):(hover|active|focus-visible|focus-within|focus|checked|target)(?![\w-])/;
+  const STATES = new RegExp(STATE, 'g');
+  let stated = null;
+  function statedSelectors() {
+    const out = new Set();
+    const read = (rules, parent) => {
+      for (const rule of rules) {
+        const own = rule.selectorText;
+        const selector = own && parent ? (own.includes('&') ? own.replaceAll('&', `:is(${parent})`) : `:is(${parent}) ${own}`) : (own ?? parent);
+        // (a rule nested in a media query has its declarations in one with no selector)
+        if (selector && STATE.test(selector) && rule.style?.getPropertyValue('--progressive-blur')) out.add(selector.replace(STATES, '') || '*');
+        if (rule.cssRules?.length) read(rule.cssRules, selector);
+      }
+    };
+    for (const sheet of [...document.styleSheets, ...(document.adoptedStyleSheets ?? [])]) {
+      try {
+        read(sheet.cssRules, undefined);
+      } catch {
+        // another origin's
+      }
+    }
+    return [...out];
+  }
+
+  const isSheet = (node) => /^(style|link)$/i.test((node.nodeType === 3 ? node.parentNode : node)?.localName ?? '');
+
+  let looked = false;
+  function lookAtStates() {
+    if (looked) return;
+    looked = true;
+    requestAnimationFrame(() => {
+      looked = false;
+      stated ??= statedSelectors();
+      const may = new Set(blurs.keys());
+      for (const selector of stated) {
+        try {
+          for (const element of document.querySelectorAll(selector)) may.add(element);
+        } catch {
+          // a selector that's nothing without its states
+        }
+      }
+      for (const element of may) {
+        const blur = blurs.get(element);
+        if (isOn(element) !== Boolean(blur)) return queueScan();
+        if (!blur) continue;
+        const style = getComputedStyle(element);
+        if (blur.goesUnder(style) !== Boolean(blur.under)) return queueScan();
+        blur.setTransition(style);
+      }
+    });
+  }
+
   const isOwn = (node) => node.nodeType === 1 && node.hasAttribute(OWN);
 
   function start() {
     new MutationObserver((records) => {
+      let changed = false;
       for (const record of records) {
         if (isOwn(record.target) || [HOST, CLIPS, HELD].includes(record.attributeName)) continue;
         // a text changes nothing, unless it's a stylesheet's
         if (record.type === 'characterData' && record.target.parentElement?.localName !== 'style') continue;
         if (record.type === 'childList' && [...record.addedNodes].every(isOwn) && record.removedNodes.length === 0) continue;
-        return queueScan();
+        if (isSheet(record.target) || [...record.addedNodes, ...record.removedNodes].some(isSheet)) stated = null;
+        changed = true;
       }
+      if (changed) queueScan();
     }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     window.addEventListener('resize', queueScan);
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', queueScan);
     // a stylesheet that just loaded
-    document.addEventListener('load', (event) => event.target?.localName === 'link' && queueScan(), true);
+    document.addEventListener('load', (event) => {
+      if (event.target?.localName !== 'link') return;
+      stated = null;
+      queueScan();
+    }, true);
+    for (const type of ['pointerover', 'pointerdown', 'pointerup', 'focusin', 'focusout', 'change']) document.addEventListener(type, lookAtStates, { capture: true, passive: true });
+    // out of the page: nothing is hovered
+    document.documentElement.addEventListener('pointerleave', lookAtStates, { passive: true });
     queueScan();
   }
 
@@ -433,7 +606,10 @@ ${stops.slice(1).map((_, i) => layerCSS(i + 1)).join('\n')}
     types: [...TYPES],
     settings: SETTINGS.map((setting) => ({ ...setting })),
     /** Looks at the page again, after a change the script can't see. */
-    refresh: queueScan,
+    refresh: () => {
+      stated = null;
+      queueScan();
+    },
   };
 
   // Once the browser has nothing else to do: an app that takes over the server's HTML (hydration) expects to find it as

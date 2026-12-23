@@ -180,7 +180,7 @@ export function blurSteps(): string[] {
   return [
     ...scriptSteps(BLUR_PACKAGE, "progressive-blur.js", "the blur"),
     "",
-    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--progressive-blur:content]`).",
+    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--progressive-blur:background]`).",
   ];
 }
 
@@ -201,7 +201,7 @@ const BLUR_PACKAGE = EFFECT_PACKAGES[1];
 
 /** Its script's settings, for the agent (the overlay's progressiveBlur.test.ts checks they're the script's). */
 export const BLUR_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; does: string }> = [
-  { name: "--progressive-blur-direction", initial: "180deg", does: "the way it goes, as a CSS gradient's angle" },
+  { name: "--progressive-blur-direction", initial: "180deg", does: "the way it goes, as a CSS gradient's angle; or `left-and-right`, `top-and-bottom`: to both edges on one element, the places as going to the right or the bottom, mirrored, `from` at 50% (the middle) at least" },
   { name: "--progressive-blur-from", initial: "0%", does: "where the blur starts to change, along the direction" },
   { name: "--progressive-blur-from-blur", initial: "0px", does: "the blur there (a length)" },
   { name: "--progressive-blur-to", initial: "100%", does: "where it stops changing" },
@@ -211,12 +211,14 @@ export const BLUR_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; 
 /** How progressive blur works, for an agent changing it or what's around it (glassWorks). */
 export function blurWorks(): string[] {
   return [
-    `An element whose CSS sets \`--progressive-blur\` gets a blur that grows along a direction, drawn in the browser by the \`${BLUR_PACKAGE}\` script. Never rebuild it with masks or \`backdrop-filter\`:`,
+    `An element whose CSS sets \`--progressive-blur\` gets a blur that grows along a direction, a \`backdrop-filter: blur()\` that grows, drawn in the browser by the \`${BLUR_PACKAGE}\` script. Never rebuild it with masks or \`backdrop-filter\`:`,
     "",
-    "- `--progressive-blur: background` blurs what's behind the element and its own background, its content sharp; `content` blurs the element, content included; `none` is no blur.",
-    "- Its settings are CSS variables, written like any property, in any rule (transitions animate them):",
+    "- `--progressive-blur: background` blurs what's behind the element and its own background, its content sharp; `none` is no blur. Behind an opaque background or photo, nothing shows: to blur a photo, put the blur on an element over it (an empty one, or its caption's).",
+    "- Its settings are CSS variables, written like any property, in any rule. A transition on `backdrop-filter` animates them too: don't list them in it.",
     ...BLUR_SETTINGS_HELP.map((s) => `  - \`${s.name}\` (${s.initial}): ${s.does}`),
-    "- The script adds nodes of its own (`<progressive-blur>`, first in the element, or right after an image): they aren't the project's. Don't edit, style or select them.",
+    "- With a mask: on the element itself, and the blur fades with it. Other `backdrop-filter`s go on it too, but no `blur()`.",
+    "- The blur is lost, or drawn wrong, inside anything with a mask, `opacity` below 1, `filter` or `clip-path`, and on an element with `opacity`, `filter` or `clip-path` of its own: put those on an element that doesn't hold the blur.",
+    "- The script adds nodes of its own (`<progressive-blur>`, first in the element, or right before it): they aren't the project's. Don't edit, style or select them.",
   ];
 }
 

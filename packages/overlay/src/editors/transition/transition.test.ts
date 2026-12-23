@@ -1,6 +1,6 @@
 import { GLASS_SETTINGS } from "../glass/glass.ts";
 import { describe, expect, it } from "vitest";
-import { formatShorthand, newItem, parseEasing, parsePropertyName, parseShorthand, parseTime, parseTransitionProperty, stepTime } from "./transition.ts";
+import { formatShorthand, newItem, parseEasing, parsePropertyName, parseShorthand, parseTime, parseTransitionProperty, stepTime, TRANSITION_PROPERTIES } from "./transition.ts";
 
 describe("transition's lists", () => {
   it("reads the properties as chips: none on its own, nothing set as null", () => {
@@ -52,12 +52,12 @@ describe("transition's values", () => {
   });
 });
 
-describe("progressive blur in the property select", () => {
-  it("as glass: one, written as each of its settings, read back as one beside glass's", () => {
-    const item = (name: string) => ({ name, duration: "300ms", easing: "", delay: "", behavior: "" });
-    const written = formatShorthand([item("glass"), item("progressive-blur"), item("opacity")]);
-    expect(written).toContain("--progressive-blur-to-blur 300ms");
-    expect(parseShorthand(written)).toEqual([item("glass"), item("progressive-blur"), item("opacity")]);
+describe("backdrop-filter in the property select", () => {
+  it("is written as itself: a progressive blur's script takes its timing, with none of its settings named", () => {
+    const item = { name: "backdrop-filter", duration: "300ms", easing: "", delay: "", behavior: "" };
+    expect(TRANSITION_PROPERTIES).toContain("backdrop-filter");
+    expect(formatShorthand([item])).toBe("backdrop-filter 300ms");
+    expect(parseShorthand("backdrop-filter 300ms")).toEqual([item]);
   });
 });
 

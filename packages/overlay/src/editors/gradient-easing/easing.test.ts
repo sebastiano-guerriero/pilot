@@ -104,6 +104,21 @@ describe("easing a gradient's color stops", () => {
     }
   });
 
+  it("reads back as browsers rewrite it with plain colors: both percentages, none at 50%, no `in oklab`", () => {
+    const stops = [{ color: "rgb(49, 46, 129)", position: "" }, { color: "rgb(244, 63, 94)", position: "" }];
+    for (const space of ["in srgb", "in oklab"]) {
+      const eased = easedColorStops(stops, "ease-in-out", space).map(({ color, position }) => {
+        const m = /^color-mix\((in \w+), (.+) ([\d.]+)%, (.+)\)$/.exec(color);
+        if (!m) return { color, position };
+        const y = Number(m[3]);
+        const mixed = y === 50 ? `${m[2]}, ${m[4]}` : `${m[2]} ${y}%, ${m[4]} ${Number((100 - y).toFixed(2))}%`;
+        return { color: `color-mix(${m[1] === "in oklab" ? "" : `${m[1]}, `}${mixed})`, position };
+      });
+      expect(eased[6]?.color).toBe(space === "in oklab" ? "color-mix(rgb(244, 63, 94), rgb(49, 46, 129))" : "color-mix(in srgb, rgb(244, 63, 94), rgb(49, 46, 129))");
+      expect(easingOfStops(eased, space)).toEqual({ stops, easing: "cubic-bezier(0.42, 0, 0.58, 1)" });
+    }
+  });
+
   it("stops of the gradient's own, color-mix()es too, aren't read as eased", () => {
     expect(easingOfStops(two, "in srgb")).toBeNull();
     const eased = easedColorStops(two, "ease-in", "in oklab");

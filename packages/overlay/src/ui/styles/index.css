@@ -32,6 +32,7 @@
 @import "../components/PropertyInputText/PropertyInputText.css" layer(components);
 @import "../components/PropertyRow/PropertyRow.css" layer(components);
 @import "../components/PropertySelect/PropertySelect.css" layer(components);
+@import "../components/PropertySwitch/PropertySwitch.css" layer(components);
 @import "../components/TokenMenu/TokenMenu.css" layer(components);
 @import "../components/ContextMenu/ContextMenu.css" layer(components);
 @import "../components/Icon/Icon.css" layer(components);
@@ -59,7 +60,6 @@
 @import "../../editors/color/ColorEditor.css" layer(components);
 @import "../../editors/mask/MaskImageEditor.css" layer(components);
 @import "../../editors/glass/GlassEditor.css" layer(components);
-@import "../../editors/progressive-blur/ProgressiveBlurEditor.css" layer(components);
 @import "../../editors/background/BackgroundImageEditor.css" layer(components);
 @import "../../editors/box-shadow/BoxShadowEditor.css" layer(components);
 @import "../../editors/border/BorderEditor.css" layer(components);

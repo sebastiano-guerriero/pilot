@@ -1,8 +1,8 @@
 {
   "name": "usepilot-progressive-blur",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "FSL-1.1-MIT",
-  "description": "Progressive blur, driven by CSS: any element whose CSS sets --progressive-blur blurs what's behind it, or itself, more and more along a direction. One file, no dependencies.",
+  "description": "Progressive blur, driven by CSS: any element whose CSS sets --progressive-blur blurs what's behind it, more and more along a direction. One file, no dependencies.",
   "keywords": [
     "progressive-blur",
     "gradient-blur",
