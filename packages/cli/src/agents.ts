@@ -228,7 +228,7 @@ export function refusedNote(cli: AgentCli, refused: Refused[] | undefined, packa
   const access = accessNote(cli, refused);
   if (!packages.length) return access;
   const them = packages.length > 1 ? "them" : "it";
-  const missing = `**${list(packages.map((p) => `\`${p}\``))} ${packages.length > 1 ? "aren't" : "isn't"} installed yet**, so the effect doesn't show (${cli.label} couldn't install ${them} in this run). Run \`${ALLOW_COMMAND}\` in a terminal to install ${them}: the job then goes on.`;
+  const missing = `**${list(packages.map((p) => `\`${p}\``))} ${packages.length > 1 ? "aren't" : "isn't"} installed yet**, so the effect doesn't show. To install ${them}, run \`${ALLOW_COMMAND}\` in a terminal. The job then goes on.`;
   return { note: [access?.note, missing].filter(Boolean).join("\n\n"), allow: ALLOW_COMMAND };
 }
 
@@ -243,15 +243,17 @@ function accessNote(cli: AgentCli, refused: Refused[] | undefined): { note: stri
   const { servers, sites } = refusedKinds(refused);
   const allowable = [
     ...[...servers].map((m) => ({ ask: `the ${m} MCP server`, said: `the \`${m}\` MCP server` })),
-    ...[...sites].map((w) => ({ ask: `fetching ${w}`, said: `fetching \`${w}\`` })),
+    ...[...sites].map((w) => ({ ask: `fetching ${w}`, said: `\`${w}\`` })),
   ];
   if (!allowable.length) return null;
-  const head = `**Not allowed in this run** (${cli.label} can't ask you here, as in its chat): ${list(allowable.map((a) => a.said))}.`;
+  // What it is, always: the agent's reply above may not name it.
+  const head = `**To allow ${list(allowable.map((a) => a.said))}**,`;
   const them = allowable.length > 1 ? "them" : "it";
   // Pilot writes it for the designer, on their yes in the terminal (allow.ts): the same command whatever was refused.
-  if (cli.allowRules) return { note: `${head} To allow ${them}, run \`${ALLOW_COMMAND}\` in a terminal.`, allow: ALLOW_COMMAND };
+  if (cli.allowRules) return { note: `${head} run \`${ALLOW_COMMAND}\` in a terminal. The job then goes on.`, allow: ALLOW_COMMAND };
   return {
-    note: `${head} To allow ${allowable.length > 1 ? "the MCP servers and sites" : servers.size ? "the MCP server" : "the site"}, copy the instructions for ${cli.label}.`,
+    // Nothing tells Pilot when that's done: the designer does.
+    note: `${head} paste these instructions in ${cli.label}'s chat. Then reply here to try again.`,
     allow: `Allow ${list(allowable.map((a) => a.ask))} in this project's ${cli.label} settings (${cli.projectSettings}), so Pilot's runs here can use ${them}.`,
   };
 }

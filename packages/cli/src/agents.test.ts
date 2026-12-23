@@ -267,7 +267,7 @@ describe("what a run was refused", () => {
   it("what was refused, said briefly; where Pilot writes the permission itself, the same command whatever it was", () => {
     expect(refusedNote(AGENTS.claude, AGENTS.claude.parse(REFUSED).refused)).toEqual({
       // `curl`, refused too, isn't said: nothing the designer can do (the terminal lists it).
-      note: "**Not allowed in this run** (Claude Code can't ask you here, as in its chat): the `nucleo-icons` MCP server and fetching `linear.app`. To allow them, run `npx usepilot allow` in a terminal.",
+      note: "**To allow the `nucleo-icons` MCP server and `linear.app`**, run `npx usepilot allow` in a terminal. The job then goes on.",
       allow: "npx usepilot allow",
     });
     expect(refusedNote(AGENTS.claude, [{ web: "x.dev" }])?.allow).toBe("npx usepilot allow");
@@ -285,7 +285,7 @@ describe("what a run was refused", () => {
 
   it("an agent Pilot can't write the permission for: a request for its chat, its project's settings named", () => {
     expect(refusedNote(AGENTS.cursor, [{ mcp: "nucleo-icons" }])).toEqual({
-      note: "**Not allowed in this run** (Cursor can't ask you here, as in its chat): the `nucleo-icons` MCP server. To allow the MCP server, copy the instructions for Cursor.",
+      note: "**To allow the `nucleo-icons` MCP server**, paste these instructions in Cursor's chat. Then reply here to try again.",
       allow: "Allow the nucleo-icons MCP server in this project's Cursor settings (.cursor/cli.json), so Pilot's runs here can use it.",
     });
     expect(refusedNote(AGENTS.codex, [{ web: "linear.app" }])?.allow).toBe(
@@ -313,8 +313,8 @@ describe("what a run was refused", () => {
     expect(refusedPackages([{ command: "cat node_modules/usepilot-glass/package.json" }, { command: "npm install usepilot-glass-x three" }, { mcp: "usepilot-glass" }])).toEqual([]);
     const note = refusedNote(AGENTS.codex, [{ command: "npm install usepilot-glass" }], ["usepilot-glass"]);
     expect(note?.allow).toBe("npx usepilot allow");
-    expect(note?.note).toBe("**`usepilot-glass` isn't installed yet**, so the effect doesn't show (Codex couldn't install it in this run). Run `npx usepilot allow` in a terminal to install it: the job then goes on.");
-    expect(refusedNote(AGENTS.claude, [{ web: "x.dev" }], ["usepilot-glass"])?.note).toMatch(/^\*\*Not allowed in this run\*\*[\s\S]+\n\n\*\*`usepilot-glass` isn't installed yet/);
+    expect(note?.note).toBe("**`usepilot-glass` isn't installed yet**, so the effect doesn't show. To install it, run `npx usepilot allow` in a terminal. The job then goes on.");
+    expect(refusedNote(AGENTS.claude, [{ web: "x.dev" }], ["usepilot-glass"])?.note).toMatch(/^\*\*To allow `x\.dev`\*\*, [\s\S]+\n\n\*\*`usepilot-glass` isn't installed yet/);
   });
 
   it("nothing refused: no note", () => {
