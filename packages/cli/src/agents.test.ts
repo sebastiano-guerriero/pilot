@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentFromEnv, childEnv, exec, findBin, installCommand, missingFlags, refusedLog, refusedNote, refusedOf, updateCommand } from "./agents.ts";
+import { AGENTS, agentFromEnv, childEnv, exec, findBin, installCommand, missingFlags, refusedLog, refusedNote, refusedOf, refusedPackages, updateCommand } from "./agents.ts";
 
 // What each tool printed in real runs (2026-11), trimmed.
 const CLAUDE_STREAM = [
@@ -305,6 +305,16 @@ describe("what a run was refused", () => {
     ];
     expect(refusedNote(AGENTS.claude, refused)).toBeNull();
     expect(refusedLog(refused)).toBe("Not allowed in this run: running mkdir, node, sed and curl and writing files outside the project.");
+  });
+
+  it("an effect's package it couldn't install: found among its commands, and said with the command that installs it, for every agent", () => {
+    expect(refusedPackages([{ command: "npm install usepilot-glass" }, { command: "cd app && pnpm add usepilot-progressive-blur@latest" }])).toEqual(["usepilot-glass", "usepilot-progressive-blur"]);
+    // Not an install, or not Pilot's.
+    expect(refusedPackages([{ command: "cat node_modules/usepilot-glass/package.json" }, { command: "npm install usepilot-glass-x three" }, { mcp: "usepilot-glass" }])).toEqual([]);
+    const note = refusedNote(AGENTS.codex, [{ command: "npm install usepilot-glass" }], ["usepilot-glass"]);
+    expect(note?.allow).toBe("npx usepilot allow");
+    expect(note?.note).toBe("**`usepilot-glass` isn't installed yet**, so the effect doesn't show (Codex couldn't install it in this run). Run `npx usepilot allow` in a terminal to install it: the job then goes on.");
+    expect(refusedNote(AGENTS.claude, [{ web: "x.dev" }], ["usepilot-glass"])?.note).toMatch(/^\*\*Not allowed in this run\*\*[\s\S]+\n\n\*\*`usepilot-glass` isn't installed yet/);
   });
 
   it("nothing refused: no note", () => {

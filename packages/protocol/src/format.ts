@@ -1,4 +1,5 @@
-import type { WidthCheck } from "./bridge.ts";
+import { asksToMake, EFFECT_PACKAGES, type WidthCheck } from "./bridge.ts";
+import { effectsLine, effectsLineForVariants } from "./effects.ts";
 import { attachmentKind, mentionText, requestTargets } from "./types.ts";
 import type {
   AccessibleRequest,
@@ -47,6 +48,11 @@ export interface PromptOptions {
    * asked "of what?", 2026-12-23).
    */
   resumed?: boolean;
+  /**
+   * Where Pilot saved the file on its effects (effectsGuide), for a job that may ask for one: said in a line
+   * (effectsLine). Left out when it couldn't be saved.
+   */
+  effectsFile?: string;
 }
 
 export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}): string {
@@ -55,7 +61,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
   if (changeSet.request?.kind === "accessible") return formatAccessible(changeSet, changeSet.request);
   if (changeSet.request?.kind === "comment") return formatComment(changeSet, changeSet.request, options);
   if (changeSet.request?.kind === "props") return formatProps(changeSet, changeSet.request);
-  if (changeSet.request?.kind === "variants") return formatVariants(changeSet, changeSet.request);
+  if (changeSet.request?.kind === "variants") return formatVariants(changeSet, changeSet.request, options);
   if (changeSet.request?.kind === "name") return formatName(changeSet, changeSet.request);
   if (changeSet.request?.kind === "find") return formatFind(changeSet, changeSet.request);
   const { page, edits, note } = changeSet;
@@ -98,7 +104,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
 }
 
 /** The npm package that draws glass (packages/glass): Pilot runs its own copy for the preview, the project needs its own. */
-const GLASS_PACKAGE = "usepilot-glass";
+const GLASS_PACKAGE = EFFECT_PACKAGES[0];
 
 /**
  * The glass script's settings, for the agent: each `--glass-*` variable, its default and what it does (the script's
@@ -123,7 +129,7 @@ export const GLASS_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string;
  * it may read (a package), and what it does can't be guessed from the CSS (a run put circles inside a glass button to
  * be bent, 2026-12-14).
  */
-function glassWorks(): string[] {
+export function glassWorks(): string[] {
   return [
     `An element whose CSS sets \`--glass: liquid\` is glass: the \`${GLASS_PACKAGE}\` script draws it in the browser. Its source may be outside the folders you can read; this is how it works:`,
     "",
@@ -152,25 +158,46 @@ function glassLines(edits: ChangeSet["edits"], explained = false): string[] {
     explained ? "## The glass script" : "## Glass",
     ...works,
     "",
-    `\`--glass\` and its \`--glass-*\` settings are drawn by a script, the \`${GLASS_PACKAGE}\` npm package (one file, no dependencies), which Pilot ran on the page for the preview. If the project doesn't have it yet (look in its package.json):`,
+    `\`--glass\` and its \`--glass-*\` settings are drawn by a script, which Pilot ran on the page for the preview.`,
     "",
+    ...glassSteps(),
+    "",
+    "The element's background color is the glass's tint: leave it as it is.",
+  ];
+}
+
+/** What glass asks of the project: its script, and how its variables are written. Also in the effects file (effects.ts). */
+export function glassSteps(): string[] {
+  return [
     ...scriptSteps(GLASS_PACKAGE, "glass.js", "the glass"),
     "",
-    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--glass:liquid]`). The element's background color is the glass's tint: leave it as it is.",
+    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--glass:liquid]`).",
+  ];
+}
+
+/** The same for progressive blur. */
+export function blurSteps(): string[] {
+  return [
+    ...scriptSteps(BLUR_PACKAGE, "progressive-blur.js", "the blur"),
+    "",
+    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--progressive-blur:content]`).",
   ];
 }
 
 /** How a project gets a script that draws an effect (glass, progressive blur): its package, its file and what it draws. */
 function scriptSteps(name: string, file: string, draws: string): string[] {
   return [
+    `The script is the \`${name}\` npm package (one file, no dependencies). If the project doesn't have it yet (look in its package.json):`,
+    "",
     `- Add it as a regular dependency, with the project's package manager: it runs on the real site, since it's what draws ${draws}.`,
     `- Import it once, in code that runs in the browser on every page: the app's entry, or the root layout's client side (\`import "${name}";\`). Not in code that runs only on the server.`,
     `- With no bundler (a server-rendered site), copy \`node_modules/${name}/src/${file}\` into the folder the site serves, and load it with one \`<script>\` in the layout every page shares.`,
+    `- If you can't add it (you're refused, or there's no network), don't import or load it: a missing package breaks the page. Write the CSS, and list the command in your reply's \`refused\`. Leave it out of your notes: Pilot tells the designer it isn't installed and how to, and you add the import then.`,
   ];
 }
 
 /** The npm package that draws progressive blur (packages/progressive-blur), as glass's. */
-const BLUR_PACKAGE = "usepilot-progressive-blur";
+const BLUR_PACKAGE = EFFECT_PACKAGES[1];
 
 /** Its script's settings, for the agent (the overlay's progressiveBlur.test.ts checks they're the script's). */
 export const BLUR_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; does: string }> = [
@@ -182,7 +209,7 @@ export const BLUR_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; 
 ];
 
 /** How progressive blur works, for an agent changing it or what's around it (glassWorks). */
-function blurWorks(): string[] {
+export function blurWorks(): string[] {
   return [
     `An element whose CSS sets \`--progressive-blur\` gets a blur that grows along a direction, drawn in the browser by the \`${BLUR_PACKAGE}\` script. Never rebuild it with masks or \`backdrop-filter\`:`,
     "",
@@ -203,11 +230,9 @@ function blurLines(edits: ChangeSet["edits"], explained = false): string[] {
     explained ? "## The progressive blur script" : "## Progressive blur",
     ...works,
     "",
-    `Pilot ran the script, the \`${BLUR_PACKAGE}\` npm package (one file, no dependencies), on the page for the preview. If the project doesn't have it yet (look in its package.json):`,
+    "It's drawn by a script, which Pilot ran on the page for the preview.",
     "",
-    ...scriptSteps(BLUR_PACKAGE, "progressive-blur.js", "the blur"),
-    "",
-    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--progressive-blur:content]`).",
+    ...blurSteps(),
   ];
 }
 
@@ -643,7 +668,7 @@ function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): str
  * page, compares them with its checks, and the designer sends the one they pick
  * as edits, which the agent then writes in the project's code.
  */
-function formatVariants(changeSet: ChangeSet, request: VariantsRequest): string {
+function formatVariants(changeSet: ChangeSet, request: VariantsRequest, options: PromptOptions): string {
   const { page, note } = changeSet;
   const several = requestTargets(request).length;
   const widths = request.breakpoints.length ? request.breakpoints.map((b) => `${b}px`).join(", ") : "none found";
@@ -678,6 +703,7 @@ function formatVariants(changeSet: ChangeSet, request: VariantsRequest): string 
     "2. **Write yourself a short brief** (not in your reply): what the element is for, who reads it, what's weak in it now, and what the designer's words ask of it. Then pick **three directions** that answer the brief in clearly different ways: hierarchy, density, emphasis, color or type, not one idea with a value nudged.",
     `3. **Design each version as a designer would, ${whole}**: the numbered elements are yours to restyle, each on its own (the heading's size and weight, the text's color and measure, the button's look, the spacing between them), and together (one radius on the card and its image, one rhythm of spacing). Keep the content and the structure: no new elements, no images. A text may change when the direction calls for it.`,
     "4. **Write each change as plain CSS** on one numbered element: a property and its value (`padding`, `24px 32px`), never a selector, a class name or code. Use the project's tokens as CSS variables, **each with its value as a fallback** (`var(--radius-3xl, 1.5rem)`, `var(--color-brand-200, #d9d2ff)`): the version maps onto the design system, and shows right where the page doesn't define the variable (Tailwind v4 outputs only the theme variables it uses). Plain values only where no token fits. A change is for every width unless it needs `widths` (`{\"min\": 768}`, using the page's breakpoints) or `states` (`hover`, `focus-visible`, `dark`…).",
+    ...(options.effectsFile ? [effectsLineForVariants(options.effectsFile)] : []),
     ...(level.fonts
       ? [
           `   ${level.fonts} comes from Google Fonts: name it in \`font-family\` with fallbacks (\`"Fraunces", Georgia, serif\`), and list it in the version's \`fonts\` with the weights it uses (and \`"italic": true\` when it's set in italic). Pilot loads it in the designer's browser while the version is shown; only the version the designer sends goes into the code, and you add its typeface then. The project's own typefaces need no listing.`,
@@ -912,6 +938,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest, options: P
     `- The designer was looking at the page ${page.viewport.width}px wide. If the comment is about how it looks at that width only, scope the change with the project's breakpoints; otherwise change the base value, keeping the project's breakpoints as they are.`,
     "- **What you make holds up at every width:** a phone (375px) and each of the page's breakpoints, the way the project already does responsive (rows that wrap or stack, widths that shrink, nothing fixed wider than a phone). Pilot measures what you add at those widths when you're done.",
     `- ${PROJECT_CODE}`,
+    ...(options.effectsFile && asksToMake(changeSet) ? [`- ${effectsLine(options.effectsFile)}`] : []),
     several > 1 ? "- Change only what the comment is about, on each of these elements." : "- Change only what the comment is about.",
     ...(hasLookAlikes(changeSet) ? [`- ${sharedCode()}`] : []),
     "- **A question, not a change:** answer it, and change nothing.",

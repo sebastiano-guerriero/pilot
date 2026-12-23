@@ -41,7 +41,7 @@ How to use Pilot, task by task. This guide is for **usepilot 0.37.1**: it ships 
 
 **Choosing the agent:** Pilot uses the agent you set it up with. `npx usepilot init --agent codex` (or `claude`, `cursor`) switches, remembered for the project; then restart your dev server. (`npx usepilot --agent codex` does the same when you run Pilot that way.)
 
-**What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; the agent works around it, and says so in its reply when it mattered. An MCP server or a website it was refused is named under its reply. To allow it, run `npx usepilot allow` in a terminal (**Copy command** copies it), from any folder: it asks about each thing, yes or no, saves each yes in your agent's settings for this project, and the job goes on by itself on the page. With Cursor or Codex, **Copy instructions** copies a request to paste into your agent's chat instead. Commands are never allowed this way (the terminal running Pilot lists them).
+**What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; the agent works around it, and says so in its reply when it mattered. An MCP server or a website it was refused is named under its reply. To allow it, run `npx usepilot allow` in a terminal (**Copy command** copies it), from any folder: it asks about each thing, yes or no, saves each yes in your agent's settings for this project, and the job goes on by itself on the page. The same command installs the small package that draws an effect (glass, a progressive blur) when the agent couldn't. For an MCP server or a website with Cursor or Codex, **Copy instructions** copies a request to paste into your agent's chat instead. Commands are never allowed this way (the terminal running Pilot lists them).
 
 **Updating:** run `npx usepilot@latest update` in the project's folder, then restart your dev server (and `npx usepilot`, if you run it).
 
@@ -202,6 +202,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 
 - **Select** an element (Shift+click for several), go to the **Chat** tab (Option+C), and write what you want in your own words. **Enter** sends, **Shift+Enter** is a new line, **Esc** closes (your draft is kept, and comes back as you left it, an open `@` or `/` list included).
 - **About a `::before` or `::after`:** select it first (its row in the [DOM tree](#the-dom-tree), or in Cmd+right-click's list), then write in **Chat**: the agent is told which one you had selected.
+- **Ask for an effect** in your own words ("make this liquid glass", "fade the photo into a blur", "add some grain"): for liquid glass, progressive blur, noise, smooth shadows and eased gradients or fades, the agent builds Pilot's own, so you can fine-tune it afterwards in its panel. If your project already has its own, or you name another way, the agent follows that.
 - **Attach** images, text files or PDFs with the attach button, or drop them on the box.
 - **Unsent edits go along:** edits you made on those elements, or on what's inside them, show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. Send with nothing typed sends just those edits, as the toolbar's Send would, and leaves your other edits for the toolbar; a version picked from the agent's (**pilot-variants**) goes in the thread instead, named. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
 - **Pilot reviews what you ask the agent to make:** when your comment has words, Pilot looks at the result on the page. If the agent left a careless mistake (lines too long to read, a heading with one word on its last line, edges almost aligned, a heading that doesn't stand out, too many font sizes, text against its box's edge, low contrast), Pilot sends it back once to fix, before the job finishes, with a picture of the result as your page shows it. When the agent made something new and didn't look at it during its work (below), it also looks at that picture once, as a designer would, even when Pilot found nothing wrong, and Pilot checks that the new part doesn't spill out at a phone width or your site's breakpoints. Its second reply in the thread says what it fixed, or what it kept on purpose and why. Only what the agent added: your own edits are never sent back. Edits sent on their own aren't reviewed, so they stay fast.
@@ -227,7 +228,7 @@ Type `/` at the start of a word in the comment box. Pilot's own come first, then
   - Each version has a few words under its name: what it changes. The agent's reply says more (why, and the values it adds).
   - **New values**: when you send a version with values that aren't in your design system yet, the agent adds them as tokens and uses those, rather than writing one-off values (with **System**, it uses your nearest tokens instead).
   - **To use one**, show it, then press **Enter** in the reply box: its changes are on the box's chip, and they go with your words or without ("C, but warmer" works too). The agent writes it in your project's code, checked like any Send; Send in the toolbar sends it too.
-  - Versions change styles and text only: no new elements.
+  - Versions change styles and text only: no new elements. They can use Pilot's effects (liquid glass, progressive blur, smooth shadows, eased gradients), but not noise.
 
 - **pilot-make-responsive** (`/responsive` finds it too): makes the element work at every screen width. Before it finishes, the agent looks at it as Pilot draws it at a phone width, around your breakpoints and on a wide desktop, and fixes what looks wrong. Pilot checks the result at a phone width, each breakpoint and a wide desktop, and sends problems back to the agent once.
 - **pilot-break-and-fix**: makes the element hold up with real-world content. Pilot first puts odd content into a copy of the page (very long text, long words like URLs, many more items, images that fail to load or come in odd shapes) and measures what breaks at each width; the agent fixes exactly that, without changing how it looks with its usual content. Before it finishes, it looks at its fixes with that odd content, as Pilot draws it from a copy of the page. Pilot tests again after.
@@ -307,6 +308,7 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 - **"… needs an update"**: your agent's command-line tool is too old for Pilot; run the command it gives.
 - **"… has gone quiet"**: no sign of work for 2 minutes. Click to stop the job, then send again.
 - **A reply says an MCP server or a website was refused**: the agent wasn't allowed to use it in its settings. Run `npx usepilot allow` in a terminal and answer yes: the job goes on. See *What the agent may do* in [Setting up](#setting-up).
+- **A reply says `usepilot-glass` or `usepilot-progressive-blur` isn't installed yet**: the effect is in your code, but the package that draws it isn't there, so it doesn't show. Run `npx usepilot allow` in a terminal and answer yes: it installs it, and the job goes on. After a Send, this reply opens on the element.
 - **A change shows on the page but not in the code yet**: it stays previewed until the agent's job lands. A change for another screen width or a state can't be checked on the page, so Pilot takes the agent's word for it.
 
 ## What Pilot doesn't do (yet)
@@ -327,7 +329,7 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 | `npx usepilot` | Run Pilot for this project, beside a dev server Pilot doesn't start with. `--agent claude\|codex\|cursor` picks the agent, `--url <address>` gives the app's address when Pilot can't tell |
 | `npx usepilot@latest init` | Set Pilot up in a project (ask your agent to run it) |
 | `npx usepilot@latest update` | Update Pilot in this project |
-| `npx usepilot allow` | Allow what Pilot's runs were refused (an MCP server, a website): asks about each, yes or no, and the job goes on |
+| `npx usepilot allow` | Allow what Pilot's runs were refused (an MCP server, a website, installing the package that draws an effect): asks about each, yes or no, and the job goes on |
 | `npx usepilot guide` | Print this guide |
 | `npx usepilot help` | List the commands |
 

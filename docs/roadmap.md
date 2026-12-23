@@ -170,7 +170,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] clip-path inset (split sides and radius, variables) and the box keywords
 - [ ] **Progressive blur** (2026-12-23): a blur that grows along an element, of itself or of what's behind it ([editors.md](editors.md), *Progressive blur*)
   - [x] The script, its row in Effects, the preview, the prompt, its settings as one in transitions
-  - [ ] `usepilot-progressive-blur` published, before the `usepilot` release that has it
+  - [x] `usepilot-progressive-blur` published (0.1.0, 2026-12-23), before the `usepilot` release that has it
   - [ ] Firefox looked at by eye, and scrolling speed measured in Safari
 - [ ] Other properties about what's drawn
 - [ ] **Glass** (2026-12-13, prototyped): Liquid Glass's look in Chrome, Firefox and Safari, from any framework ([labs/glass](../labs/glass/README.md)). A script, installed in the project by an agent job, bends what's behind the elements whose CSS sets `--glass: liquid`; Pilot edits its `--glass-*` variables like any CSS, with no Chrome-only preview
@@ -298,6 +298,9 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] `init` knows Angular, Gatsby, Rsbuild, Parcel, Vue CLI and Rspack too, each with a development check its build removes (checked by building samples); `usepilot` has a `main`, for Parcel ([handoff.md](handoff.md), *Installing*)
 - [x] `npx usepilot update`: the latest package, the old chat setup removed, and what to restart
 - [x] `npx usepilot allow` (2026-12-18): what a run was refused (an MCP server, a site) allowed on the designer's yes in the terminal, written into Claude Code's project settings, and the job goes on; replaces Copy instructions for Claude Code
+- [x] Pilot's own effects when a comment asks for one, and in versions (2026-12-23): a line in the prompt, the details in a file ([handoff.md](handoff.md), *Comments*)
+  - [x] Tried with real runs, with and without the line (2026-12-23, [handoff.md](handoff.md), *Comments*): editable after, about as fast
+- [x] An effect's package a run couldn't install: said, and installed by `npx usepilot allow` (2026-12-23)
 - [ ] `npx usepilot allow` for Cursor and Codex: their formats' traps checked in a real refused run first (Cursor's project list replacing the global one and its server approval; Codex's trusted projects, no per-site allow), then the Agent runs check on Windows
 - [x] `npx usepilot`: Pilot for the project, running the agent for each job (Claude Code, Codex, Cursor)
 - [ ] Pilot's folder in the project (2026-11-25, not for now): a scratch place for jobs that need a temporary page (`/variants`, a state machine skill's playground, other experiments). Created by `init` (and `update` for existing projects), not by the agent, so it's the same for every agent, and added to `.gitignore`: a deploy built from git never sees it, so Pilot still never reaches production and a forgotten file isn't a risk (cleanup can wait; a page can stay as a cache). The prompts just say to put temporary pages there. Where it goes depends on the framework, as the dev server must serve its pages: Vite and the like, a folder at the root (`.pilot/`: the dev server serves any HTML file in the project, and a build includes only what the app's entry imports); Next.js, inside `app/` (`app/__pilot/`: pages exist only there), every page there also guarded to development (`notFound()` in production), since a build on the designer's own machine would include it. `init` already knows the framework (its loading step); where there's no fit, those jobs say so. Cost: the project's own type check and linter may read the folder locally (CI doesn't).

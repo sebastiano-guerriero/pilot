@@ -17,8 +17,13 @@ function setup(refusals: Partial<PendingRefusal>[] = [{}]) {
   const asked: string[] = [];
   const lines: string[] = [];
   const notified: { jobId: string; origin: string }[][] = [];
-  const run = (answers: boolean[], pages: number | null = 1) =>
+  const ran: string[] = [];
+  const run = (answers: boolean[], pages: number | null = 1, installs = true) =>
     allow({
+      run: (command, args, cwd) => {
+        ran.push(`${cwd === project ? "" : `${cwd}: `}${command} ${args.join(" ")}`);
+        return installs;
+      },
       ask: async (q) => {
         asked.push(q);
         return answers.shift() ?? false;
@@ -30,7 +35,7 @@ function setup(refusals: Partial<PendingRefusal>[] = [{}]) {
         return pages;
       },
     });
-  return { project, configFile, settings, asked, lines, notified, run };
+  return { project, configFile, settings, asked, lines, notified, ran, run };
 }
 
 describe("npx usepilot allow", () => {
@@ -135,5 +140,35 @@ describe("pending refusals", () => {
     data[dir].refused.push({ jobId: 3 }, { jobId: "x", origin: "o", agent: "nope", servers: ["a"] }, { jobId: "y", origin: "o", agent: "claude", servers: [] });
     writeFileSync(file, JSON.stringify(data));
     expect(pendingRefusals(file)[0]?.refusals).toHaveLength(10);
+  });
+
+  it("an effect's package a run couldn't install: asked for any agent, installed as a regular dependency, its job goes on once", async () => {
+    const { project, run, ran, asked, notified, settings, configFile } = setup([
+      { agent: "codex", servers: [], packages: ["usepilot-glass"] },
+      { servers: ["nucleo-icons"], packages: ["usepilot-glass"] },
+    ]);
+    writeFileSync(join(project, "pnpm-lock.yaml"), "");
+    expect(await run([true, true])).toBe("Pilot is trying again on the page.");
+    expect(asked[0]).toBe(`Install usepilot-glass in ${project}, to draw the effect? (y/N) `);
+    expect(ran).toEqual(["pnpm add usepilot-glass"]);
+    expect(currentRules(settings)).toEqual(["mcp__nucleo-icons__*"]);
+    expect(notified[0]?.map((j) => j.jobId)).toEqual(["job0", "job1"]);
+    expect(pendingRefusals(configFile)).toEqual([]);
+  });
+
+  it("not installed on a no; an install that fails says the command, and the job doesn't go on", async () => {
+    const no = setup([{ servers: [], packages: ["usepilot-glass"] }]);
+    expect(await no.run([false])).toBe("Nothing allowed.");
+    expect(no.ran).toEqual([]);
+    const failed = setup([{ servers: [], packages: ["usepilot-glass"] }]);
+    expect(await failed.run([true], 1, false)).toBe("Nothing allowed.");
+    expect(failed.lines.join("\n")).toContain("Run `npm install usepilot-glass`");
+    expect(failed.notified).toEqual([]);
+  });
+
+  it("only Pilot's own packages: another name in the settings file is dropped", async () => {
+    const { run, ran } = setup([{ servers: [], packages: ["left-pad"] }]);
+    expect(await run([true])).toBe("Nothing was refused lately: nothing to allow.");
+    expect(ran).toEqual([]);
   });
 });

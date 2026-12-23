@@ -76,6 +76,21 @@ export function installedVersion(cwd: string, root: string): string | null {
   }
 }
 
+/** Whether `name` is installed for the app in `cwd` (its node_modules, or a monorepo's up to its root). */
+export function hasPackage(cwd: string, name: string): boolean {
+  const root = projectRoot(cwd);
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, "node_modules", name, "package.json"))) return true;
+    if (dir === root || dirname(dir) === dir) return false;
+  }
+}
+
+/** The command that adds `name` as a regular dependency with the project's package manager: it runs on the real site. */
+export function addCommand(cwd: string, name: string): [pm: string, args: string[]] {
+  const pm = packageManager(cwd, projectRoot(cwd));
+  return [pm, [pm === "npm" ? "install" : "add", name]];
+}
+
 /** The command that adds `spec` as a dev dependency with `pm`. */
 export function installArgs(pm: "npm" | "pnpm" | "yarn" | "bun", spec = "usepilot"): string[] {
   return pm === "npm" ? ["install", "-D", spec] : pm === "bun" ? ["add", "-d", spec] : ["add", "-D", spec];
@@ -620,7 +635,7 @@ function list(items: string[]): string {
 }
 
 /** Runs a command, its output going to the terminal (the agent reads it); true when it succeeded. */
-function runCommand(command: string, args: string[], cwd: string): boolean {
+export function runCommand(command: string, args: string[], cwd: string): boolean {
   const result = spawnSync(command, args, { cwd, stdio: ["ignore", "inherit", "inherit"], shell: process.platform === "win32" });
   return result.status === 0;
 }

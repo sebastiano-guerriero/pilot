@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { projectNameOf } from "@pilot/protocol";
+import { EFFECT_PACKAGES, projectNameOf } from "@pilot/protocol";
 import { type AgentKind, isAgentKind } from "./agents.ts";
 
 /**
@@ -37,6 +37,8 @@ export interface PendingRefusal {
   agent: AgentKind;
   servers: string[];
   sites: string[];
+  /** Pilot's effect packages it couldn't install (EFFECT_PACKAGES). */
+  packages?: string[];
   /** When (ms since the epoch). */
   at: number;
 }
@@ -175,6 +177,10 @@ function pendingOf(value: unknown): PendingRefusal[] {
     if (!x || typeof x.jobId !== "string" || typeof x.origin !== "string" || !isAgentKind(x.agent)) return [];
     const servers = names(x.servers);
     const sites = names(x.sites);
-    return servers.length || sites.length ? [{ jobId: x.jobId, origin: x.origin, agent: x.agent, servers, sites, at: typeof x.at === "number" ? x.at : 0 }] : [];
+    // Only Pilot's own: `allow` installs what's named here.
+    const packages = names(x.packages).filter((p) => (EFFECT_PACKAGES as readonly string[]).includes(p));
+    return servers.length || sites.length || packages.length
+      ? [{ jobId: x.jobId, origin: x.origin, agent: x.agent, servers, sites, ...(packages.length ? { packages } : {}), at: typeof x.at === "number" ? x.at : 0 }]
+      : [];
   });
 }

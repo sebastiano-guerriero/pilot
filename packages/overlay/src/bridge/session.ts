@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, FindRequest, Found, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementEdit, ElementTarget, FileToken, FindRequest, Found, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
 import { asksToMake, attachmentType, canEndQuietly, LOOK_AWAY, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
@@ -300,7 +300,7 @@ const STOPPED_FOR_AGENT = "(The designer stopped this job before you reported it
  * The reply Pilot writes in a thread once the designer allowed what its job's run was refused (`npx usepilot
  * allow`): read by the designer and the agent alike, so the job goes on without their writing it.
  */
-export const ALLOWED_NOTE = "Allowed in the terminal: go on with what you couldn't do before.";
+export const ALLOWED_NOTE = "Allowed in the terminal, and any package you needed is installed: go on with what you couldn't do before.";
 /** How long Pilot waits for set props to show on the page before it takes them back to the agent, and how often it looks meanwhile. */
 const PROPS_WAIT = 6000;
 const PROPS_RECHECK = 400;
@@ -1368,6 +1368,28 @@ export class PilotSession {
   }
 
   /**
+   * A Send's edits made an element glass or gave it a progressive blur, and the run couldn't install the package that
+   * draws it: the edits are in the code, and nothing shows. A Send's notes aren't shown, so this one gets a thread on
+   * that element, for the designer to install it from (`npx usepilot allow`), after which the job goes on there (goOn).
+   */
+  private sayNotInstalled(job: JobRecord): void {
+    if (!job.allow || job.changeSet.request) return;
+    const draws = (e: ElementEdit) => e.changes.some((c) => (c.property === "--glass" || c.property === "--progressive-blur") && !c.removed);
+    const targets = job.changeSet.edits.filter(draws).map((e) => e.target);
+    const anchor = this.askAnchor(targets) ?? awayAnchor(targets);
+    if (!anchor) return;
+    const own = anchor.element ? this.threadFor(anchor.element) : this.threads.find((t) => sameTarget(t.target, anchor.target));
+    if (own?.messages.some((m) => m.replyTo === job.id)) return;
+    const thread: CommentThread = own ?? { id: `thread_${newJobId().slice(4)}`, target: anchor.target, messages: [] };
+    if (!own) {
+      this.threads = [...this.threads, thread];
+      if (anchor.element) this.threadElements.set(thread.id, anchor.element);
+    }
+    const said: ThreadMessage = { from: "agent", text: job.notes?.trim() || "Done.", at: new Date().toISOString(), replyTo: job.id, allow: job.allow };
+    this.patchThread(thread.id, { messages: [...thread.messages, said] });
+  }
+
+  /**
    * A comment's (or a task asked from the comment box) job is done: the agent's notes are its reply in the thread (once
    * per attempt: after a follow-up, what the agent did with it is a second reply, or the designer never sees it).
    */
@@ -2403,6 +2425,8 @@ export class PilotSession {
     if (job.changeSet.request && !comment) return this.verifyTask(job);
     // A comment with edits, or an edits job the designer answered a question about: the agent's notes are its reply in that thread.
     if ((comment || job.answer) && !this.quietable(job)) this.reply(job);
+    // A Send whose effect can't show yet: said in a thread of its own.
+    else if (!comment) this.sayNotInstalled(job);
     const stop = watchJob(this.history, job.id, (results) => {
       this.watching.delete(job.id);
       const away = this.history.changes({ job: job.id }).some(isAway);

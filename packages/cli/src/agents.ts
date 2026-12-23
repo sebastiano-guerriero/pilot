@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { ALLOW_COMMAND } from "@pilot/protocol";
+import { ALLOW_COMMAND, EFFECT_PACKAGES } from "@pilot/protocol";
 
 /**
  * The coding agents Pilot runs for a job: each one's command-line tool, run
@@ -224,7 +224,22 @@ function parseCodex(stdout: string): RunOutput {
  * declined to change its own permissions, or wrote them in another folder. An MCP server's request allows all its tools: the
  * note names the server, the designer decides. Null when nothing was refused.
  */
-export function refusedNote(cli: AgentCli, refused: Refused[] | undefined): { note: string; allow: string } | null {
+export function refusedNote(cli: AgentCli, refused: Refused[] | undefined, packages: readonly string[] = []): { note: string; allow: string } | null {
+  const access = accessNote(cli, refused);
+  if (!packages.length) return access;
+  const them = packages.length > 1 ? "them" : "it";
+  const missing = `**${list(packages.map((p) => `\`${p}\``))} ${packages.length > 1 ? "aren't" : "isn't"} installed yet**, so the effect doesn't show (${cli.label} couldn't install ${them} in this run). Run \`${ALLOW_COMMAND}\` in a terminal to install ${them}: the job then goes on.`;
+  return { note: [access?.note, missing].filter(Boolean).join("\n\n"), allow: ALLOW_COMMAND };
+}
+
+/** Pilot's effect packages (EFFECT_PACKAGES) among the installs a run was refused: `npx usepilot allow` installs them. */
+export function refusedPackages(refused: Refused[] | undefined): string[] {
+  const installs = (refused ?? []).flatMap((r) => ("command" in r && /\b(npm|pnpm|yarn|bun)\b.*\b(i|install|add)\b/s.test(r.command) ? [r.command] : []));
+  return EFFECT_PACKAGES.filter((name) => installs.some((c) => new RegExp(`(^|[\\s"'])${name}(?![\\w-])`).test(c)));
+}
+
+/** What a run was refused in the agent's settings: an MCP server, a site. */
+function accessNote(cli: AgentCli, refused: Refused[] | undefined): { note: string; allow: string } | null {
   const { servers, sites } = refusedKinds(refused);
   const allowable = [
     ...[...servers].map((m) => ({ ask: `the ${m} MCP server`, said: `the \`${m}\` MCP server` })),

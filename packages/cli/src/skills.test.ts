@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ChangeSet, Job } from "@pilot/protocol";
@@ -130,6 +131,9 @@ describe("a run with a skill the designer picked", () => {
     expect(prompt).toContain("as the skill you used says to report");
     expect(prompt).not.toContain("don't open a browser");
     const plain = await promptFor(job([{ from: "designer", text: "Bigger" }]), root, AGENTS.claude);
+    // Pilot's effects: a line, and the file it names, there to read.
+    const effects = /read `([^`]+pilot-effects-\w+\.md)` first/.exec(plain)?.[1] as string;
+    expect(readFileSync(effects, "utf8")).toContain("# Pilot's effects");
     // A list to scan, like a commit's description, said once (the owner, 2026-12-15).
     expect(plain).toContain("like a commit's description");
     expect(plain.split("like a commit's description").length).toBe(2);

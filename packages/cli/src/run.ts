@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
-import { ALLOW_COMMAND, DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, foundOf, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
-import { AGENTS, type AgentCli, type AgentKind, allowableOf, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput, updateCommand } from "./agents.ts";
+import { ALLOW_COMMAND, DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, asksToMake, canEndQuietly, canLook, foundOf, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
+import { AGENTS, type AgentCli, type AgentKind, allowableOf, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, refusedPackages, type RunOutput, updateCommand } from "./agents.ts";
 import { Bridge } from "./agent.ts";
-import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
+import { attachmentBlocks, attachmentsDir, newAttachments, saveEffects } from "./attachments.ts";
 import { markSetUp, projectName, saveAgent, savedAgent, saveRefusal } from "./config.ts";
 import { factsSection, tailwindOf } from "./facts.ts";
 import { jobLocations, searchable, whereSection, withComponentFiles } from "./locate.ts";
 import { type Lease, SessionPool } from "./pool.ts";
+import { hasPackage } from "./init.ts";
 import { jobPrompt, lookPrompt, skillOf } from "./prompt.ts";
 import { warmSources } from "./sources.ts";
 import { warmStyles } from "./styles.ts";
@@ -495,7 +496,11 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       const next = await runAgent(ctx, lookPrompt(reply.look, results, MAX_LOOK_ROUNDS - round, { variants: draft, task: taskKind(job), quiet: canEndQuietly(job.changeSet) }), { resume: result.session, images, signal: stop.signal, onOutput: active });
       if (stop.signal.aborted || !next.reply) break;
       result = { ...next, session: next.session ?? result.session, refused: [...(result.refused ?? []), ...(next.refused ?? [])] };
+      // What it said it was refused before the look, too: an agent doesn't say it again (Codex, 2026-12-23), and only
+      // Claude Code's output lists it otherwise.
+      const refused = reply.refused;
       reply = replyOf(next.reply);
+      if (refused) reply.refused = [...refused, ...(reply.refused ?? [])];
       if (draft && !reply.variants) reply.variants = draft;
     }
     if (stop.signal.aborted) {
@@ -517,12 +522,15 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     const session: AgentSession | undefined = result.session ? { agent: cli.kind, id: result.session } : undefined;
     // What it was refused: said after its reply; what can be allowed safely, a request the thread copies with a button.
     const refusedAll = [...(result.refused ?? []), ...(reply.refused ?? [])];
-    const refused = refusedNote(cli, refusedAll);
+    // Pilot's effect packages it couldn't install, unless they got there after all.
+    const packages = refusedPackages(refusedAll).filter((name) => !hasPackage(ctx.project, name));
+    const refused = refusedNote(cli, refusedAll, packages);
     // What can be allowed, kept for `npx usepilot allow` (allow.ts), where Pilot writes the permission itself.
     const allowable = allowableOf(refusedAll);
-    if (cli.allowRules && (allowable.servers.length || allowable.sites.length)) {
+    const access = cli.allowRules ? allowable : { servers: [], sites: [] };
+    if (access.servers.length || access.sites.length || packages.length) {
       try {
-        saveRefusal(ctx.project, { jobId: job.id, origin: job.origin, agent: cli.kind, ...allowable, at: Date.now() }, ctx.configFile);
+        saveRefusal(ctx.project, { jobId: job.id, origin: job.origin, agent: cli.kind, ...access, ...(packages.length ? { packages } : {}), at: Date.now() }, ctx.configFile);
       } catch {
         // Pilot's settings not writable: the note still says what was refused.
       }
@@ -605,7 +613,9 @@ export async function promptFor(job: Job, project: string, cli: AgentCli, option
   const where = j.attempt === 2 ? "" : [whereSection(j, project, located), factsSection(j, project, located.map((l) => l.at.file))].filter(Boolean).join("\n\n");
   const texts = (await attachmentBlocks(j)).flatMap((b) => (b.type === "text" ? [b.text] : []));
   const skill = skillOf(j);
-  return [...(skill ? [cli.invokeSkill(skill)] : []), jobPrompt(j, where, options), ...texts].join("\n\n");
+  // Only for what may ask for one of Pilot's effects: a comment, or versions to design.
+  const effectsFile = asksToMake(j.changeSet) || j.changeSet.request?.kind === "variants" ? await saveEffects() : undefined;
+  return [...(skill ? [cli.invokeSkill(skill)] : []), jobPrompt(j, where, { ...options, ...(effectsFile ? { effectsFile } : {}) }), ...texts].join("\n\n");
 }
 
 

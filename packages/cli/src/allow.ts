@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { DEFAULT_BRIDGE_PORT } from "@pilot/protocol";
 import { AGENTS } from "./agents.ts";
+import { addCommand, runCommand } from "./init.ts";
 import { clearRefusals, configFile, type PendingRefusal, pendingRefusals } from "./config.ts";
 
 /**
@@ -13,6 +14,11 @@ import { clearRefusals, configFile, type PendingRefusal, pendingRefusals } from 
  * 2026-12-18: "it either works or it doesn't"). Before, the thread copied a
  * request for the designer's agent chat, which failed when the agent
  * declined to change its own permissions, or wrote them in another folder.
+ *
+ * One thing it does itself: a package that draws one of Pilot's effects
+ * (EFFECT_PACKAGES: glass, progressive blur), which most runs can't install
+ * (commands refused, no network). Asked the same way, for any agent, then
+ * installed with the project's package manager; the job goes on and loads it.
  *
  * From any folder: Pilot keeps what was refused (config.ts saveRefusal). The
  * yes is typed here, never given from the page (its scripts can click
@@ -28,6 +34,8 @@ export interface AllowOptions {
   configFile?: string;
   /** Tells the running Pilot which jobs to go on with; returns how many pages got it (null: Pilot isn't running). */
   notify?: (jobs: { jobId: string; origin: string }[]) => Promise<number | null>;
+  /** Runs a command in a folder; true when it succeeded. Injected by tests. */
+  run?: (command: string, args: string[], cwd: string) => boolean;
   /** Whether a file is in the project's git repository (a committed local settings file isn't applied to Pilot's runs). */
   tracked?: (file: string) => boolean;
 }
@@ -44,10 +52,21 @@ export async function allow(options: AllowOptions): Promise<string> {
   const going: { jobId: string; origin: string }[] = [];
   let allowedAny = false;
   for (const { folder, refusals } of projects) {
+    for (const name of new Set(refusals.flatMap((r) => r.packages ?? []))) {
+      const [pm, args] = addCommand(folder, name);
+      if (!(await options.ask(`Install ${name} in ${folder}, to draw the effect? (y/N) `))) continue;
+      if (!(options.run ?? runCommand)(pm, args, folder)) {
+        options.out(`  Installing it didn't work. Run \`${pm} ${args.join(" ")}\` in ${folder}, then reply in the thread on the page.`);
+        continue;
+      }
+      allowedAny = true;
+      options.out(`  Installed ${name}.`);
+      for (const r of refusals) if (r.packages?.includes(name)) going.push({ jobId: r.jobId, origin: r.origin });
+    }
     for (const [kind, list] of byAgent(refusals)) {
       const cli = AGENTS[kind];
       const rules = cli.allowRules;
-      if (!rules) continue;
+      if (!rules || !items(list).length) continue;
       const where = join(folder, rules.file);
       options.out(`${cli.label} was refused, in ${folder} (${[...new Set(list.map((r) => r.origin))].join(", ")}):`);
       const have = currentRules(where);
@@ -74,7 +93,8 @@ export async function allow(options: AllowOptions): Promise<string> {
     clearRefusals(folder, file);
   }
   if (!allowedAny) return "Nothing allowed.";
-  const pages = going.length ? await (options.notify ?? notifyHub)(going) : null;
+  const jobs = going.filter((g, i) => going.findIndex((o) => o.jobId === g.jobId) === i);
+  const pages = jobs.length ? await (options.notify ?? notifyHub)(jobs) : null;
   return pages ? "Pilot is trying again on the page." : "Reply in the thread on the page to try again.";
 }
 
@@ -101,7 +121,11 @@ function byAgent(list: PendingRefusal[]): Map<PendingRefusal["agent"], PendingRe
 }
 
 function describe(folder: string, list: PendingRefusal[]): string[] {
-  return [...byAgent(list)].flatMap(([kind, refusals]) => [`${AGENTS[kind].label} was refused, in ${folder}:`, ...items(refusals).map((i) => `  ${i.said}`)]);
+  return [...byAgent(list)].flatMap(([kind, refusals]) => [
+    `${AGENTS[kind].label} was refused, in ${folder}:`,
+    ...items(refusals).map((i) => `  ${i.said}`),
+    ...[...new Set(refusals.flatMap((r) => r.packages ?? []))].map((name) => `  installing ${name}`),
+  ]);
 }
 
 /** The settings file's `permissions.allow` (none yet: empty); null when it isn't JSON Pilot can add to. */

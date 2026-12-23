@@ -775,6 +775,29 @@ describe("PilotSession", () => {
     expect(s.threadFor(el)?.messages.at(-1)).toMatchObject({ text: ALLOWED_NOTE });
   });
 
+  it("a Send whose effect's package couldn't be installed: a thread on that element says so, once, and goes on after `npx usepilot allow`", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const refusal = { status: "done" as const, agent, notes: "`usepilot-glass` isn't installed yet.", allow: "npx usepilot allow" };
+    // Something else refused, on a Send with no effect: its notes stay unsaid, as any Send's.
+    history.apply(el, "padding-top", "20px");
+    const plain = s.send() as { id: string };
+    hub().emit({ type: "job", job: job({ ...refusal, id: plain.id }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.threadFor(el)).toBeNull();
+    s.dismiss(plain.id);
+    history.apply(el, "--glass", "liquid");
+    const sent = s.send() as { id: string };
+    hub().emit({ type: "job", job: job({ ...refusal, id: sent.id }) });
+    hub().emit({ type: "job", job: job({ ...refusal, id: sent.id }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.threadFor(el)?.messages).toMatchObject([{ from: "agent", text: refusal.notes, allow: refusal.allow, replyTo: sent.id }]);
+    hub().emit({ type: "allowed", jobId: sent.id });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.threadFor(el)?.messages.at(-1)).toMatchObject({ from: "designer", text: ALLOWED_NOTE });
+  });
+
   it("Edit manually: a reply is marked restyled once its job changed the element's look on the page, not otherwise", async () => {
     vi.useFakeTimers();
     const s = session();

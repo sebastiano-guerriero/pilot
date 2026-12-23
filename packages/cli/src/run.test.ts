@@ -25,7 +25,7 @@ const changeSet = (id: string, extra: Partial<ChangeSet> = {}): ChangeSet => ({
  * A stand-in for Claude Code's command-line tool: logs each run (its
  * arguments and the prompt from stdin) and prints a stream like the real one.
  * The prompt steers it: FAIL fails every run, FAIL_ONCE the first, SLOW never
- * ends, NOT_SIGNED_IN says so, EXPIRED as Claude Code does when its sign-in expired (a message, then the error), ASK ends with a question block, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown),
+ * ends, NOT_SIGNED_IN says so, EXPIRED as Claude Code does when its sign-in expired (a message, then the error), ASK ends with a question block, LOOK_PACKAGE asks to look and says what it was refused, LOOK_ME asks to look (LOOK_AGAIN: every time it's shown),
  * LOOK_VERSIONS proposes a version and asks to see it. DONE ends with `{"done": true}`, DONE_ASK with a question too.
  * REFUSE: Claude Code refused it an MCP server's tool and a command.
  */
@@ -53,7 +53,7 @@ process.stdin.on("end", () => {
     : prompt.includes("DONE") ? '\\n\\n\`\`\`pilot\\n{"done": true}\\n\`\`\`' : "";
   const ask = prompt.includes("ASK") && !done ? '\\n\\n\`\`\`pilot\\n{"question": {"text": "All cards, or only this one?", "choices": ["All of them", "Only this"]}}\\n\`\`\`' : "";
   const looked = prompt.includes("# Pilot: what you asked to see");
-  const look = prompt.includes("LOOK_ME") || (looked && fs.readFileSync(process.env.FAKE_LOG, "utf8").includes("LOOK_AGAIN")) ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1, "width": 375}]}\\n\`\`\`'
+  const look = prompt.includes("LOOK_PACKAGE") && !looked ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1}], "refused": [{"command": "npm install usepilot-glass"}]}\\n\`\`\`' : prompt.includes("LOOK_ME") || (looked && fs.readFileSync(process.env.FAKE_LOG, "utf8").includes("LOOK_AGAIN")) ? '\\n\\n\`\`\`pilot\\n{"look": [{"element": 1, "width": 375}]}\\n\`\`\`'
     : prompt.includes("LOOK_VERSIONS") ? '\\n\\n\`\`\`pilot\\n{"variants": [{"name": "Airy", "changes": [{"element": 1, "property": "padding", "value": "32px"}]}], "look": [{"variant": 1}]}\\n\`\`\`' : "";
   say({ type: "assistant", message: { content: [{ type: "text", text: (looked && !look ? "Fixed after looking." : "Done, run " + runs + ".") + ask + look + done }] } });
   const denials = prompt.includes("REFUSE") ? { permission_denials: [{ tool_name: "mcp__nucleo-icons__nucleo_search_icons", tool_input: {} }, { tool_name: "Bash", tool_input: { command: "curl x" } }] } : {};
@@ -288,6 +288,24 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     await until(() => page.job("a1")?.status === "done");
     expect(runs()[1]?.prompt).toContain("the designer is on another page of the site now. That says nothing about your change.");
     expect(runs()[1]?.prompt).not.toContain("Open each picture");
+  });
+
+  it("what it said it was refused when it asked to look is still said at the end: an effect's package, with how to install it", async () => {
+    const { page } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const answered = new Set<string>();
+    const answer = setInterval(() => {
+      for (const e of page.events) {
+        if (e.type !== "look" || answered.has(e.requestId)) continue;
+        answered.add(e.requestId);
+        void page.post(`/looks/${e.requestId}`, { results: e.looks.map((look) => ({ look, error: LOOK_AWAY })) });
+      }
+    }, 20);
+    cleanup.push(() => clearInterval(answer));
+    await page.post("/jobs", { id: "g1", changeSet: changeSet("g1", { edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "LOOK_PACKAGE glass", at: "" }] } }) });
+    await until(() => page.job("g1")?.status === "done");
+    expect(page.job("g1")?.notes).toMatch(/^Fixed after looking\.\n\n\*\*`usepilot-glass` isn't installed yet\*\*/);
+    expect(page.job("g1")?.allow).toBe("npx usepilot allow");
   });
 
   it("reads a question from the reply's pilot block", async () => {

@@ -319,7 +319,7 @@ describe("the prompt's length", () => {
         request: { kind: "comment", target, thread: [{ from: "designer", text: "Make it gray", at: "" }], breakpoints: [] },
       },
     } as unknown as Job;
-    const words = jobPrompt(job).split(/\s+/).filter(Boolean).length;
+    const words = jobPrompt(job, "", { effectsFile: "/tmp/pilot-attachments/pilot-effects-0123456789ab.md" }).split(/\s+/).filter(Boolean).length;
     expect(words).toBeLessThanOrEqual(1200);
   });
 });

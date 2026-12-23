@@ -316,6 +316,12 @@ export function sessionOf(value: unknown): AgentSession | undefined {
   return { agent: s.agent, id: s.id };
 }
 
+/**
+ * The npm packages that draw Pilot's effects (glass, progressive blur): the only ones `npx usepilot allow` offers to
+ * install, on the designer's yes, when a run couldn't.
+ */
+export const EFFECT_PACKAGES = ["usepilot-glass", "usepilot-progressive-blur"] as const;
+
 /** A run's request to allow what it was refused (Job.allow): plain text, one line, cut; undefined when it isn't one. */
 /**
  * What the thread copies when Pilot can allow what a run was refused itself (`npx usepilot allow`, answered in the
@@ -435,6 +441,9 @@ export const MAX_VARIANTS = 3;
  * angle brackets, semicolons or `url(`/`expression(` (nothing that ends the declaration or loads anything), and the
  * rest is capped. A change or text that isn't one is dropped; a version with nothing left is too.
  */
+/** The longest value a version's change may have: an eased gradient is written as its stops, about 900 characters. */
+const MAX_VALUE = 2000;
+
 export function variantsOf(value: unknown): Variant[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const element = (v: unknown) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1000 ? (v as number) : undefined);
@@ -451,7 +460,7 @@ export function variantsOf(value: unknown): Variant[] | undefined {
       const at = element(c?.element);
       const property = typeof c?.property === "string" ? c.property.trim().toLowerCase() : "";
       const val = typeof c?.value === "string" ? c.value.trim() : "";
-      if (!at || !/^-{0,2}[a-z][a-z0-9-]{0,59}$/.test(property) || !val || val.length > 300 || /[{}<>;]|url\(|expression\(/i.test(val)) continue;
+      if (!at || !/^-{0,2}[a-z][a-z0-9-]{0,59}$/.test(property) || !val || val.length > MAX_VALUE || /[{}<>;]|url\(|expression\(/i.test(val)) continue;
       const change: VariantChange = { element: at, property, value: val };
       const w = c?.widths as Record<string, unknown> | undefined;
       const min = width(w?.min);

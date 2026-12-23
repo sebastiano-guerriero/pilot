@@ -9,6 +9,7 @@ import {
   type AttachmentExtension,
   attachmentKind,
   type CommentAttachment,
+  effectsGuide,
   type Job,
 } from "@pilot/protocol";
 
@@ -176,6 +177,25 @@ export async function attachmentBlocks(job: Job): Promise<AttachmentBlock[]> {
     }
   }
   return blocks;
+}
+
+/**
+ * The file on Pilot's effects (effectsGuide), saved where agents already read a comment's files; its path, or
+ * undefined when it can't be. Named by its content, so two versions of Pilot don't share one, and compared before
+ * it's used: the temp folder may be other people's too.
+ */
+export async function saveEffects(dir = attachmentsDir()): Promise<string | undefined> {
+  const text = effectsGuide();
+  const path = join(dir, `pilot-effects-${createHash("sha256").update(text).digest("hex").slice(0, 12)}.md`);
+  try {
+    if ((await readFile(path, "utf8").catch(() => null)) !== text) {
+      await mkdir(dir, { recursive: true });
+      await writeFile(path, text);
+    }
+    return path;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Clears files older than a week. Best effort: run when a hub starts. */
