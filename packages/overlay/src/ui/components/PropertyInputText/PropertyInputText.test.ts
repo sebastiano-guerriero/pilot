@@ -458,7 +458,7 @@ describe("a variable's tooltip", () => {
       container.querySelector(".tooltip-anchor")?.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
     });
     const tip = container.querySelector(".tooltip");
-    expect(tip?.firstChild?.textContent).toBe("--radius-card");
+    expect(tip?.querySelector(".words")?.firstChild?.textContent).toBe("--radius-card");
     expect(tip?.querySelector(".shortcut")?.textContent).toBe("0.75rem = 12px");
     document.documentElement.style.removeProperty("--radius-card");
   });

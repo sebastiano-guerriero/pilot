@@ -88,10 +88,13 @@ function focusVisible(el: Element): boolean {
  * window's corner, unless a container of it is moved (`translate`, a
  * transform, a filter), which then holds what's fixed inside it. Measured,
  * as the reasons a container does so are many. Its style is put back.
+ * Scaled from its top left corner meanwhile: it's measured as it opens, a
+ * touch smaller (Tooltip.css), and scaled from another side that corner is
+ * moved, by more the wider it is (it was placed up to 13px to the left).
  */
 function fixedOrigin(bubble: HTMLElement): { left: number; top: number; width: number; height: number } {
   const style = bubble.getAttribute("style");
-  bubble.style.cssText = "position: fixed; left: 0; top: 0; right: auto; bottom: auto; margin: 0; translate: none";
+  bubble.style.cssText = "position: fixed; left: 0; top: 0; right: auto; bottom: auto; margin: 0; translate: none; transform-origin: 0 0";
   const { left, top } = bubble.getBoundingClientRect();
   const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
   if (style === null) bubble.removeAttribute("style");
@@ -101,8 +104,8 @@ function fixedOrigin(bubble: HTMLElement): { left: number; top: number; width: n
 
 /**
  * A tooltip: shown, centered on its trigger, while the trigger is hovered or
- * has keyboard focus. 24px tall, 8px padding, 11px text, with the large
- * shadow (Tooltip.css). On hover, the
+ * has keyboard focus. 24px tall on one line, 8px padding, 11px text, with the
+ * large shadow; long words wrap at a maximum width (Tooltip.css). On hover, the
  * first one waits a moment; moving straight on to another opens it at once
  * (delay.ts). Keyboard focus opens it at once. Open, it's placed in the
  * window (`position: fixed`, placeTooltip), in the top layer (a popover), so a
@@ -305,13 +308,11 @@ export function Tooltip({
             <span class="title">{words.text}</span>
             <span class="detail">{words.detail}</span>
           </>
-        ) : words.shortcut || words.aside ? (
-          <>
-            {words.text}
-            <span class="shortcut">{words.shortcut || words.aside}</span>
-          </>
         ) : (
-          words.text
+          <span class="words">
+            {words.text}
+            {(words.shortcut || words.aside) && <span class="shortcut">{words.shortcut || words.aside}</span>}
+          </span>
         )}
       </span>
     </span>

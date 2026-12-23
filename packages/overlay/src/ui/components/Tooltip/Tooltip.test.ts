@@ -193,6 +193,31 @@ describe("placed in the window", () => {
     rect.mockRestore();
   });
 
+  it("a value's words are in the box that cuts them after a few lines; an error's never are", () => {
+    const tip = (props: object) => {
+      act(() => {
+        render(h(Tooltip, { text: "Long", children: h("button", null, "b"), ...props }), container);
+      });
+      return anchors()[0]?.querySelector(".tooltip");
+    };
+    expect(tip({})?.querySelector(".words")?.textContent).toBe("Long");
+    expect(tip({ aside: "#ffffff" })?.querySelector(".words")?.textContent).toBe("Long#ffffff");
+    expect(tip({ detail: "What to do", stacked: true })?.querySelector(".words")).toBeNull();
+  });
+
+  it("measured scaled from its top left corner: as it opens it's a touch smaller, which would move that corner", () => {
+    const origins: string[] = [];
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("tooltip")) origins.push(this.style.cssText);
+      return new DOMRect(0, 0, 100, 24);
+    });
+    pointer(0, "pointerenter");
+    wait(OPEN_DELAY);
+    expect(origins.length).toBeGreaterThan(0);
+    expect(origins.every((css) => css.includes("transform-origin: 0 0") || css.includes("transform-origin: 0px 0px"))).toBe(true);
+    rect.mockRestore();
+  });
+
   it("above or below, centered or at an edge, kept 8px inside the window", () => {
     const trigger = { left: 300, right: 400, top: 200, bottom: 224 };
     const size = { width: 120, height: 24 };
