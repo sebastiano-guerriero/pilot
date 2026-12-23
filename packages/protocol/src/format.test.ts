@@ -61,6 +61,18 @@ describe("formatPrompt", () => {
     expect(formatPrompt(changeSet)).not.toContain("not on the page when sent");
   });
 
+  it("an element changed on another page: marked with it, and the agent says when it can't find its code", () => {
+    const first = changeSet.edits[0] as ChangeSet["edits"][number];
+    const other = { ...first, absent: true as const, page: "/pricing" };
+    const prompt = formatPrompt({ ...changeSet, edits: [first, other] });
+    expect(prompt).toContain("## 2. `main > section.hero > h1` *(changed on `/pricing`)*");
+    expect(prompt).toContain("If you can't find one's, say which in your notes.");
+    // Not told to skip it quietly, as one gone from this page.
+    expect(prompt).not.toContain("not on the page when sent");
+    expect(prompt).not.toContain("skip them without mentioning them");
+    expect(formatPrompt(changeSet)).not.toContain("changed on");
+  });
+
   it("asks for the glass script only when a change makes an element glass", () => {
     const glass = (changes: ChangeSet["edits"][number]["changes"]) => formatPrompt({ ...changeSet, edits: [{ target: changeSet.edits[0]!.target, changes }] });
     const set = glass([
@@ -773,6 +785,27 @@ describe("formatPrompt", () => {
     // One element reads as before.
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, others: [], thread, breakpoints: [] } })).toContain("## `main > section.hero > h1`");
   });
+});
+
+describe("a change the code took something away from", () => {
+  const prompt = (change: Partial<ChangeSet["edits"][number]["changes"][number]>, texts?: ChangeSet["edits"][number]["texts"]) =>
+    formatPrompt({ ...changeSet, edits: [{ target: (changeSet.edits[0] as ChangeSet["edits"][number]).target, changes: texts ? [] : [{ property: "gap", from: "", to: "40px", ...change }], ...(texts && { texts }) }] });
+
+  it("says what's gone, and not to write what does nothing", () => {
+    const layout = prompt({ stale: { layout: { was: "`display: grid`", now: "`display: block`" } } });
+    expect(layout).toContain("`gap` had `display: grid` when the designer set it, and the code has `display: block` now");
+    expect(layout).toContain("don't bring the old layout back");
+    expect(prompt({ to: "var(--card)", stale: { tokens: { "--card": "28px" } } })).toContain("`--card` was `28px` when the designer picked it");
+    const gone = prompt({ condition: { words: ".shelf:hover &", selector: ".shelf:hover &" }, stale: { condition: "gone" } });
+    expect(gone).toContain("nothing on the page is that anymore");
+    expect(gone).not.toContain("the designer wrote it as CSS");
+    const unused = prompt({ condition: { words: "group-hover", selector: ".group:hover &" }, stale: { condition: "unused" } });
+    expect(unused).toContain("the code has dropped it since");
+    expect(unused).not.toContain("the designer wrote it as CSS");
+    expect(prompt({}, [{ from: "Lamp", to: "Light", now: "The big lamp" }])).toContain('the element now says "The big lamp"');
+  });
+
+  it("nothing of it otherwise", () => expect(prompt({})).not.toMatch(/had `|doesn't define it now|the code changed since/i));
 });
 
 describe("Pilot's own tests in the prompt", () => {

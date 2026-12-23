@@ -1,6 +1,7 @@
 import { GLASS_OWN } from "./glass.ts";
 import type { ElementTarget } from "@pilot/protocol";
 import { componentSource } from "./component.ts";
+import { samePage } from "./pages.ts";
 import { pageTextContent } from "./text.ts";
 
 /** An element Pilot can edit: anything with an inline `style`. */
@@ -19,6 +20,8 @@ export function describeElement(el: Element): ElementTarget {
   const target: ElementTarget = {
     selector: uniqueSelector(el),
     at: structuralSelector(el),
+    place: { ...placeOf(el), ...(hasTwin(el) ? { twin: true as const } : {}) },
+    page: location.pathname,
     path: domPath(el),
     tag: el.tagName.toLowerCase(),
     classes: [...el.classList],
@@ -221,48 +224,239 @@ export function structuralSelector(el: Element): string {
   return ["body", ...parts].join(" > ");
 }
 
+/** How far up the copy an element is in is looked for, and how much of its text is kept. */
+const MAX_UNIT_LEVELS = 8;
+const MAX_UNIT_TEXT = 200;
+
+/** What tells `el` from the others like it (ElementTarget.place). */
+export function placeOf(el: Element): NonNullable<ElementTarget["place"]> {
+  const doc = el.ownerDocument;
+  const counts: number[] = [];
+  let unit: { up: number; text: string } | undefined;
+  let up = 0;
+  for (let e: Element | null = el; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement, up++) {
+    const node = e;
+    const alike = [...(node.parentElement?.children ?? [])].filter((c) => c.tagName === node.tagName);
+    // The nearest copy: one of several made the same (the cards of a list), whatever variant each is.
+    if (!unit && up < MAX_UNIT_LEVELS && alike.some((c) => c !== node && madeAlike(c, node))) unit = { up, text: unitText(node) };
+    if (node.id && doc.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) break;
+    counts.push(alike.length);
+  }
+  return { counts: counts.join(), ...(unit ? { unit } : {}) };
+}
+
+/** Whether another element on the page is just like `el`: its tag, its classes, its words and those of the copy it's in. */
+function hasTwin(el: Element): boolean {
+  const classes = [...el.classList];
+  const text = textSnippet(el);
+  if (!classes.length || !text) return false;
+  const like = { tag: el.tagName.toLowerCase(), classes, text, place: placeOf(el) } as ElementTarget;
+  return withClasses(el.ownerDocument, classes).some((e) => e !== el && e.tagName === el.tagName && saysTheSame(like, e));
+}
+
+/** The elements with these classes and no other. */
+function withClasses(doc: Document, classes: readonly string[]): Element[] {
+  return [...doc.querySelectorAll(`.${CSS.escape(classes[0] as string)}`)].filter((e) => e.classList.length === classes.length && classes.every((c) => e.classList.contains(c)));
+}
+
+function madeAlike(a: Element, b: Element): boolean {
+  return (!a.classList.length && !b.classList.length) || [...a.classList].some((c) => b.classList.contains(c));
+}
+
+function unitText(el: Element): string {
+  return pageTextContent(el).replace(/\s+/g, " ").trim().slice(0, MAX_UNIT_TEXT);
+}
+
 /**
- * The element a saved target names, on the page now (after a reload, or a
- * hot reload): by its selector; else, when its classes changed since (a
- * variant picked, a prop set, a class the agent edited), by where it is
- * (`at`); else, for targets saved before `at`, by its path without classes,
- * then its text and its component, when exactly one element is it. Null
- * when none clearly is: a wrong element would be worse than none.
+ * Whether `e` says what `target` did: its text (its image or link, with none), and the text of the copy it's in
+ * (`wrapped`: a level or two higher too, something added around it).
+ */
+function saysTheSame(target: ElementTarget, e: Element, wrapped = false): boolean {
+  const text = textSnippet(e);
+  if (text !== target.text) return false;
+  const unit = target.place?.unit;
+  if (unit) {
+    let copy: Element | null = e;
+    for (let i = 0; i < unit.up; i++) copy = copy?.parentElement ?? null;
+    for (let i = 0; wrapped && i < 2 && copy && unitText(copy) !== unit.text; i++) copy = copy.parentElement;
+    if (!copy || unitText(copy) !== unit.text) return false;
+  }
+  return !!text || !target.context?.attrs || target.context.attrs.join("\n") === (elementContext(e)?.attrs ?? []).join("\n");
+}
+
+/**
+ * The element a saved target names, on the page now (after a reload, a hot
+ * reload, or code synced from elsewhere). Null when none clearly is: a wrong
+ * element would be worse than none.
+ *
+ * 1. By its selector or at its place (`at`, tags and positions only: its
+ *    classes changed, a variant picked), saying what it said.
+ * 2. Else the one that says it now at another position: a card added before
+ *    it, or two swapped. By position alone, an edit went to the next card
+ *    (2026-12-23), or stayed there for the card that took its place.
+ * 3. Else its words changed. Its place, while nothing was added or removed
+ *    around it (`place.counts`), or its selector when it needs no position
+ *    (the page's one `h1`). With both changed, it's gone, or not told apart.
+ *
+ * On another page than the one it was on, none is: `/pricing`'s `main > h1`
+ * isn't `/about`'s, though the selector finds it (a comment showed on it, a
+ * selection opened there).
  */
 export function findTarget(target: ElementTarget, doc: Document = document): Element | null {
-  const query = (selector: string | undefined, all = false): Element[] => {
+  if (!onItsPage(target)) return null;
+  const query = (selector: string | undefined): Element[] => {
     if (!selector) return [];
     try {
-      return all ? [...doc.querySelectorAll(selector)] : [doc.querySelector(selector)].filter((e): e is Element => !!e);
+      return [...doc.querySelectorAll(selector)].filter((e) => e.tagName.toLowerCase() === target.tag);
     } catch {
       return []; // a selector this document can't parse
     }
   };
-  const tagged = (e: Element) => e.tagName.toLowerCase() === target.tag;
   const component = target.source?.component;
   const sameText = (e: Element) => !target.text || textSnippet(e) === target.text;
   const sameComponent = (e: Element) => !!component && componentSource(e)?.component === component;
-  // Its selector, with its text: it. (Without the text, the selector may now
-  // match another element: classes swapped between two cards.) Matching
-  // several (another element made like it since: the icon above swapped for
-  // the same one), the one at its place: the first would be another's.
-  const byPlace = query(target.at).filter(tagged)[0];
-  const matching = query(target.selector, true).filter(tagged);
+  // Its selector matching several (another element made like it since: the icon above swapped for the same one):
+  // the one at its place, as the first would be another's.
+  const byPlace = query(target.at)[0];
+  const matching = query(target.selector);
   const bySelector = matching.length > 1 && byPlace && matching.includes(byPlace) ? byPlace : matching[0];
+  const { place } = target;
+  if (place) {
+    const says = (e: Element) => saysTheSame(target, e);
+    if (bySelector && says(bySelector)) return bySelector;
+    if (byPlace && says(byPlace)) return byPlace;
+    // At another position: the same path without them, then without its last levels (something wraps it now).
+    for (const path of [target.at?.replace(/:nth-of-type\(\d+\)/g, ""), withoutClasses(target.path)]) {
+      const saying = query(path).filter((e) => says(e) && (!component || sameComponent(e)));
+      if (saying.length === 1) return saying[0] as Element;
+    }
+    const other = rebuilt(target, doc);
+    if (other) return other;
+    const held = (e: Element) => placeOf(e).counts === place.counts;
+    if (byPlace && held(byPlace) && (byPlace === bySelector || sameText(byPlace) || sameComponent(byPlace))) return byPlace;
+    if (bySelector && matching.length === 1 && (held(bySelector) || (!place.unit && !target.selector.includes(":nth-")))) return bySelector;
+    return null;
+  }
+  // Saved before places were kept.
   if (bySelector && sameText(bySelector)) return bySelector;
-  // At its place, with its text or its component (a prop may have changed the text too).
   if (byPlace && (sameText(byPlace) || sameComponent(byPlace))) return byPlace;
-  // The path's segments without their classes (`div.row` → `div`), ids kept: the one with its text and component.
-  const loose = target.path
+  const candidates = query(withoutClasses(target.path)).filter((e) => sameText(e) && (!component || sameComponent(e)));
+  if (candidates.length === 1) return candidates[0] as Element;
+  return bySelector ?? null;
+}
+
+/**
+ * The element `target` was, given another tag (`h2` → `h3`) or wrapped in something since: the only one with its very
+ * classes that says what it said; with no classes, the only one in its old parent. Taken as gone, its edit showed
+ * nowhere (2026-12-23). Not one with a twin on the page: removed, its edit would go to the twin.
+ */
+function rebuilt(target: ElementTarget, doc: Document): Element | null {
+  if (!target.text || target.place?.twin) return null;
+  const says = (e: Element) => saysTheSame(target, e, true);
+  const only = (list: Element[]) => (list.length === 1 ? (list[0] as Element) : null);
+  if (target.classes.length) {
+    const found = withClasses(doc, target.classes).filter(says);
+    return only(found.filter((e) => e.tagName.toLowerCase() === target.tag)) ?? only(found);
+  }
+  const parent = target.at?.split(" > ").slice(0, -1).join(" > ");
+  if (!parent) return null;
+  try {
+    return only([...(doc.querySelector(parent)?.children ?? [])].filter(says));
+  } catch {
+    return null;
+  }
+}
+
+/** A path's segments without their classes (`div.row` → `div`), ids kept. */
+const withoutClasses = (path: string) =>
+  path
     .split(" > ")
     .map((s) => s.replace(/\..*$/, ""))
     .join(" > ");
-  const candidates = query(loose, true)
-    .filter(tagged)
-    .filter((e) => sameText(e) && (!component || componentSource(e)?.component === component));
-  if (candidates.length === 1) return candidates[0] as Element;
-  // Only its selector still matches (its text changed: an edit, the agent's): it, as before.
-  return bySelector ?? null;
+
+/** What each followed element last said, and its place (follow), for each target: an edit's and a comment's cross when their cards swap. */
+type Seen = Pick<ElementTarget, "text" | "place"> & { next?: string[] };
+const lastSeen = new WeakMap<Element, Map<string, Seen>>();
+
+/** How many of the copies after an element's are remembered: removed, one of them is written into its element. */
+const NEXT = 3;
+
+/** What the copies after the one `el` is in say. */
+function nextTexts(el: Element, place: ElementTarget["place"]): string[] {
+  if (!place?.unit) return [];
+  let copy: Element | null = el;
+  for (let i = 0; i < place.unit.up; i++) copy = copy?.parentElement ?? null;
+  const out: string[] = [];
+  for (let e = copy?.nextElementSibling; e && out.length < NEXT; e = e.nextElementSibling) if (e.tagName === copy?.tagName) out.push(unitText(e));
+  return out;
+}
+
+/**
+ * The element `target` names now, given the one it was (`element`, still on
+ * the page): mostly itself. A framework reuses the elements of a list with no
+ * keys: a card added first, React writes it into the first card's element,
+ * and an edit on that one is on the new card. So once it says something else:
+ * the one that says it now; else itself, while nothing was added or removed
+ * around it (its words changed); else none. `own`: an agent of Pilot's is on
+ * it, which may do both: still itself then, unless it's clearly another now,
+ * the code synced while the agent works: another says what it said, or it says
+ * what the next one did (its own was removed).
+ */
+export function follow(target: ElementTarget, element: Element, own = false): Element | null {
+  if (!target.place) return element;
+  const now = { text: textSnippet(element), place: placeOf(element) };
+  const key = `${target.selector}|${target.at}|${target.text}`;
+  const seen = lastSeen.get(element) ?? new Map<string, Seen>();
+  const last: ElementTarget & Seen = { ...target, ...(seen.get(key) ?? { text: target.text, place: target.place }) };
+  const same = saysTheSame({ ...last, context: undefined }, element);
+  let found: Element | null = same ? element : findTarget(last);
+  if (own && !same && !(found && found !== element && saysTheSame(last, found, true)))
+    found = now.place.unit && last.next?.includes(now.place.unit.text) && now.place.unit.text !== last.place?.unit?.text ? null : element;
+  if (found === element) lastSeen.set(element, seen.set(key, { ...now, next: nextTexts(element, now.place) }));
+  return found;
+}
+
+/** `target`, its element known to be gone (follow): found again by what it says only, never by its place, another's now. */
+export function goneFrom(target: ElementTarget): ElementTarget {
+  return target.place ? { ...target, place: { ...target.place, counts: "gone" } } : target;
+}
+
+/** Whether this is the page `target` was on (one described before pages were kept: taken as such). */
+export function onItsPage(target: ElementTarget): boolean {
+  return target.page === undefined || samePage(target.page);
+}
+
+/**
+ * Whether `element`, known as `target`'s and still on the page, still is: on
+ * its page, yes; on another, only while it says the same. A framework keeps
+ * an element from one page to the next (React reuses `/product/1`'s h1 for
+ * `/product/2`), and an app may change the address with the same page showing
+ * (a dialog with an address of its own).
+ */
+export function stillIs(target: ElementTarget, element: Element): boolean {
+  return onItsPage(target) || textSnippet(element) === target.text;
+}
+
+/**
+ * `target` as `element`, known as its, is now, when the elements around it changed; null when they didn't. Kept as it
+ * was, a card added and another removed gave the first count again, and its old place was trusted for another card.
+ */
+export function kept(target: ElementTarget, element: Element): ElementTarget | null {
+  if (!target.place) return null;
+  const at = structuralSelector(element);
+  const place = placeOf(element);
+  if (at === target.at && place.counts === target.place.counts) return null;
+  const { text: _, ...rest } = target;
+  const text = textSnippet(element);
+  return {
+    ...rest,
+    selector: uniqueSelector(element),
+    at,
+    place: { ...place, ...(target.place.twin ? { twin: true as const } : {}) },
+    path: domPath(element),
+    tag: element.tagName.toLowerCase(),
+    ...(text ? { text } : {}),
+  };
 }
 
 /** Human-readable path such as `main > section.hero > h1`, last few levels only. */

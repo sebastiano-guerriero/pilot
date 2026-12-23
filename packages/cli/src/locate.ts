@@ -829,15 +829,28 @@ export function withComponentFiles(job: Job, root: string): Job {
   };
 }
 
+/** A path of the site `url` is on, as an address (`/pricing` → `http://localhost:3000/pricing`). */
+function onSite(path: string, url: string | undefined): string | undefined {
+  try {
+    return new URL(path, url).href;
+  } catch {
+    return undefined; // Not a URL: searched without an address.
+  }
+}
+
 /** A job's elements and where their code probably is, those found. */
 export function jobLocations(job: Job, root: string): Array<{ target: ElementTarget; at: Location }> {
   if (!searchable(root)) return [];
-  const targets = job.changeSet.request ? requestTargets(job.changeSet.request) : job.changeSet.edits.map((e) => e.target);
+  const here = job.changeSet.page?.url;
+  // Each with the address of its own page: an edit made on another one isn't in this one's files.
+  const targets = job.changeSet.request
+    ? requestTargets(job.changeSet.request).map((target) => ({ target, url: here }))
+    : job.changeSet.edits.map((e) => ({ target: e.target, url: e.page ? onSite(e.page, here) : here }));
   markupSources(root); // Reading the project isn't the search's time.
   const deadline = Date.now() + BUDGET_MS;
   const found: Array<{ target: ElementTarget; at: Location }> = [];
-  for (const target of targets) {
-    const at = locate(target, root, { url: job.changeSet.page?.url, deadline });
+  for (const { target, url } of targets) {
+    const at = locate(target, root, { url, deadline });
     if (at) found.push({ target, at });
   }
   return found;

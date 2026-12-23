@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChangeSet, Job, PageEvent } from "@pilot/protocol";
+import { type ChangeSet, type Job, LOOK_AWAY, type PageEvent } from "@pilot/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { AGENTS, type FoundAgent, installCommand } from "./agents.ts";
 import { activityOf, errorFor, outdatedNote, replyOf, sessionToResume, startRunner } from "./run.ts";
@@ -252,6 +252,42 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     await until(() => page.job("c2")?.status === "done");
     expect(runs()[0]?.args.join(" ")).toContain("--resume bbbbbbbb-1111-2222-3333-444444444444");
     expect(page.job("c2")?.session?.id).toBe("bbbbbbbb-1111-2222-3333-444444444444");
+  });
+
+  it("a comment that resumes a session says it goes on from there, its thread closed or not; a new one, or tried again without the session, doesn't", async () => {
+    const { page, runs } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const session = { agent: "claude" as const, id: "bbbbbbbb-1111-2222-3333-444444444444" };
+    const comment = (id: string, text: string, more = {}) =>
+      changeSet(id, { edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text, at: "" }], ...more } });
+    await page.post("/jobs", { id: "c3", changeSet: comment("c3", "a bit more", { session }) });
+    await until(() => page.job("c3")?.status === "done");
+    expect(runs()[0]?.prompt).toContain("> a bit more\n\nIt follows what you just did in this conversation");
+    await page.post("/jobs", { id: "c4", changeSet: comment("c4", "Bigger") });
+    await until(() => page.job("c4")?.status === "done");
+    expect(runs()[1]?.prompt).not.toContain("It follows what you just did");
+    // Its session is gone: the second try has no conversation to go on from.
+    await page.post("/jobs", { id: "c5", changeSet: comment("c5", "FAIL a bit more", { session }) });
+    await until(() => page.job("c5")?.status === "done");
+    expect(runs().slice(2).map((r) => [r.args.includes("--resume"), r.prompt.includes("It follows what you just did")])).toEqual([[true, true], [false, false]]);
+  });
+
+  it("asked to see what it made while the designer is on another page: told so, not that something's missing", async () => {
+    const { page, runs } = await setup();
+    const target = changeSet("x").edits[0]?.target as ChangeSet["edits"][number]["target"];
+    let answered = 0;
+    const answer = setInterval(() => {
+      const looks = page.events.filter((e): e is Extract<PageEvent, { type: "look" }> => e.type === "look");
+      for (const e of looks.slice(answered)) {
+        answered++;
+        void page.post(`/looks/${e.requestId}`, { results: e.looks.map((look) => ({ look, error: LOOK_AWAY })) });
+      }
+    }, 20);
+    cleanup.push(() => clearInterval(answer));
+    await page.post("/jobs", { id: "a1", changeSet: changeSet("a1", { edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "LOOK_ME bigger", at: "" }] } }) });
+    await until(() => page.job("a1")?.status === "done");
+    expect(runs()[1]?.prompt).toContain("the designer is on another page of the site now. That says nothing about your change.");
+    expect(runs()[1]?.prompt).not.toContain("Open each picture");
   });
 
   it("reads a question from the reply's pilot block", async () => {

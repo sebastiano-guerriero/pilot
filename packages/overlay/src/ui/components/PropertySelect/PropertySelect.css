@@ -87,8 +87,11 @@
     color: var(--plt-color-contrast-high);
   }
 
+  /* Thirteen options and most of the next, which says there's more, as in the
+     search's / menu (at 320px it ended between two, and looked whole). Cut
+     at its text's foot: at its middle, the fade hid it. */
   .menu-list {
-    max-height: 320px;
+    max-height: 334px;
     overflow-y: auto;
     overscroll-behavior: contain;
     /* No native scrollbar: ScrollThumb draws one, as in the dialog. */
@@ -98,6 +101,32 @@
     &::-webkit-scrollbar {
       display: none;
     }
+  }
+
+  /* Options fade out over 12px at the list's ends where there's more to
+     scroll to, as in the search's / menu, into the menu's own background. */
+  .fade {
+    position: absolute;
+    left: 1px;
+    right: 1px;
+    height: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+
+    &[data-shown] {
+      opacity: 1;
+    }
+  }
+
+  .fade[data-edge="top"] {
+    top: 0;
+    background: linear-gradient(to bottom, var(--plt-color-background-light), transparent);
+  }
+
+  .fade[data-edge="bottom"] {
+    bottom: 0;
+    background: linear-gradient(to top, var(--plt-color-background-light), transparent);
   }
 
   .option {

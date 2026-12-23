@@ -40,6 +40,7 @@ let posts: Array<Record<string, unknown>>;
 beforeEach(() => {
   vi.useFakeTimers();
   sessionStorage.clear();
+  localStorage.clear();
   sheet = document.createElement("style");
   sheet.textContent = ".card { padding-top: 10px; }";
   document.head.append(sheet);
@@ -63,6 +64,68 @@ afterEach(() => {
 });
 
 describe("App: a comment's icon and its job's loader on the element's corner", () => {
+  it("the page removes the element, or hides it: its icon goes and the toolbar's count with it, on their own", async () => {
+    const other = document.createElement("div");
+    other.className = "other";
+    document.body.append(other);
+    const history = new EditHistory(inlinePreview());
+    const session = new PilotSession(history, { bridge: "http://hub", onLaunch: () => {} });
+    (session.bridge as unknown as { EventSourceImpl: unknown }).EventSourceImpl = FakeEventSource;
+    session.start();
+    act(() => render(h(App, { host, history, session, onQuit: () => {} }), host));
+    act(() => hub().emit({ type: "agents", agents: [agent], waiting: 1 }));
+    for (const element of [el, other]) {
+      act(() => void session.comment(element, "Bigger"));
+      const id = session.jobs.at(-1)?.id as string;
+      act(() => hub().emit({ type: "job", job: { id, origin: "", createdAt: "", updatedAt: "", status: "done", agent, notes: "Which size?", changeSet: { id, createdAt: "", page: { url: "", title: "", viewport: { width: 0, height: 0 } }, edits: [] } } as Job }));
+    }
+    const pill = () => host.querySelector('.toolbar [aria-label^="Comments"] .pill')?.textContent;
+    const icons = () => host.querySelectorAll('[aria-label*="omment"].action, .selection-actions [aria-label*="omment"]').length;
+    // Pilot's checks done: the loaders make way for the comments.
+    for (let i = 0; i < 20; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    act(() => session.follow(true));
+    expect(pill()).toBe("2");
+    expect(icons()).toBe(2);
+    el.style.display = "none";
+    act(() => session.follow(true));
+    expect(pill()).toBe("1");
+    expect(icons()).toBe(1);
+    el.style.display = "";
+    act(() => session.follow(true));
+    expect(pill()).toBe("2");
+    expect(icons()).toBe(2);
+    other.remove();
+    act(() => session.follow(true));
+    expect(pill()).toBe("1");
+    expect(icons()).toBe(1);
+    session.destroy();
+  });
+
+  it("a comment whose run failed: a click on the button's ! opens it, and Mark all as solved takes it off", async () => {
+    window.scrollBy ??= () => {};
+    const history = new EditHistory(inlinePreview());
+    const session = new PilotSession(history, { bridge: "http://hub", onLaunch: () => {} });
+    (session.bridge as unknown as { EventSourceImpl: unknown }).EventSourceImpl = FakeEventSource;
+    session.start();
+    act(() => render(h(App, { host, history, session, onQuit: () => {} }), host));
+    act(() => hub().emit({ type: "agents", agents: [agent], waiting: 1 }));
+    act(() => void session.comment(el, "Bigger"));
+    const id = session.jobs.at(-1)?.id as string;
+    act(() => hub().emit({ type: "job", job: { id, origin: "", createdAt: "", updatedAt: "", status: "done", agent, error: { title: "Claude Code isn't installed", detail: "Install it." }, changeSet: { id, createdAt: "", page: { url: "", title: "", viewport: { width: 0, height: 0 } }, edits: [] } } as Job }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    const button = () => host.querySelector('.toolbar [aria-label^="Comments"]') as HTMLButtonElement;
+    expect(button().querySelector(".pill")?.textContent).toBe("!");
+    act(() => button().click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(host.querySelector(".comment-widget")?.textContent).toContain("Bigger");
+    act(() => void button().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    const item = [...host.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === "Mark all as solved") as HTMLElement;
+    act(() => item.click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+    expect([session.threads.length, button(), host.querySelector(".comment-widget")]).toEqual([0, null, null]);
+    session.destroy();
+  });
+
   it("the agent replied while Pilot still checks its changes: only the loader; the icon shows, wiggling, once the check is done", async () => {
     const history = new EditHistory(inlinePreview());
     const session = new PilotSession(history, { bridge: "http://hub", onLaunch: () => {} });

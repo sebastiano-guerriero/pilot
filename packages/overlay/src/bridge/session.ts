@@ -1,17 +1,18 @@
 import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, FindRequest, Found, Job, JobError, JobStatus, LookRequest, LookResult, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, ProjectTheme, SystemLevel, Variant, WebFont, WidthCheck } from "@pilot/protocol";
-import { asksToMake, attachmentType, canEndQuietly, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
+import { asksToMake, attachmentType, canEndQuietly, LOOK_AWAY, requestTargets, SHARED_CHOICES, sharedChoiceMeaning } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, inFrame, pageCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
 import { loadWrittenSources } from "../dom/written.ts";
-import { attributeOf } from "../dom/attributes.ts";
+import { attributeOf, attributeProperty } from "../dom/attributes.ts";
+import { longhandsOf } from "../css/longhands.ts";
 import { stressTest } from "../checks/stress.ts";
 import { craftProblems } from "../checks/craft.ts";
 import { addedSince, type Around, aroundOf, inSight } from "../dom/added.ts";
 import { componentProps } from "../dom/component.ts";
 import { similarOf } from "../dom/similar.ts";
 import { type ChangeCounts, countChanges } from "../ui/changesLabel.ts";
-import { describeElement, type EditableElement, findTarget, structuralSelector, uniqueSelector } from "../dom/target.ts";
+import { describeElement, type EditableElement, findTarget, follow, goneFrom, kept, onItsPage, placeOf, stillIs, structuralSelector, uniqueSelector } from "../dom/target.ts";
 import { buildChangeSet, buildRequest } from "../edits/changeSet.ts";
 import { EditHistory, type RecordedChange } from "../edits/history.ts";
 import { offSystem } from "../dom/designSystem.ts";
@@ -21,11 +22,16 @@ import { GLASS_OWN } from "../dom/glass.ts";
 import { drawLook } from "../dom/look.ts";
 import { type FontProblem, fontKey, versionFonts, WebFonts } from "../dom/webFonts.ts";
 import { type CheckProblem, compareProblems, problemKey, showVariant as showVersion, variantLetter } from "../edits/variants.ts";
-import { domTextPreview, textRunOf } from "../dom/text.ts";
+import { TEXT_PROPERTY, domTextPreview, textRunOf } from "../dom/text.ts";
 import { isEditable } from "../dom/target.ts";
 import { declaredValue, isFromReset } from "../dom/declared.ts";
 import { changedLook, type Look, looksOf } from "../edits/look.ts";
-import { settleLanded, watchJob } from "../edits/verify.ts";
+import { isAway, settleLanded, watchJob } from "../edits/verify.ts";
+import { driftOf, driftStamp } from "../edits/drift.ts";
+import { resolveTarget } from "../edits/persist.ts";
+import { samePage } from "../dom/pages.ts";
+import { isShown } from "../dom/shown.ts";
+import { onSite, readSite, type SiteKey, writeSite } from "../site.ts";
 import { BridgeClient, type BridgeState } from "./client.ts";
 
 /**
@@ -39,7 +45,7 @@ import { BridgeClient, type BridgeState } from "./client.ts";
  * previewing the job. Meanwhile the designer keeps editing: new changes go in
  * the next job.
  *
- * The jobs are saved in the tab's sessionStorage next to the history, so a
+ * The jobs are saved in the site's storage (site.ts) next to the history, so a
  * reload (the agent's edits trigger plenty) loses nothing. The page is the
  * source of truth for them: on every connect it posts its unfinished jobs
  * again (the hub may be a new one, after its old process ended).
@@ -72,6 +78,11 @@ export interface JobRecord {
   differences?: ChangeResult[];
   /** Checked and accepted: what shows is the code. */
   checked?: boolean;
+  /**
+   * Done, with changes made on another page of the site: they're checked once the designer is back on it (see
+   * arrived). Meanwhile it's over for everything else: no loader, nothing waits for it.
+   */
+  later?: boolean;
   /** When an agent took it, reported it done, and Pilot finished checking it (the latest attempt's): see timings. */
   takenAt?: string;
   doneAt?: string;
@@ -178,6 +189,8 @@ export interface CommentThread {
   messages: ThreadMessage[];
   /** The agent's session that answered it last (Job.session): its next message resumes it, so the agent remembers the thread. */
   session?: AgentSession;
+  /** Its element wasn't on its page, or didn't show there, the last time that page was open (PilotSession.follow): not counted from the site's other pages. */
+  gone?: boolean;
 }
 
 /**
@@ -266,11 +279,6 @@ export type ThreadAttachment = CommentAttachment & { thumb?: string };
 const LOOK_WAIT = 10_000;
 const LOOK_EVERY = 500;
 
-const STORAGE_KEY = "pilot:jobs";
-const THREADS_KEY = "pilot:comments";
-const HELD_KEY = "pilot:held";
-/** The agent sessions of threads closed quietly, for the next comment on their elements (PilotSession.resumes). */
-const RESUMES_KEY = "pilot:resumes";
 /** How many closed threads' sessions are kept, the latest. */
 const MAX_RESUMES = 20;
 /** How long a job whose changes all landed stays in the list. */
@@ -338,6 +346,8 @@ export interface SessionOptions {
   onAgentsArrived?(): void;
   /** The designer closed Pilot on this site, in another tab (or this one): close it here. */
   onQuit?(): void;
+  /** Whether this tab is the one that acts, of the site's open ones (site.ts, followLead); always, without. */
+  leads?(): boolean;
   /** Where versions' typefaces load (tests pass their own). */
   webFonts?: WebFonts;
 }
@@ -397,7 +407,9 @@ export class PilotSession {
    * they wait, and go as a job of their own once it's finished (see send).
    * Saved by selector, like the jobs.
    */
-  private held = new Set<Element>(loadHeld());
+  private held = new Set<Element>();
+  /** What each held element is, to find it again on its page (findHeld). */
+  private heldTargets = new WeakMap<Element, ElementTarget>();
   /** The element each comment thread is on, the same way. */
   private threadElements = new Map<string, Element>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
@@ -415,18 +427,20 @@ export class PilotSession {
     private readonly history: EditHistory,
     options: SessionOptions,
   ) {
+    this.leads = options.leads ?? (() => true);
     this.jobs = load();
+    this.findHeld(loadHeld());
     this.nameAttributes = options.nameAttributes ?? [];
     this.bridge = options.bridge
       ? new BridgeClient(options.bridge, {
           onLaunch: options.onLaunch,
           onJob: (job) => this.update(job),
-          onConnect: () => this.repost(),
+          onConnect: () => this.leads() && this.repost(),
           onAgentsArrived: options.onAgentsArrived,
-          onCheck: (requestId, jobId) => void this.answerCheck(requestId, jobId),
-          onLook: (requestId, jobId, looks, variants) => void this.answerLook(requestId, jobId, looks, variants),
+          onCheck: (requestId, jobId) => void (this.leads() && this.answerCheck(requestId, jobId)),
+          onLook: (requestId, jobId, looks, variants) => void (this.leads() && this.answerLook(requestId, jobId, looks, variants)),
           onQuit: options.onQuit,
-          onAllowed: (jobId) => this.goOn(jobId),
+          onAllowed: (jobId) => this.leads() && this.goOn(jobId),
         }, undefined, options.project)
       : null;
     this.project = options.project;
@@ -438,28 +452,231 @@ export class PilotSession {
       this.release();
       this.notify();
     });
+    // What another tab does shows here too.
+    for (const key of ["jobs", "comments", "resumes", "held"] as const) this.stops.push(onSite(key, () => this.sync(key)));
+    if (this.leads()) this.resume();
+  }
+
+  /** Whether this tab acts for the site's (SessionOptions.leads). */
+  private readonly leads: () => boolean;
+  private stops: Array<() => void> = [];
+  /** What the runner said while another tab was acting: that one kept it, unless it was closed first. */
+  private missed = new Map<string, Job>();
+
+  /** What another tab wrote of `key` is this one's now. */
+  private sync(key: SiteKey): void {
+    if (key === "jobs") this.jobs = load();
+    else if (key === "comments") this.threads = loadThreads();
+    else if (key === "resumes") this.resumes = loadResumes();
+    else if (key === "held") {
+      this.held.clear();
+      this.findHeld(loadHeld());
+    }
+    this.notify();
+  }
+
+  /** This tab acts now, for the ones the designer left (site.ts, followLead): from where they stopped, as after a reload. */
+  take(): void {
+    for (const key of ["jobs", "comments", "resumes", "held"] as const) this.sync(key);
+    const missed = [...this.missed.values()];
+    this.missed.clear();
+    for (const job of missed) this.update(job);
+    this.resume();
+    if (this.canSendToAgent) this.repost();
+    this.resumeVariants();
+    this.arrived();
+  }
+
+  /** Another tab acts now: what this one was checking stops here, and is checked there. */
+  yield(): void {
+    for (const stop of this.watching.values()) stop();
+    this.watching.clear();
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    this.reviewing.clear();
+  }
+
+  /** The jobs as they were left, by a reload or another tab: gone on with. */
+  private resume(): void {
     for (const job of [...this.jobs]) {
+      if (this.watching.has(job.id)) continue;
       // Finished before the reload: nothing left to show.
       if (job.checked || job.status === "cancelled") this.dismiss(job.id);
       // Its question still waits for the designer: still asked, not checked (see ask).
       else if (awaitsAnswer(job)) this.ask(job);
       // Done before the reload, checking interrupted: check again (a run that failed has nothing to check).
-      else if (job.status === "done" && !job.error) this.verify(job);
+      // One kept for another page: checked if this is it, once it's drawn (arrived).
+      else if (job.status === "done" && !job.error && !job.later) this.verify(job, { arriving: true });
     }
+  }
+
+  /**
+   * The designer is on another page (or this one just loaded), and it's drawn: the jobs kept for it are checked now,
+   * the changes held for its elements are found again, and the page's marks are drawn afresh.
+   */
+  arrived(): void {
+    for (const job of this.leads() ? this.jobs.filter((j) => j.later) : []) {
+      const changes = this.history.changes({ job: job.id });
+      // Undone since: nothing left to check.
+      if (!changes.length) {
+        this.patch(job.id, { later: undefined });
+        this.accept(job.id);
+      } else if (changes.some((c) => samePage(c.path))) {
+        this.patch(job.id, { later: undefined });
+        this.verify(this.jobs.find((j) => j.id === job.id) as JobRecord, { arriving: true, back: true });
+      }
+    }
+    this.findHeld();
+    this.release();
+    this.notify();
+  }
+
+  /** The page's threads that show, as last told (follow). */
+  private followed = "";
+  /** Since when a thread's element doesn't show on its page, ms (follow). */
+  private missingSince = new Map<string, number>();
+
+  /**
+   * Keeps the comments' count and icons in step with the page, on a timer (followPages): an element the page removes,
+   * hides or brings back says nothing to Pilot, and the pill went on counting it until something else changed. Once
+   * the page is `drawn`, a thread whose element doesn't show for a moment (a re-render takes it off and puts it back)
+   * is noted `gone`, for the site's other pages; back, it isn't. Only the tab that acts notes it: two on the same
+   * page (a dialog open in one) would take turns forever.
+   */
+  follow(drawn: boolean): void {
+    const now = Date.now();
+    // A question that had nowhere to be asked (its element wasn't shown): asked once it is.
+    if (drawn && this.leads()) for (const job of this.jobs) if (awaitsAnswer(job) && !this.asked(job)) this.ask(job);
+    if (this.leads()) this.keepUp(now, drawn);
+    this.keepOnTheirs();
+    // Each comment on its own element too, when the page reuses it for another (its job's agent aside: the change is its).
+    for (const thread of this.threads) {
+      const known = this.threadElements.get(thread.id);
+      if (!known?.isConnected || !stillIs(thread.target, known) || !onItsPage(thread.target)) continue;
+      const element = follow(thread.target, known, this.jobs.some((j) => holds(j) && thread.messages.some((m) => m.jobId === j.id)));
+      if (element) this.threadElements.set(thread.id, element);
+      else this.threadElements.delete(thread.id);
+      const target = element && this.leads() ? kept(thread.target, element) : null;
+      if (target) this.patchThread(thread.id, { target });
+    }
+    const shows = new Map<string, boolean>();
+    for (const thread of this.threads) {
+      if (thread.target.page !== undefined && !samePage(thread.target.page)) continue;
+      const element = this.threadElement(thread);
+      shows.set(thread.id, !!element && isShown(element));
+    }
+    for (const id of [...this.missingSince.keys()]) if (shows.get(id) !== false) this.missingSince.delete(id);
+    for (const [id, shown] of shows) if (!shown && !this.missingSince.has(id)) this.missingSince.set(id, now);
+    const gone = (id: string) => now - (this.missingSince.get(id) ?? now) >= GONE_AFTER;
+    const noted = this.threads.filter((t) => shows.has(t.id) && (t.gone ? shows.get(t.id) : drawn && gone(t.id)));
+    if (noted.length && this.leads()) {
+      this.threads = this.threads.map((t) => (noted.includes(t) ? { ...t, gone: t.gone ? undefined : true } : t));
+      this.saveThreads();
+    }
+    const followed = [location.pathname, ...[...shows].flatMap(([id, shown]) => (shown ? [id] : []))].join("|");
+    if (followed === this.followed) return;
+    this.followed = followed;
+    this.notify();
+  }
+
+  /** When keepUp last looked at the page's values, and what it looked at then and last judged. */
+  private lookedAt = 0;
+  private stamp = "";
+  private judged = "";
+  /**
+   * The properties the jobs under way may change in the code, on any element (a shared component): those sent. `any`:
+   * a comment or a task, whose agent decides. Another one changing meanwhile is someone else's doing (a sync), and
+   * was taken for the agent's: a clash went unsaid (2026-12-23).
+   */
+  private touched: string[] | "any" | null = null;
+
+  private noteTouched({ changeSet: { request, note, edits } }: JobRecord): void {
+    if (this.touched === "any" || request || note) return void (this.touched = "any");
+    const own = edits.flatMap((e) => [...e.changes.map((c) => c.property), ...(e.texts ? [TEXT_PROPERTY] : []), ...(e.attributes ?? []).map((a) => attributeProperty(a.name))]);
+    this.touched = [...new Set([...(this.touched ?? []), ...own])];
+  }
+
+  /** What each element a job is on was when it was first seen there (keepOnTheirs). */
+  private jobSeen = new WeakMap<Element, ElementTarget>();
+  /** The jobs with an element removed since: looked for by its words only. */
+  private jobGone = new Set<string>();
+
+  /** Each job's elements, with its loader, on their own as the code changes under it: none for one that was removed. */
+  private keepOnTheirs(): void {
+    for (const job of this.jobs) {
+      const elements = holds(job) ? this.jobElements.get(job.id) : undefined;
+      if (!elements?.some((e) => e.isConnected)) continue;
+      const now = elements.flatMap((e) => {
+        if (!e.isConnected) return [e];
+        const target = this.jobSeen.get(e) ?? describeElement(e);
+        this.jobSeen.set(e, target);
+        if (!stillIs(target, e) || !onItsPage(target)) return [e];
+        const found = follow(target, e, true);
+        if (found && found !== e) this.jobSeen.set(found, target);
+        return found ?? [];
+      });
+      if (now.length === elements.length && now.every((e, i) => e === elements[i])) continue;
+      this.jobElements.set(job.id, now);
+      if (now.length < elements.length) this.jobGone.add(job.id);
+      this.notify();
+    }
+  }
+
+  /**
+   * Keeps the unsent changes in step with the page's code as it changes: on their own elements, and measured against
+   * the value the code has now (edits/drift.ts). Not while a job is under way: the code changing is its agent's doing.
+   */
+  private keepUp(now: number, drawn: boolean): void {
+    const jobOn = new Set(this.jobs.filter(holds).flatMap((job) => this.elementsOf(job)));
+    const moved = this.history.track((target, element) => follow(target, element, jobOn.has(element)));
+    if ([...moved.keys()].some((e) => this.held.has(e))) {
+      for (const [from, to] of moved) {
+        const target = this.heldTargets.get(from);
+        if (this.held.delete(from) && target) this.hold(to, target);
+      }
+      this.saveHeld();
+    }
+    if (now - this.lookedAt < KEEP_UP_EVERY) return;
+    this.lookedAt = now;
+    // One that was gone may be back.
+    if (drawn && this.history.missing) this.history.reattach(resolveTarget);
+    const working = this.jobs.filter(holds);
+    const busy = working.length > 0;
+    for (const job of working) this.noteTouched(job);
+    if (!busy && this.touched) {
+      const { touched } = this;
+      this.touched = null;
+      this.history.rebase((property) => touched === "any" || touched.some((p) => sameOrPart(p, property)));
+    }
+    if (busy || !drawn) return;
+    const changes = this.history.reviewable;
+    if (!changes.length) return;
+    const stamp = driftStamp(this.history, changes);
+    // Judged once the page holds still: hot reload takes a stylesheet out before the new one is in.
+    if (stamp === this.stamp && stamp !== this.judged) {
+      this.judged = stamp;
+      this.history.review((change) => driftOf(this.history, change));
+    }
+    this.stamp = stamp;
   }
 
   start(): void {
     this.bridge?.start();
     // Versions shown before a reload: their typefaces again.
     this.syncFonts();
-    // Versions whose checks a reload stopped: checked again.
-    for (const thread of this.threads)
-      for (const m of thread.messages) if (m.variants && m.variants.used === undefined && m.replyTo) void this.checkVariants(m.replyTo);
+    if (this.leads()) this.resumeVariants();
     // Jobs from before a reload, and no hub to reach: that counts from now.
     this.watchStuck();
   }
 
+  /** Versions whose checks a reload stopped: checked again. */
+  private resumeVariants(): void {
+    for (const thread of this.threads)
+      for (const m of thread.messages) if (m.variants && m.variants.used === undefined && m.replyTo) void this.checkVariants(m.replyTo);
+  }
+
   destroy(): void {
+    for (const stop of this.stops) stop();
     this.bridge?.stop();
     void this.webFonts.show([]);
     for (const stop of this.watching.values()) stop();
@@ -487,6 +704,16 @@ export class PilotSession {
     return this.history.changes({ unsent: true }).length;
   }
 
+  /** Of the changes Send would send, the ones made on the site's other pages. */
+  get sendableElsewhere(): number {
+    return this.history.changes({ unsent: true }).filter((c) => isAway(c) && !this.held.has(c.element)).length;
+  }
+
+  /** Of the changes Send would send, the ones whose property changed in the code too since (edits/drift.ts). */
+  get clashing(): number {
+    return this.history.changes({ unsent: true }).filter((c) => c.drift === "clash" && !this.held.has(c.element)).length;
+  }
+
   /** Unsent changes on elements that wait for a job to finish (sent while it was on them, see send). */
   get heldCount(): number {
     return this.history.changes({ unsent: true }).filter((c) => this.held.has(c.element)).length;
@@ -495,15 +722,20 @@ export class PilotSession {
   /**
    * Discard: the changes not sent yet leave the page (EditHistory.discard,
    * one undo step), and nothing waits to go after a job anymore: brought
-   * back by undo, they wait for the next Send. Returns how many went.
+   * back by undo, they wait for the next Send. This page's only, or all. Returns how many went.
    */
-  discard(): number {
-    const count = this.history.discard();
-    if (this.held.size) {
-      this.held.clear();
-      this.saveHeld();
-    }
+  discard(scope: "page" | "all" = "all"): number {
+    const count = this.history.discard(scope);
+    const unsent = new Set<Element>(this.history.changes({ unsent: true }).map((c) => c.element));
+    const free = [...this.held].filter((element) => !unsent.has(element));
+    for (const element of free) this.held.delete(element);
+    if (free.length) this.saveHeld();
     return count;
+  }
+
+  /** Changes not sent yet made on the site's other pages, those waiting for a job too: what Discard on this page leaves. */
+  get unsentElsewhere(): number {
+    return this.history.changes({ unsent: true }).filter(isAway).length;
   }
 
   /**
@@ -521,10 +753,11 @@ export class PilotSession {
     this.endReviewsOn(this.history.changes({ unsent: true }).map((c) => c.element));
     // Read again: accepting a reviewed job sent the edits held for it (release), which mustn't be held again.
     const unsent = this.history.changes({ unsent: true });
-    for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
+    for (const change of unsent) if (this.jobOn(change.element)) this.hold(change.element, change.target);
     this.saveHeld();
     this.closeTakenOver(unsent.map((c) => c.element));
     const job = this.sendChanges((change) => !this.held.has(change.element));
+    if (job) this.history.dropInCode();
     // Nothing new went (what was sent before waits for the agent to be signed in): Send still signs it in.
     if (!job) this.signIn();
     return job;
@@ -549,7 +782,7 @@ export class PilotSession {
     if (!this.canSendToAgent) return null;
     const only = inside(elements);
     const unsent = this.history.changes({ unsent: true }).filter(only);
-    for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
+    for (const change of unsent) if (this.jobOn(change.element)) this.hold(change.element, change.target);
     this.saveHeld();
     this.closeTakenOver(unsent.map((c) => c.element));
     return this.sendChanges((change) => only(change) && !this.held.has(change.element));
@@ -595,7 +828,7 @@ export class PilotSession {
    * their thread's next job.
    */
   private release(): void {
-    if (!this.canSendToAgent) return;
+    if (!this.canSendToAgent || !this.leads()) return;
     // Answers first: the job they send back holds its elements again, so what else waited there waits for it.
     for (const job of this.jobs) {
       if (!job.answerWaits || this.heldByOther(job)) continue;
@@ -612,7 +845,7 @@ export class PilotSession {
       if (element && !this.anyBusy([element, ...this.threadOthers(thread)])) this.postComment(thread.id, element);
     }
     if (!this.held.size) return;
-    const free = [...this.held].filter((element) => !this.jobOn(element));
+    const free = [...this.held].filter((element) => !this.jobOn(element) && !this.jobOnAway(element));
     if (!free.length) return;
     for (const element of free) this.held.delete(element);
     this.saveHeld();
@@ -658,11 +891,11 @@ export class PilotSession {
 
   /** The elements a job is on (see jobElements), on the page. */
   elementsOf(job: JobRecord): Element[] {
-    const known = this.jobElements.get(job.id)?.filter((e) => e.isConnected);
+    const targets = jobTargets(job);
+    const known = this.jobElements.get(job.id)?.filter((e) => e.isConnected && targets.some((t) => stillIs(t, e)));
     if (known?.length) return known;
-    const { request, edits } = job.changeSet;
-    const targets = job.on ?? (request ? requestTargets(request) : edits.map((e) => e.target));
-    const found = targets.map((t) => findTarget(t)).filter((e): e is Element => !!e);
+    const gone = this.jobGone.has(job.id);
+    const found = targets.map((t) => findTarget(gone ? goneFrom(t) : t)).filter((e): e is Element => !!e);
     if (found.length) this.jobElements.set(job.id, found);
     return found;
   }
@@ -723,12 +956,12 @@ export class PilotSession {
   /** The element a thread is on, when it's on the page. */
   threadElement(thread: CommentThread): Element | null {
     const known = this.threadElements.get(thread.id);
-    if (known?.isConnected) return known;
+    if (known?.isConnected && stillIs(thread.target, known)) return known;
     const found = findTarget(thread.target);
     if (!found) return null;
     this.threadElements.set(thread.id, found);
     // Found another way (its classes changed, or its selector now finds another element first): its selector as it is now, so the next look is direct.
-    if (find(thread.target.selector) !== found) this.patchThread(thread.id, { target: { ...thread.target, selector: uniqueSelector(found), at: structuralSelector(found) } });
+    if (find(thread.target.selector) !== found) this.patchThread(thread.id, { target: { ...thread.target, selector: uniqueSelector(found), at: structuralSelector(found), place: placeOf(found) } });
     return found;
   }
 
@@ -1043,7 +1276,63 @@ export class PilotSession {
    * (the owner's report, 2026-12-18: solved all, one comment left).
    */
   get solvable(): CommentThread[] {
-    return this.threads.filter((thread) => needsYou(thread) && !!this.threadElement(thread));
+    return this.threads.filter((thread) => {
+      const element = needsYou(thread) && this.threadElement(thread);
+      return !!element && isShown(element);
+    });
+  }
+
+  /**
+   * The site's other pages with threads that need the designer, the one with the most first: counted as this page's
+   * are (attention), one per element, as each will show there. Not one whose element was gone the last time its page
+   * was open (follow): the pill said 1 for a page with nothing to see.
+   */
+  get elsewhere(): Array<{ page: string; threads: CommentThread[] }> {
+    const pages: Array<{ page: string; threads: CommentThread[] }> = [];
+    for (const thread of this.threads) {
+      const { page } = thread.target;
+      if (page === undefined || samePage(page) || thread.gone || !needsYou(thread)) continue;
+      const at = pages.find((p) => samePage(p.page, page));
+      if (at) at.threads.push(thread);
+      else pages.push({ page, threads: [thread] });
+    }
+    return pages.sort((a, b) => elementsOn(b.threads) - elementsOn(a.threads));
+  }
+
+  /**
+   * The threads the comments button's "!" is about: their job is stuck, or its run failed (the site's, any page). Its
+   * click opens them, as the others: with only one of them it did nothing (2026-12-23).
+   */
+  get stuckThreads(): CommentThread[] {
+    const { stuck } = this;
+    if (!stuck) return [];
+    return this.threads.filter((thread) => {
+      const job = this.threadJob(thread);
+      return !!job && (!!job.error || stuck.jobs.includes(job.id));
+    });
+  }
+
+  /**
+   * Mark all as solved: after it, the comments button has nothing left to say of this page (or of any, `all`). So it
+   * takes, besides what the pill counts (solvable):
+   * - one whose element is hidden or gone now (a closed dialog): it was counted once it showed again, after the
+   *   designer had solved them all (the owner's call, 2026-12-23);
+   * - a comment whose run failed, wherever its element is: it kept the "!" there, and nothing took it off;
+   * - one behind another job's loader (`waiting`), its reply there before that job: seen, and back in the pill once
+   *   the loader goes. A reply that came behind it hasn't been seen: it stays, and is counted when it shows.
+   * Returns the ones it took.
+   */
+  solveAll(scope: "page" | "all", waiting: ReadonlySet<string> = new Set()): string[] {
+    const unseen = (thread: CommentThread) => {
+      if (!waiting.has(thread.id)) return false;
+      const element = this.threadElement(thread);
+      const loader = element && this.jobOn(element);
+      return !loader || Date.parse(thread.messages.at(-1)?.at ?? "") >= Date.parse(loader.createdAt);
+    };
+    const away = ({ target: { page } }: CommentThread) => page !== undefined && !samePage(page);
+    const taken = this.threads.filter((t) => (scope === "all" || !away(t)) && (this.threadJob(t)?.error || (needsYou(t) && !unseen(t))));
+    for (const { id } of taken) this.resolve(id);
+    return taken.map((t) => t.id);
   }
 
   /** Where a thread's latest comment stands: its job, while Pilot still lists it. */
@@ -1072,7 +1361,7 @@ export class PilotSession {
     this.saveThreads();
     if (!thread) return;
     const ids = new Set(thread.messages.flatMap((m) => [m.jobId, m.editsJob, m.asks].filter((id): id is string => !!id)));
-    for (const job of this.jobs.filter((j) => ids.has(j.id) && j.status === "done" && !j.checked && j.id !== quietly?.id)) {
+    for (const job of this.jobs.filter((j) => ids.has(j.id) && j.status === "done" && !j.checked && !j.later && j.id !== quietly?.id)) {
       settleLanded(this.history, job.id);
       this.dismiss(job.id);
     }
@@ -1440,7 +1729,7 @@ export class PilotSession {
 
   private saveThreads(): void {
     try {
-      sessionStorage.setItem(THREADS_KEY, JSON.stringify(this.threads));
+      writeSite("comments", JSON.stringify(this.threads));
     } catch {
       // Not saved; the threads still work for this page load.
     }
@@ -1570,6 +1859,7 @@ export class PilotSession {
 
   /** A job update from the hub. Jobs of other tabs on the same page are ignored. */
   private update(job: Job): void {
+    if (!this.leads()) return void this.missed.set(job.id, job);
     const mine = this.jobs.find((j) => j.id === job.id);
     // An answer that waits: the hub still has the job as asking, which the page is past.
     if (!mine || mine.status === "cancelled" || mine.answerWaits) return;
@@ -1641,7 +1931,11 @@ export class PilotSession {
    * (the question's `element`, its number in the prompt), else a new one
    * there. Naming none on a job about several elements, it's about all of
    * them: a thread of its own about them all, on the first that has no
-   * thread yet (`askAnchor`). The job isn't checked
+   * thread yet (`askAnchor`). An element of another page is asked about
+   * there, where the comments' pill leads (2026-12-23: a question about the
+   * home page's card was on the header of the page Send was pressed on, and
+   * with nothing of the job on that page it was never asked, the job waiting
+   * with no word). The job isn't checked
    * meanwhile, and stays on its elements; the designer's next message in
    * the thread is the answer (see comment), and the job goes back to the
    * agent with it.
@@ -1657,15 +1951,18 @@ export class PilotSession {
     let thread = this.threads.find((t) => t.messages.some((m) => m.jobId === job.id || m.editsJob === job.id || m.asks === job.id)) ?? null;
     if (thread?.messages.some((m) => m.asks === job.id)) return;
     if (!thread) {
-      const anchor = aboutElement && about ? { target: about, element: aboutElement } : this.askAnchor(targets);
+      const anchor =
+        aboutElement && about ? { target: about, element: aboutElement } : about && elsewhere(about) ? { target: about } : (this.askAnchor(targets) ?? awayAnchor(targets));
+      // None of it shows now (a dialog closed): asked once it does (follow).
       if (!anchor) return;
       // About one element, or all of them on an element whose thread is taken: that thread.
-      if (about || targets.length < 2 || anchor.taken) thread = this.threadFor(anchor.element);
+      if (about || targets.length < 2 || anchor.taken)
+        thread = (anchor.element ? this.threadFor(anchor.element) : this.threads.find((t) => sameTarget(t.target, anchor.target))) ?? null;
       if (!thread) {
         const others = about ? [] : targets.filter((t) => t !== anchor.target);
         thread = { id: `thread_${newJobId().slice(4)}`, target: anchor.target, ...(others.length ? { others } : {}), messages: [] };
         this.threads = [...this.threads, thread];
-        this.threadElements.set(thread.id, anchor.element);
+        if (anchor.element) this.threadElements.set(thread.id, anchor.element);
       }
     }
     const message: ThreadMessage = {
@@ -1684,6 +1981,10 @@ export class PilotSession {
         ? [{ from: "designer", text: "", at: job.changeSet.createdAt, jobId: job.id, edits: editCounts(edits) }]
         : [];
     this.patchThread(thread.id, { messages: [...thread.messages, ...sent, message] });
+  }
+
+  private asked(job: JobRecord): boolean {
+    return this.threads.some((t) => t.messages.some((m) => m.asks === job.id));
   }
 
   /**
@@ -1979,6 +2280,12 @@ export class PilotSession {
     this.drawing.add(requestId);
     try {
       await pageSettled();
+      // On another page of the site: the copy would be of this one, where a selector can match something else.
+      const page = request.target.page;
+      if (page !== undefined && !samePage(page)) {
+        await this.bridge.postLook(requestId, looks.map((look) => ({ look, error: LOOK_AWAY })));
+        return;
+      }
       const targets = request.kind === "variants" ? variantTargets(request) : requestTargets(request);
       const draft: VariantsReply | null =
         request.kind === "variants" && variants?.length
@@ -2065,7 +2372,7 @@ export class PilotSession {
    * as a follow-up; after the follow-up, Pilot accepts what the code gives:
    * the job's previews go, whatever they show.
    */
-  private verify(job: JobRecord): void {
+  private verify(job: JobRecord, how: { arriving?: boolean; back?: boolean } = {}): void {
     if (this.watching.has(job.id)) return;
     // A comment: its notes are the agent's reply. The words are free text,
     // nothing to check; edits that went with it are checked as Send's are.
@@ -2098,7 +2405,10 @@ export class PilotSession {
     if ((comment || job.answer) && !this.quietable(job)) this.reply(job);
     const stop = watchJob(this.history, job.id, (results) => {
       this.watching.delete(job.id);
-      const differences = results.filter((r) => r.outcome === "differs");
+      const away = this.history.changes({ job: job.id }).some(isAway);
+      // Nothing of it is on this page: all of it waits for its own.
+      if (away && !results.length) return this.keepForPage(job.id);
+      const differences = this.onPage(job, results.filter((r) => r.outcome === "differs"));
       // Conditions the agent wrote but didn't name: asked for once (a condition Pilot keeps must translate to CSS).
       const unnamed = this.unnamedConditions(job.id);
       // What the comment asked for, reviewed now the edits are in: only what the agent added (reviewOf), and
@@ -2113,9 +2423,42 @@ export class PilotSession {
         const said = unnamed.map((u) => `Pilot didn't keep the modifier “${u.words}”: the agent didn't say how it wrote it.`).join(" ");
         this.patch(job.id, { notes: [current?.notes, said].filter(Boolean).join("\n\n") });
       }
+      // Its one follow-up went for another page's changes: these never had a try, so they're the designer's again.
+      const tried = new Set(job.differences?.map((d) => `${d.page ?? ""}|${d.selector}|${d.property}`));
+      if (how.back && differences.some((d) => !tried.has(`${d.page ?? ""}|${d.selector}|${d.property}`))) return this.giveBack(job.id);
+      if (away) return this.keepForPage(job.id);
       this.accept(job.id);
+    }, { arriving: how.arriving });
+    // A check that ended at once (nothing to wait for) isn't being watched.
+    if (this.jobs.some((j) => j.id === job.id && j.status === "done" && !j.checked && !j.later)) this.watching.set(job.id, stop);
+  }
+
+  /** `results` naming their page when it isn't the one the job was sent from, as its edits do (ElementEdit.page). */
+  private onPage(job: JobRecord, results: ChangeResult[]): ChangeResult[] {
+    const pageOf = (r: ChangeResult) => job.changeSet.edits.find((e) => e.page && samePage(e.page) && e.target.selector === r.selector)?.page;
+    return results.map((r) => {
+      const page = pageOf(r);
+      return page ? { ...r, page } : r;
     });
-    this.watching.set(job.id, stop);
+  }
+
+  /**
+   * What's left of a done job is on another page of the site: its changes stay the job's, previewed there, and are
+   * checked when the designer is back on it (arrived). Before, they were settled on the agent's word: one that never
+   * reached the code was gone, with nothing said (the owner's call, 2026-12-22).
+   */
+  private keepForPage(jobId: string): void {
+    this.history.settle(jobId, isAway);
+    this.patch(jobId, { later: true });
+    this.release();
+  }
+
+  /** What a job didn't get into the code is unsent again, still on the page: Send counts it, and takes it with the next. */
+  private giveBack(jobId: string): void {
+    const job = this.jobs.find((j) => j.id === jobId);
+    if (job && this.quietable(job)) this.reply(job);
+    this.patch(jobId, { checked: true, checkedAt: new Date().toISOString() });
+    this.dismiss(jobId);
   }
 
   /**
@@ -2277,14 +2620,14 @@ export class PilotSession {
 
   /**
    * The agent sessions of threads closed quietly (endQuietly), by their element: the next comment there resumes it, so
-   * "a bit more" works with no thread left to read. Saved per tab, as the threads; Mark as solved keeps none (the
+   * "a bit more" works with no thread left to read. Saved for the site, as the threads; Mark as solved keeps none (the
    * designer closed the topic).
    */
   private resumes: Array<{ target: ElementTarget; session: AgentSession }> = loadResumes();
 
   private keepSession(target: ElementTarget, session: AgentSession): void {
     const element = findTarget(target);
-    const others = this.resumes.filter((r) => r.target.selector !== target.selector && (!element || findTarget(r.target) !== element));
+    const others = this.resumes.filter((r) => !(r.target.selector === target.selector && r.target.page === target.page) && (!element || findTarget(r.target) !== element));
     this.resumes = [...others, { target, session }].slice(-MAX_RESUMES);
     this.saveResumes();
   }
@@ -2300,8 +2643,8 @@ export class PilotSession {
 
   private saveResumes(): void {
     try {
-      if (this.resumes.length) sessionStorage.setItem(RESUMES_KEY, JSON.stringify(this.resumes));
-      else sessionStorage.removeItem(RESUMES_KEY);
+      if (this.resumes.length) writeSite("resumes", JSON.stringify(this.resumes));
+      else writeSite("resumes", null);
     } catch {
       // Not saved; kept for this page load.
     }
@@ -2486,11 +2829,36 @@ export class PilotSession {
     this.save();
   }
 
+  private hold(element: Element, target: ElementTarget): void {
+    this.held.add(element);
+    this.heldTargets.set(element, target);
+  }
+
+  /**
+   * The elements held whose page isn't this one, or was left and come back to: each as it is now, on the page, else
+   * the stand-in its changes have in the history (it still waits, from any page).
+   */
+  private findHeld(targets: ElementTarget[] = [...this.held].filter((e) => !e.isConnected).flatMap((e) => this.heldTargets.get(e) ?? [])): void {
+    if (!targets.length) return;
+    for (const e of [...this.held]) if (!e.isConnected) this.held.delete(e);
+    const changes = this.history.changes({ unsent: true });
+    for (const target of targets) {
+      const element = findTarget(target) ?? changes.find((c) => sameTarget(c.target, target))?.element;
+      if (element) this.hold(element, target);
+    }
+  }
+
+  /** Whether a job is on an element held on another page, which jobOn can't see from here. */
+  private jobOnAway(element: Element): boolean {
+    const target = element.isConnected ? undefined : this.heldTargets.get(element);
+    return !!target && this.jobs.some((job) => holds(job) && jobTargets(job).some((t) => sameTarget(t, target)));
+  }
+
   private saveHeld(): void {
     try {
-      const selectors = [...this.held].map((element) => describeElement(element).selector);
-      if (selectors.length) sessionStorage.setItem(HELD_KEY, JSON.stringify(selectors));
-      else sessionStorage.removeItem(HELD_KEY);
+      const targets = [...this.held].map((element) => this.heldTargets.get(element) ?? describeElement(element));
+      if (targets.length) writeSite("held", JSON.stringify(targets));
+      else writeSite("held", null);
     } catch {
       // Not saved: they still wait, for this page load.
     }
@@ -2498,7 +2866,7 @@ export class PilotSession {
 
   private save(): void {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(this.jobs));
+      writeSite("jobs", JSON.stringify(this.jobs));
     } catch {
       // Not saved; the jobs still work for this page load.
     }
@@ -2608,6 +2976,9 @@ export function needsYou(thread: CommentThread): boolean {
   return last?.from === "agent" && !last.stopped && !last.early;
 }
 
+/** How long an element doesn't show before its comment is noted as gone (follow), in ms. */
+const GONE_AFTER = 1_000;
+
 /** How long a stuck state lasts before the page says so (see STUCK_OFFLINE_MS). */
 function stuckAfter(stuck: Stuck): number {
   // A failed run is said at once; a quiet one has lasted already (QUIET_MS).
@@ -2665,9 +3036,12 @@ export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answe
   return job.status === "done" && !!job.question && !job.answer && !job.unanswered && !job.checked;
 }
 
-/** Not finished yet: waiting, an agent on it, being checked, or its follow-up (a run that failed is over: its changes are unsent again). */
+/**
+ * Not finished yet: waiting, an agent on it, being checked, or its follow-up (a run that failed is over: its changes are
+ * unsent again; so is one kept for another page's check: JobRecord.later).
+ */
 function unfinished(job: JobRecord): boolean {
-  return job.status !== "cancelled" && !job.checked && !job.error;
+  return job.status !== "cancelled" && !job.checked && !job.error && !job.later;
 }
 
 /**
@@ -2681,11 +3055,48 @@ function holds(job: JobRecord): boolean {
   return unfinished(job) && !awaitsAnswer(job);
 }
 
-/** The elements held before a reload (see PilotSession.held), found again by selector. */
-function loadHeld(): Element[] {
+/** What a job is on: its answer's elements, a request's, or the ones its edits change. */
+function jobTargets(job: JobRecord): ElementTarget[] {
+  const { request, edits } = job.changeSet;
+  return job.on ?? (request ? requestTargets(request) : edits.map((e) => e.target));
+}
+
+/** How many elements the threads are on: what a page's comment icons will be. */
+export function elementsOn(threads: readonly CommentThread[]): number {
+  return new Set(threads.map((t) => t.target.selector)).size;
+}
+
+/** Whether an element is on another page than this one. */
+function elsewhere(target: ElementTarget): boolean {
+  return target.page !== undefined && !samePage(target.page);
+}
+
+/** Whether changing one property in the code may change the other: the same, one part of the other (`padding`, `padding-top`), or both texts. */
+function sameOrPart(a: string, b: string): boolean {
+  if (a === b || (textRunOf(a) !== null && textRunOf(b) !== null)) return true;
+  const [ofA, ofB] = [longhandsOf(a), longhandsOf(b)];
+  return ofA.includes(b) || ofB.includes(a) || ofA.some((p) => ofB.includes(p));
+}
+
+/** How often the unsent changes are measured against the page's code, ms. */
+const KEEP_UP_EVERY = 500;
+
+/** Where a question goes when none of the job's elements is on this page: the first that's on another. */
+function awayAnchor(targets: ElementTarget[]): { target: ElementTarget; element?: undefined; taken?: undefined } | null {
+  const target = targets.find(elsewhere);
+  return target ? { target } : null;
+}
+
+/** The same element of the same page, as described. */
+function sameTarget(a: ElementTarget, b: ElementTarget): boolean {
+  return a.selector === b.selector && samePage(a.page ?? "", b.page ?? "");
+}
+
+/** The elements held before a reload (see PilotSession.held), as described. */
+function loadHeld(): ElementTarget[] {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(HELD_KEY) ?? "[]") as unknown;
-    return Array.isArray(saved) ? saved.flatMap((s) => (typeof s === "string" ? (find(s) ?? []) : [])) : [];
+    const saved = JSON.parse(readSite("held") ?? "[]") as unknown;
+    return Array.isArray(saved) ? (saved as ElementTarget[]).filter((t) => t?.selector && t.tag) : [];
   } catch {
     return [];
   }
@@ -2706,7 +3117,7 @@ function newJobId(): string {
 
 function loadResumes(): Array<{ target: ElementTarget; session: AgentSession }> {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(RESUMES_KEY) ?? "[]") as Array<{ target: ElementTarget; session: AgentSession }>;
+    const saved = JSON.parse(readSite("resumes") ?? "[]") as Array<{ target: ElementTarget; session: AgentSession }>;
     return Array.isArray(saved) ? saved.filter((r) => r?.target?.selector && typeof r.session?.id === "string") : [];
   } catch {
     return [];
@@ -2715,7 +3126,7 @@ function loadResumes(): Array<{ target: ElementTarget; session: AgentSession }> 
 
 function loadThreads(): CommentThread[] {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(THREADS_KEY) ?? "[]") as CommentThread[];
+    const saved = JSON.parse(readSite("comments") ?? "[]") as CommentThread[];
     return Array.isArray(saved) ? saved.filter((t) => t?.id && t.target?.selector && Array.isArray(t.messages)) : [];
   } catch {
     return [];
@@ -2724,7 +3135,7 @@ function loadThreads(): CommentThread[] {
 
 function load(): JobRecord[] {
   try {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
+    const saved = readSite("jobs");
     const jobs = saved ? (JSON.parse(saved) as JobRecord[]) : [];
     return Array.isArray(jobs) ? jobs.filter((j) => j?.id && j.changeSet) : [];
   } catch {
@@ -2773,7 +3184,6 @@ function logTimings(job: JobRecord): void {
  * code again (see postComment). By name and file, so two components that
  * share a name stay apart.
  */
-const PROPS_KEY = "pilot:props";
 
 function propsKey(component: string, file: string | undefined): string {
   return `${component} ${file ?? ""}`;
@@ -2781,7 +3191,7 @@ function propsKey(component: string, file: string | undefined): string {
 
 function knownProps(component: string, file: string | undefined): PropSpec[] | null {
   try {
-    const all = JSON.parse(sessionStorage.getItem(PROPS_KEY) ?? "{}") as Record<string, PropSpec[]>;
+    const all = JSON.parse(readSite("props") ?? "{}") as Record<string, PropSpec[]>;
     return all[propsKey(component, file)] ?? null;
   } catch {
     return null;
@@ -2790,9 +3200,9 @@ function knownProps(component: string, file: string | undefined): PropSpec[] | n
 
 function rememberProps(component: string, file: string | undefined, props: PropSpec[]): void {
   try {
-    const all = JSON.parse(sessionStorage.getItem(PROPS_KEY) ?? "{}") as Record<string, PropSpec[]>;
+    const all = JSON.parse(readSite("props") ?? "{}") as Record<string, PropSpec[]>;
     all[propsKey(component, file)] = props;
-    sessionStorage.setItem(PROPS_KEY, JSON.stringify(all));
+    writeSite("props", JSON.stringify(all));
   } catch {
     // Not remembered: the next `/props` waits for the agent's list.
   }

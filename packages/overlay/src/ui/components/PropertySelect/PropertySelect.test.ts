@@ -370,5 +370,41 @@ describe("PropertySelect: scrolling", () => {
     expect(changes).toEqual([]); // nothing picked
     list.remove();
   });
+
+  /** A list of five 24px options in 60px (happy-dom has no layout). */
+  const short = () => {
+    const list = menu() as HTMLElement;
+    Object.defineProperties(list, { clientHeight: { value: 60 }, scrollHeight: { value: 152 } });
+    options().forEach((o, i) => Object.defineProperties(o, { offsetTop: { value: 4 + i * 24 }, offsetHeight: { value: 24 } }));
+    return list;
+  };
+  const fades = () => [...container.querySelectorAll(".fade[data-shown]")].map((f) => f.getAttribute("data-edge"));
+
+  it("fades the ends with more to scroll to", () => {
+    mount();
+    act(() => trigger().click());
+    const list = short();
+    const at = (top: number) => {
+      list.scrollTop = top;
+      act(() => void list.dispatchEvent(new Event("scroll")));
+      return fades();
+    };
+    expect(at(0)).toEqual(["bottom"]);
+    expect(at(40)).toEqual(["top", "bottom"]);
+    expect(at(92)).toEqual(["top"]);
+  });
+
+  it("the keys bring an option into view clear of the fade; hovering one never scrolls the list", () => {
+    mount();
+    act(() => trigger().click());
+    const list = short();
+    list.scrollTop = 0;
+    act(() => void options()[2]?.dispatchEvent(new Event("pointermove", { bubbles: true }))); // half under the end
+    expect(active()).toBe("inline-block");
+    expect(list.scrollTop).toBe(0);
+    key("ArrowDown");
+    expect(active()).toBe("flex");
+    expect(list.scrollTop).toBe(4 + 4 * 24 + 12 - 60);
+  });
 });
 

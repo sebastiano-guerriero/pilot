@@ -1,13 +1,17 @@
+import { samePage } from "../dom/pages.ts";
 import type { ElementState, ElementTarget, StyleSource, WidthRange } from "@pilot/protocol";
 import { sortStates } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
 import { pickSide, sourcesOf } from "../dom/declared.ts";
 import { type ForcedRequest, type Preview, stylesheetPreview } from "../dom/preview.ts";
 import { attributeOf, attributePreview } from "../dom/attributes.ts";
+import { type Copies, copyGroupOf } from "../dom/similar.ts";
+import { type PageValue, pageValueOf } from "./clear.ts";
+import { type Made, madeWith, withLost } from "./stale.ts";
 import { type TextPreview, domTextPreview, textRunOf } from "../dom/text.ts";
 import { type Condition, conditionKey, hasCss, sameCondition, wordsKey } from "./condition.ts";
 import { forceableStates, sameStates } from "./states.ts";
-import { type EditableElement, describeElement } from "../dom/target.ts";
+import { type EditableElement, describeElement, goneFrom, isEditable, kept } from "../dom/target.ts";
 import { inWidths } from "./widths.ts";
 import { withoutZoom } from "../dom/pageZoom.ts";
 
@@ -59,6 +63,21 @@ interface Entry {
    * back what the shown one set. None: the designer's own change.
    */
   variant?: string;
+  /**
+   * The page's own value when it was made, and the copies the element is one of (dom/similar.ts): read from the page
+   * at Send, when the element is on it. On another page by then, they were lost: the agent was told "not set" for a
+   * padding the project sets, and changed every card for one, with no question (2026-12-23).
+   */
+  was?: PageValue | null;
+  copies?: Copies;
+  /** How the code changed under it since, while it isn't sent (edits/drift.ts): it has the same value now, or another. */
+  drift?: "inCode" | "clash";
+  /** What it relied on in the page when it was made, to tell when the code took it away (edits/stale.ts). */
+  made?: Made;
+  /** The page no longer defines a token it uses: shown with what it came to (withLost). */
+  lost?: true;
+  /** A job of Pilot's changed the code since: what the page gives next is the agent's doing, not a clash (rebase). */
+  rebase?: true;
 }
 
 /** A change still in effect, for the change set. */
@@ -66,6 +85,8 @@ export interface RecordedChange {
   element: EditableElement;
   /** The element as described when it was first changed (see Entry). */
   target: ElementTarget;
+  /** The page it was changed on (see Entry). */
+  path: string;
   property: string;
   /** The value set (a removal's preview when `removal` is set). */
   value: string;
@@ -79,6 +100,15 @@ export interface RecordedChange {
   from?: string;
   /** The version of a `variants` job it shows (see Entry). */
   variant?: string;
+  /** The page's own value, and the element's copies, when it was made (see Entry). */
+  was?: PageValue | null;
+  copies?: Copies;
+  /** How the code changed under it (see Entry). */
+  drift?: "inCode" | "clash";
+  rebase?: true;
+  /** What it relied on, and whether a token of it is gone (see Entry). */
+  made?: Made;
+  lost?: true;
 }
 
 /** One undo step: a single change, or every change made with the same gesture. */
@@ -92,19 +122,36 @@ interface Step {
    * changes that way (the same entries, in effect again after it).
    */
   clears?: boolean;
+  /**
+   * Its place among the steps, in the order they were made: one undone from
+   * the middle (undo is this page's, see isHere) and redone goes back there,
+   * so a Discard clears the same changes as before.
+   */
+  at: number;
+  /**
+   * A Discard of one page's changes only: the page (its address's path), where alone it's undone and redone, and which
+   * changes stop being in effect (stepKey). The others aren't copied into it, as a whole Discard's sent ones are: a
+   * copy stayed in effect when the change itself was undone on its own page.
+   */
+  only?: { page: string; of: string[] };
 }
+
+/** Names a step's changes made on one page: steps keep their place (`at`), so it holds through undo, redo and reloads. */
+const stepKey = (step: Step, entry: Entry) => `${step.at}|${entry.path}`;
 
 /** A change as saved (no element: it's found again from `target` on load). */
 export type SavedEntry = Omit<Entry, "element">;
 
 /** A step as saved: its changes, or a Clear (a Discard's with the changes it keeps). */
-export type SavedStep = SavedEntry[] | { clears: true; entries?: SavedEntry[] };
+export type SavedStep = SavedEntry[] | { clears: true; entries?: SavedEntry[]; only?: Step["only"] };
 
 /** The history as saved, to survive reloads (see edits/persist.ts). */
 export interface SavedHistory {
   version: 1;
   done: SavedStep[];
   undone: SavedStep[];
+  /** Each step's place (Step.at). Absent: saved before steps kept it, then their order is it. */
+  at?: { done: number[]; undone: number[] };
 }
 
 /** Finds the element a saved change is for: the live one, or a detached stand-in. */
@@ -173,9 +220,10 @@ export class EditHistory {
     const save = (steps: Step[]): SavedStep[] =>
       steps.map((s) => {
         const entries = s.entries.map(({ element: _, ...rest }) => rest);
-        return s.clears ? { clears: true, ...(entries.length && { entries }) } : entries;
+        return s.clears ? { clears: true, ...(entries.length && { entries }), ...(s.only && { only: s.only }) } : entries;
       });
-    return { version: 1, done: save(this.done), undone: save(this.undone) };
+    const at = (steps: Step[]) => steps.map((s) => s.at);
+    return { version: 1, done: save(this.done), undone: save(this.undone), at: { done: at(this.done), undone: at(this.undone) } };
   }
 
   /**
@@ -192,14 +240,16 @@ export class EditHistory {
       if (!el) elements.set(key, (el = resolve(e.target, e.path)));
       return el;
     };
-    const steps = (list: SavedStep[]): Step[] =>
-      list.map((step) =>
+    const steps = (list: SavedStep[], at: (index: number) => number): Step[] =>
+      list.map((step, i) =>
         Array.isArray(step)
-          ? { entries: step.map((e) => ({ ...e, element: element(e) })) }
-          : { entries: (step.entries ?? []).map((e) => ({ ...e, element: element(e) })), clears: true },
+          ? { at: at(i), entries: step.map((e) => ({ ...e, element: element(e) })) }
+          : { at: at(i), entries: (step.entries ?? []).map((e) => ({ ...e, element: element(e) })), clears: true, ...(step.only && { only: step.only }) },
       );
-    this.done = steps(saved.done ?? []);
-    this.undone = steps(saved.undone ?? []);
+    const { done = [], undone = [] } = saved;
+    this.done = steps(done, (i) => saved.at?.done[i] ?? i);
+    // The latest undone is the last: the first to be redone.
+    this.undone = steps(undone, (i) => saved.at?.undone[i] ?? done.length + undone.length - 1 - i);
     this.render();
   }
 
@@ -224,6 +274,90 @@ export class EditHistory {
       }
     }
     if (changed) this.render();
+  }
+
+  /** This page's changes not sent yet, those the code has by now too: what review() looks at. */
+  get reviewable(): RecordedChange[] {
+    return this.changes().filter((c) => !c.job && c.element.isConnected && samePage(c.path));
+  }
+
+  /**
+   * Notes how the code changed under this page's unsent changes (`judge`: edits/drift.ts). They're only marked: one the
+   * code has by now stays, and counts again if the code goes back (another branch). After a job of Pilot's (rebase),
+   * another value is the agent's doing: what the change is measured against from now.
+   */
+  review(judge: (change: RecordedChange) => { drift: "same" | "inCode" | "clash"; now?: Pick<RecordedChange, "was" | "from" | "made">; lost?: boolean }): void {
+    let changed = false;
+    const mine = this.reviewable;
+    for (const entry of this.rules()) {
+      const change = mine.find((c) => c.element === entry.element && c.property === entry.property && !entry.job && covers(entry, c as Entry) && covers(c as Entry, entry));
+      if (!change) continue;
+      const { drift, now, lost } = judge(change);
+      if (!!lost !== !!entry.lost) {
+        entry.lost = lost ? true : undefined;
+        changed = true;
+      }
+      const agents = drift === "clash" && !!entry.rebase;
+      if (agents && now) Object.assign(entry, now);
+      const next = drift === "same" || agents ? undefined : drift;
+      if (next === entry.drift && !entry.rebase) continue;
+      entry.drift = next;
+      entry.rebase = undefined;
+      changed = true;
+    }
+    if (changed) this.render();
+  }
+
+  /** A job of Pilot's changed the code: the unsent changes it may have touched (`by`), on any page, are measured against what it gives from now. */
+  rebase(by: (property: string) => boolean = () => true): void {
+    const mine = this.rules().filter((r) => r.value !== "" && !r.job && r.drift !== "clash" && by(r.property));
+    for (const entry of mine) entry.rebase = true;
+    if (mine.length) this.render();
+  }
+
+  /** Send took everything: the changes the code already has are done with. */
+  dropInCode(): void {
+    const done = new Set(this.rules().filter((r) => !r.job && r.drift === "inCode"));
+    if (!done.size) return;
+    const covered = [...done];
+    const left = (steps: Step[]) =>
+      steps
+        .map((step) => ({ ...step, entries: step.entries.filter((e) => !done.has(e) && !(!e.job && covered.some((d) => covers(d, e)))) }))
+        .filter((step) => step.clears || step.entries.length > 0);
+    this.done = left(this.done);
+    this.render();
+  }
+
+  /**
+   * Keeps this page's changes on their own elements as the page changes under them (`follow`, dom/target.ts, gives
+   * the element each is on now, or null for none: a stand-in until it's back). Returns the ones that moved.
+   */
+  track(follow: (target: ElementTarget, element: EditableElement) => Element | null): Map<EditableElement, EditableElement> {
+    const moved = new Map<EditableElement, EditableElement>();
+    const looked = new Set<EditableElement>();
+    const entries = [...this.done, ...this.undone].flatMap((s) => s.entries);
+    for (const { element, target, path } of entries) {
+      if (looked.has(element) || !element.isConnected || !samePage(path)) continue;
+      looked.add(element);
+      const now = follow(target, element);
+      if (now !== element) moved.set(element, isEditable(now) ? now : document.createElement(target.tag || "div"));
+    }
+    for (const entry of entries) {
+      const now = moved.get(entry.element);
+      if (!now) continue;
+      entry.element = now;
+      if (!now.isConnected) entry.target = goneFrom(entry.target);
+    }
+    // Described as they are now (a sent one as its job has it).
+    const described = new Map<EditableElement, ElementTarget | null>();
+    for (const entry of entries) {
+      if (entry.job || !entry.element.isConnected || !samePage(entry.path)) continue;
+      if (!described.has(entry.element)) described.set(entry.element, kept(entry.target, entry.element));
+      entry.target = described.get(entry.element) ?? entry.target;
+    }
+    if (moved.size) this.render();
+    else if ([...described.values()].some(Boolean)) for (const listener of this.listeners) listener();
+    return moved;
   }
 
   /**
@@ -271,6 +405,9 @@ export class EditHistory {
     if (existing) {
       existing.value = value;
       existing.removal = removal;
+      existing.drift = undefined;
+      existing.lost = undefined;
+      this.keepMade(existing);
       existing.variant = options.variant;
       // Again: after what the step wrote since (a shorthand it must come after).
       if (options.again && step) step.entries.push(...step.entries.splice(step.entries.indexOf(existing), 1));
@@ -283,8 +420,9 @@ export class EditHistory {
       if (condition) entry.condition = condition;
       if (options.from !== undefined) entry.from = options.from;
       if (options.variant) entry.variant = options.variant;
+      this.keepPage(entry);
       if (step) step.entries.push(entry);
-      else this.done.push({ gesture, entries: [entry] });
+      else this.done.push({ at: this.nextAt(), gesture, entries: [entry] });
     }
     this.undone = [];
     this.render();
@@ -295,14 +433,16 @@ export class EditHistory {
    * range, with its latest value, in the order of their latest change. A
    * change a later one replaced (see rules) isn't listed, and neither are
    * changes back to "" (Pilot's value dropped). What the change set is built from.
+   * `unsent`: the ones left to send (one the code has by now isn't: Entry.drift).
    */
   changes(filter: { unsent?: boolean; job?: string } = {}): RecordedChange[] {
     return this.rules()
       .filter((r) => r.value !== "")
-      .filter((r) => (filter.unsent ? !r.job : true) && (filter.job === undefined || r.job === filter.job))
-      .map(({ element, target, property, value, removal, widths, states, condition, job, from, variant }) => ({
+      .filter((r) => (filter.unsent ? !r.job && r.drift !== "inCode" : true) && (filter.job === undefined || r.job === filter.job))
+      .map(({ element, target, path, property, value, removal, widths, states, condition, job, from, variant, was, copies, drift, rebase, made, lost }) => ({
         element,
         target,
+        path,
         property,
         value,
         removal,
@@ -312,6 +452,12 @@ export class EditHistory {
         job,
         ...(from !== undefined && { from }),
         ...(variant && { variant }),
+        ...(was !== undefined && { was }),
+        ...(copies && { copies }),
+        ...(drift && { drift }),
+        ...(rebase && { rebase }),
+        ...(made && { made }),
+        ...(lost && { lost }),
       }));
   }
 
@@ -333,7 +479,7 @@ export class EditHistory {
    * picks (the rest stay unsent). Returns how many it took.
    */
   send(jobId: string, only: (change: RecordedChange) => boolean = () => true): number {
-    const unsent = this.rules().filter((r) => r.value !== "" && !r.job && only(r));
+    const unsent = this.rules().filter((r) => r.value !== "" && !r.job && r.drift !== "inCode" && only(r));
     for (const entry of unsent) entry.job = jobId;
     if (unsent.length) this.render();
     return unsent.length;
@@ -488,7 +634,7 @@ export class EditHistory {
    */
   clear(): void {
     if (!this.rules().length) return;
-    this.done.push({ entries: [], clears: true });
+    this.done.push({ at: this.nextAt(), entries: [], clears: true });
     this.undone = [];
     this.render();
   }
@@ -498,37 +644,73 @@ export class EditHistory {
    * shows its own CSS for them again; the sent ones (a job on them) stay. One
    * undo step: undo brings the discarded ones back. Returns how many went
    * (as `changes({ unsent: true })` counts them); nothing to discard, no step.
+   * `page`: only this page's, the other pages' stay too.
    */
-  discard(): number {
+  discard(scope: "page" | "all" = "all"): number {
+    const goes = (e: Entry) => !e.job && (scope === "all" || e.element.isConnected || samePage(e.path));
     const rules = this.rules();
-    if (rules.every((r) => r.job)) return 0;
-    const count = rules.filter((r) => !r.job && r.value !== "").length;
+    if (!rules.some(goes)) return 0;
+    const count = rules.filter((r) => goes(r) && r.value !== "").length;
     // In effect as if the unsent changes had never been made: a sent value
     // an unsent one replaced is back. The same entries, so a job's settle,
     // unsend and send reach them here as before it.
-    const kept = this.rules((e) => !!e.job);
-    this.done.push({ entries: kept, clears: true });
+    const kept = this.rules((e) => !goes(e));
+    if (scope === "all") this.done.push({ at: this.nextAt(), entries: kept, clears: true });
+    else {
+      const of = new Set(this.done.flatMap((s) => s.entries.filter(goes).map((e) => stepKey(s, e))));
+      const from = new Map(this.done.flatMap((s) => s.entries.map((e) => [e, stepKey(s, e)] as const)));
+      // The sent ones to put back: replaced by one that goes, or made in the same step as one.
+      const back = kept.filter((e) => !rules.includes(e) || of.has(from.get(e) as string));
+      this.done.push({ at: this.nextAt(), entries: back, clears: true, only: { page: location.pathname, of: [...of] } });
+    }
     this.undone = [];
     this.render();
     return count;
   }
 
-  /** Revert the latest step. Returns false when there's nothing to undo. */
+  /** The place of a step made now: after every other. */
+  private nextAt(): number {
+    return Math.max(-1, ...this.done.map((s) => s.at), ...this.undone.map((s) => s.at)) + 1;
+  }
+
+  /**
+   * Whether undoing or redoing a step shows on this page: one of its changes
+   * is on it, or was made on it (its element not rendered now). A Clear or a
+   * Discard: one of the changes it takes away is.
+   */
+  private isHere(step: Step): boolean {
+    if (step.only) return samePage(step.only.page);
+    const here = (s: Step) => s.entries.some((e) => e.element.isConnected || samePage(e.path));
+    return here(step) || (!!step.clears && this.done.some((s) => s.at < step.at && here(s)));
+  }
+
+  /**
+   * Revert this page's latest step. Returns false when there's nothing to
+   * undo here: another page's changes stay as they are (Cmd/Ctrl+Z went on to
+   * them once this page's were undone, with nothing to see).
+   */
   undo(): boolean {
-    const step = this.done.pop();
+    const step = this.done.filter((s) => this.isHere(s)).at(-1);
     if (!step) return false;
+    this.done = this.done.filter((s) => s !== step);
     this.undone.push(step);
     this.render();
     return true;
   }
 
-  /** Re-apply the latest undone step. Returns false when there's nothing to redo. */
+  /** Re-apply this page's latest undone step, in its place. Returns false when there's nothing to redo here. */
   redo(): boolean {
-    const step = this.undone.pop();
+    const step = this.undone.filter((s) => this.isHere(s)).at(-1);
     if (!step) return false;
-    this.done.push(step);
+    this.undone = this.undone.filter((s) => s !== step);
+    this.done = [...this.done, step].sort((a, b) => a.at - b.at);
     this.render();
     return true;
+  }
+
+  /** Whether a change made on this page has no element on it now: worth a reattach() while the page is arriving. */
+  get missing(): boolean {
+    return [...this.done, ...this.undone].some((s) => s.entries.some((e) => !e.element.isConnected && samePage(e.path)));
   }
 
   /**
@@ -543,10 +725,15 @@ export class EditHistory {
    */
   private rules(only: (entry: Entry) => boolean = () => true): Entry[] {
     const out: Entry[] = [];
-    for (const { entries, clears } of this.done) {
-      if (clears) out.length = 0;
-      for (const entry of entries) {
+    const from = new Map<Entry, string>();
+    for (const step of this.done) {
+      const taken = step.only;
+      if (taken) {
+        for (let i = out.length - 1; i >= 0; i--) if (taken.of.includes(from.get(out[i] as Entry) as string)) out.splice(i, 1);
+      } else if (step.clears) out.length = 0;
+      for (const entry of step.entries) {
         if (!only(entry)) continue;
+        from.set(entry, stepKey(step, entry));
         for (let i = out.length - 1; i >= 0; i--) if (covers(entry, out[i] as Entry)) out.splice(i, 1);
         if (entry.value !== "" || out.some((r) => cancels(entry, r))) out.push(entry);
       }
@@ -565,7 +752,7 @@ export class EditHistory {
     this.text.render(
       this.rules()
         .filter((r) => textRunOf(r.property) !== null && r.value !== "")
-        .map((r) => ({ element: r.element, run: textRunOf(r.property) ?? 0, text: r.value })),
+        .map((r) => ({ element: r.element, run: textRunOf(r.property) ?? 0, text: r.value, ...(r.made?.parts !== undefined && { parts: r.made.parts }) })),
     );
     for (const listener of this.listeners) listener();
   }
@@ -729,6 +916,30 @@ export class EditHistory {
     return this.text.pageText(element, run);
   }
 
+  /** Keeps with a new change what the page says about it now (Entry.was, Entry.copies). */
+  private keepMade(entry: Entry): void {
+    const { element } = entry;
+    if (!element.isConnected || entry.value === "") return;
+    // A drag's next values: the layout around it is the same.
+    const layout = !this.rules().some((r) => r !== entry && r.value !== "" && /^(display|position)$/.test(r.property) && (r.element === element || r.element === element.parentElement));
+    const made = madeWith(element, entry, layout);
+    if (made) entry.made = made;
+    else delete entry.made;
+  }
+
+  private keepPage(entry: Entry): void {
+    const { element, property } = entry;
+    if (!element.isConnected || entry.value === "") return;
+    const css = !entry.removal && textRunOf(property) === null && !attributeOf(property);
+    const was = css ? pageValueOf(element, property, entry) : null;
+    if (css) entry.was = was;
+    this.keepMade(entry);
+    // Its copies once per element, as its description.
+    const before = [...this.done, ...this.undone].flatMap((s) => s.entries).find((e) => e.element === element);
+    const copies = before ? before.copies : copyGroupOf(element);
+    if (copies) entry.copies = copies;
+  }
+
   /** The element's description: the one taken at its first change, so all its changes agree. */
   private targetOf(element: EditableElement): ElementTarget {
     for (const step of [...this.done, ...this.undone]) {
@@ -860,11 +1071,11 @@ export function historyShortcut(e: KeyboardEvent, mac = isMac): "undo" | "redo" 
  * The changes the preview stylesheet shows: the CSS ones, and an image's `src` as its CSS (`content: url(…)`,
  * dom/attributes.ts), for every width and state; text and `alt` changes have none.
  */
-function asCss<T extends { property: string; value: string; widths?: WidthRange; states?: ElementState[]; condition?: Condition }>(changes: T[]): T[] {
+function asCss<T extends { property: string; value: string; widths?: WidthRange; states?: ElementState[]; condition?: Condition; made?: Made; lost?: true }>(changes: T[]): T[] {
   return changes.flatMap((c): T[] => {
     if (textRunOf(c.property) !== null) return [];
     const name = attributeOf(c.property);
-    if (!name) return [c];
+    if (!name) return [c.lost ? { ...c, value: withLost(c.value, c.made) } : c];
     const css = attributePreview(name, c.value);
     if (!css) return [];
     const { widths: _w, states: _s, condition: _c, ...rest } = c;

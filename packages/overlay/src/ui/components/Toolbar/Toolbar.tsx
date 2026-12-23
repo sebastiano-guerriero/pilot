@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { keyLabel } from "../../keys.ts";
 import { px } from "../../px.ts";
 import { clampSpot, type ToolbarSpot } from "../../toolbarSpot.ts";
+import { pageName } from "../../../dom/pages.ts";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu/ContextMenu.tsx";
 import { Icon } from "../Icon/Icon.tsx";
 import { Loader } from "../Loader/Loader.tsx";
@@ -37,20 +38,38 @@ interface ToolbarProps {
    * with how many in a pill (or the comment alert's "!").
    */
   attention?: number;
+  /**
+   * The site's other pages with threads that need the designer, and how many. The pill counts every page's (the
+   * owner's design, 2026-12-22), and is yellow when none is on this one; the right-click menu goes to them.
+   */
+  elsewhere?: Array<{ page: string; count: number }>;
+  /** Go to one of those pages. */
+  onGoTo?(page: string): void;
+  /**
+   * The comments behind the button's "!" (their job is stuck): how many a click opens here, and whether a run failed,
+   * on any page, which Mark all as solved takes too.
+   */
+  stuckComments?: { here: number; failed: boolean };
   /** The threads button: the next thread that needs the designer, opened (App's nextThread). */
   onNextThread?(): void;
-  /** The threads button's right-click menu: every thread it counts (`attention`) marked solved. None: no menu. */
-  onSolveAll?(): void;
+  /** The threads button's right-click menu: every thread it counts marked solved, this page's or all. None: no menu. */
+  onSolveAll?(scope: "page" | "all"): void;
   /** There's something to send: the button lights up. Sent to the agent Pilot runs for this page (`npx usepilot`); without it, `alerts.send` says so. */
   canSend: boolean;
   /** How many changes Send would send: a pill on the button. */
   sendCount?: number;
+  /** Of those, how many are on the site's other pages: said in its tooltip. */
+  sendElsewhere?: number;
+  /** Of those, how many are on a property the code changed too since: said in its tooltip. */
+  sendClashing?: number;
   /** Send; resolves to whether it worked, or to what the tooltip says instead of "Sent" ("Queued"). */
   onSend(): Promise<boolean | string> | boolean | string | void;
   /** How many changes Discard would take off the page (the unsent ones), for Send's right-click menu. */
   discardCount?: number;
-  /** Send's right-click menu: the changes not sent yet taken off the page (one undo step). None: no menu. */
-  onDiscard?(): void;
+  /** Of those, how many were made on the site's other pages: with some, the menu has this page's and all. */
+  discardElsewhere?: number;
+  /** Send's right-click menu: the changes not sent yet taken off the page, this one's or all (one undo step). None: no menu. */
+  onDiscard?(scope: "page" | "all"): void;
   /** Jobs not finished yet (waiting, an agent applying, checking): the jobs button shows while there are any. */
   pending: number;
   /** The jobs button: scroll to the next job's elements (see App's nextJob). */
@@ -96,15 +115,30 @@ function AlertPill() {
   );
 }
 
+/** How many comments the other pages have, as said in the button's tooltip. */
+const awayText = (away: number) => `${away} on ${away === 1 ? "another page" : "other pages"}`;
+
+/** The comments on this page, for the button's tooltip. */
+function commentsText({ count, away }: { count: number; away: number }): string {
+  const said = `${count || "No"} ${count === 1 ? "comment" : "comments"}`;
+  return away ? `${said} on this page` : said;
+}
+
 export function Toolbar({
   tool,
   onSelect,
   attention = 0,
+  elsewhere = [],
+  onGoTo,
+  stuckComments = { here: 0, failed: false },
   onNextThread,
   onSolveAll,
   canSend,
+  sendElsewhere = 0,
+  sendClashing = 0,
   sendCount = 0,
   onSend,
+  discardElsewhere = 0,
   discardCount = 0,
   onDiscard,
   pending,
@@ -125,13 +159,20 @@ export function Toolbar({
   }, [done]);
   const doneText = typeof done === "string" ? done : "Sent";
   const action = "Send to agent";
+  // "5 changes, 3 on other pages": Send takes every page's.
+  const changed = `${sendCount} ${sendCount === 1 ? "change" : "changes"}`;
+  const sendText = !sendElsewhere ? changed : `${changed}, ${sendElsewhere === sendCount ? (sendCount === 1 ? "on another page" : "all on other pages") : `${sendElsewhere} on ${sendElsewhere === 1 ? "another page" : "other pages"}`}`;
+  // Only how many: which, on which elements, wouldn't fit once there are several (the owner's call, 2026-12-23).
+  const clashing = sendClashing === sendCount && !sendElsewhere ? (sendCount === 1 ? "also" : "all also") : `${sendClashing} also`;
+  const sendDetail = sendClashing ? `${sendText}, ${clashing} changed in the code` : sendText;
   const idle = "Nothing to send";
 
   // Each button past Select comes only while there's something for it, and goes with an exit animation, showing
   // what it last showed (usePresence); the toolbar's width follows (Toolbar.css, .slot). Jobs leave once none has run
   // for IDLE_MS: one job handing over to the next (a follow-up, a comment queued after edits) can leave none for a moment.
-  const commentsWanted = attention > 0 || !!alerts.comment;
-  const comments = usePresence(commentsWanted ? { count: attention, alert: alerts.comment } : null);
+  const away = elsewhere.reduce((n, p) => n + p.count, 0);
+  const commentsWanted = attention + away > 0 || !!alerts.comment;
+  const comments = usePresence(commentsWanted ? { count: attention, away, alert: alerts.comment } : null);
   // The render the comments button arrives in: a job's reply shows as its loader goes (the element's comment icon
   // waits for it, cornerMarks), so the comments button comes as the last job ends.
   const hadComments = useRef(commentsWanted);
@@ -173,18 +214,40 @@ export function Toolbar({
   };
   const menuItems: ContextMenuItem[] =
     menu?.of === "send"
-      ? [
+      ? // On this page and on others: this page's, or all.
+        discardElsewhere && discardElsewhere < discardCount && !alerts.send
+        ? [
+            { label: "Discard on this page", onSelect: () => onDiscard?.("page") },
+            { label: "Discard all", onSelect: () => onDiscard?.("all") },
+          ]
+        : [
           {
             // Off while Send has a warning (the owner's call, 2026-11-26): what's stuck is sorted out first, nothing thrown away meanwhile.
             // No count: Send's pill has it (the owner's call, 2026-12-17).
-            label: alerts.send ? "Discard is off while Send has a warning" : "Discard changes",
-            icon: "xmark-small",
+            label: alerts.send ? "Discard is off while Send has a warning" : discardElsewhere ? "Discard all" : "Discard changes",
             disabled: !discardCount || !!alerts.send,
-            onSelect: () => onDiscard?.(),
+            onSelect: () => onDiscard?.("all"),
           },
         ]
       : menu?.of === "comments"
-        ? [{ label: "Mark all as solved", icon: "solved", disabled: !attention, onSelect: () => onSolveAll?.() }]
+        ? [
+            ...(attention || !away
+              ? [{ label: away ? "Solve all on this page" : "Mark all as solved", disabled: !attention && !stuckComments.failed, onSelect: () => onSolveAll?.(away ? "page" : "all") }]
+              : []),
+            ...(away ? [{ label: "Solve all", onSelect: () => onSolveAll?.("all") }] : []),
+            ...elsewhere.map(({ page, count }, i) => ({
+              label: `Go to ${pageName(page)} (${count})`,
+              content: (
+                <>
+                  <span class="context-name">Go to {pageName(page)}</span>
+                  <span class="context-count"> ({count})</span>
+                </>
+              ),
+              key: page,
+              divided: i === 0,
+              onSelect: () => onGoTo?.(page),
+            })),
+          ]
         : [];
   // The divider after them: there while any is, leaving with the last one, still when they all are.
   const shownExtras = [comments, send, jobs].filter((p) => p !== null);
@@ -269,9 +332,12 @@ export function Toolbar({
       {comments && (
         <span class="slot" data-leaving={comments.leaving || undefined} data-still={comments.still || undefined}>
           <Tooltip
-            text={comments.value.alert?.title ?? `${comments.value.count} ${comments.value.count === 1 ? "comment" : "comments"}`}
-            detail={comments.value.alert?.detail ?? (onSolveAll && comments.value.count ? "Rt. click to solve all" : undefined)}
-            stacked={!!comments.value.alert}
+            text={comments.value.alert?.title ?? commentsText(comments.value)}
+            detail={
+              comments.value.alert?.detail ??
+              (comments.value.away ? `${awayText(comments.value.away)} · ${comments.value.count ? "Rt. click" : "Click"} to see ${comments.value.away === 1 ? "it" : "them"}` : onSolveAll && comments.value.count ? "Rt. click to solve all" : undefined)
+            }
+            stacked={!!comments.value.alert || !!comments.value.away}
             gap={TIP_GAP}
             // Clicked through, one comment after the next: its tooltip has said its piece (the owner's call, 2026-12-17).
             hideOnClick
@@ -282,9 +348,12 @@ export function Toolbar({
               aria-label={
                 comments.value.alert
                   ? `Comments: ${comments.value.alert.title}. ${comments.value.alert.detail}`
-                  : `Comments: ${comments.value.count} to review, go to the next`
+                  : comments.value.away
+                    ? `Comments: ${comments.value.count} on this page, ${awayText(comments.value.away)}`
+                    : `Comments: ${comments.value.count} to review, go to the next`
               }
-              onClick={onNextThread}
+              // None on this page: a click doesn't leave it, it shows which pages have them.
+              onClick={!attention && !stuckComments.here && away ? openMenu("comments") : onNextThread}
               onContextMenu={onSolveAll ? openMenu("comments") : undefined}
               onKeyDown={onSolveAll ? menuKey("comments") : undefined}
             >
@@ -292,8 +361,8 @@ export function Toolbar({
               {comments.value.alert ? (
                 <AlertPill />
               ) : (
-                <span class="pill" aria-hidden="true">
-                  {comments.value.count}
+                <span class="pill" data-elsewhere={!comments.value.count || undefined} aria-hidden="true">
+                  {comments.value.count + comments.value.away}
                 </span>
               )}
             </button>
@@ -305,8 +374,8 @@ export function Toolbar({
         <span class="slot" data-leaving={send.leaving || undefined} data-still={send.still || undefined}>
           <Tooltip
             text={doneOn === "send" ? doneText : (alerts.send?.title ?? (canSend ? action : idle))}
-            detail={doneOn === "send" ? undefined : (alerts.send?.detail ?? (onDiscard && discardCount ? "Rt. click to discard" : undefined))}
-            stacked={doneOn !== "send" && !!alerts.send}
+            detail={doneOn === "send" ? undefined : (alerts.send?.detail ?? (sendElsewhere || sendClashing ? sendDetail : onDiscard && discardCount ? "Rt. click to discard" : undefined))}
+            stacked={doneOn !== "send" && (!!alerts.send || !!sendElsewhere || !!sendClashing)}
             gap={TIP_GAP}
             forceOpen={doneOn === "send"}
           >
@@ -316,7 +385,7 @@ export function Toolbar({
               aria-label={
                 doneOn === "send"
                   ? doneText
-                  : `${action}${sendCount ? ` (${sendCount} ${sendCount === 1 ? "change" : "changes"})` : ""}${alerts.send ? `. ${alerts.send.title}. ${alerts.send.detail}` : ""}`
+                  : `${action}${sendCount ? ` (${sendText})` : ""}${alerts.send ? `. ${alerts.send.title}. ${alerts.send.detail}` : ""}`
               }
               data-ready={canSend || undefined}
               // With an alert it stays hoverable (its tooltip says what's stuck), only its icon dimmed when there's nothing to send.

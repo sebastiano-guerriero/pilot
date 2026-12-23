@@ -1,18 +1,19 @@
+import { samePage } from "../dom/pages.ts";
 import type { AgentRequest, ChangeSet, CommentAttachment, CommentMessage, CommentReference, ElementEdit, FileTokenUse, ElementTarget, InnerElement, FindRequest, NameRequest, StyleChange, SystemLevel } from "@pilot/protocol";
 import { pageBreakpoints } from "../dom/breakpoints.ts";
 import { componentProps } from "../dom/component.ts";
 import { fileTokensNow } from "../dom/tokens.ts";
-import { baseValue, rangeValue, conditionValue } from "../dom/declared.ts";
 import { equivalentsOf } from "../dom/equivalents.ts";
 import { currentStyle, tokensNow } from "../dom/currentStyle.ts";
-import { similarOf } from "../dom/similar.ts";
+import { type Copies, similarOf } from "../dom/similar.ts";
 import { innerElements } from "../dom/inside.ts";
 import { namingOutline } from "../dom/naming.ts";
 import { aroundSelection } from "../dom/around.ts";
 import { describeElement } from "../dom/target.ts";
 import { attributeOf, attributeValue, pageAttribute } from "../dom/attributes.ts";
-import { normalizeText, textRunOf } from "../dom/text.ts";
-import { sourceOf } from "./clear.ts";
+import { normalizeText, pageTextContent, textRunOf } from "../dom/text.ts";
+import { cutOtherwise, staleNow } from "./stale.ts";
+import { pageValueOf } from "./clear.ts";
 import { withoutZoom } from "../dom/pageZoom.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
 
@@ -30,7 +31,8 @@ import type { EditHistory, RecordedChange } from "./history.ts";
  * - An image's `src` and `alt` are its `attributes`: the page's own and the new one.
  * Elements still on the page are described afresh; one that isn't (another
  * page of the app, or re-rendered) keeps the description taken when it was
- * first changed. `unsent`: only the changes not sent to the agent yet (what
+ * first changed, and names its page when that's another one (ElementEdit.page:
+ * unsent changes follow the designer from page to page). `unsent`: only the changes not sent to the agent yet (what
  * Send hands over). `only`: just the
  * changes it picks (Send leaves out the ones that wait for a job).
  */
@@ -47,13 +49,17 @@ function changeSetOf(
   options: { unsent?: boolean; id?: string; only?: (change: RecordedChange) => boolean },
 ): ChangeSet {
   const edits = new Map<Element, ElementEdit>();
+  const away = new Map<ElementEdit, { path: string; copies: Copies }>();
   for (const change of history.changes({ unsent: options.unsent })) {
     if (options.only && !options.only(change)) continue;
     const { element, property, value, removal, widths, states, condition } = change;
     let edit = edits.get(element);
     if (!edit) {
-      edit = element.isConnected ? { target: describeElement(element), changes: [] } : { target: change.target, changes: [], absent: true };
+      edit = element.isConnected
+        ? { target: describeElement(element), changes: [] }
+        : { target: change.target, changes: [], absent: true, ...(!samePage(change.path) && { page: change.path }) };
       edits.set(element, edit);
+      if (edit.absent && change.copies) away.set(edit, { path: change.path, copies: change.copies });
     }
     const name = attributeOf(property);
     if (name) {
@@ -64,26 +70,31 @@ function changeSetOf(
     }
     const run = textRunOf(property);
     if (run !== null) {
-      const from = element.isConnected ? history.pageText(element, run) : (change.from ?? "");
-      (edit.texts ??= []).push({ from: normalizeText(from), to: normalizeText(value) });
+      const cut = element.isConnected && cutOtherwise(element, change.made);
+      const from = element.isConnected && !cut ? history.pageText(element, run) : (change.from ?? "");
+      (edit.texts ??= []).push({ from: normalizeText(from), to: normalizeText(value), ...(cut && { now: normalizeText(pageTextContent(element)) }) });
       continue;
     }
-    // Read like CSS, as the fields do: without widths, where it's declared outside any media query (the base,
-    // or those states'), the agent changing it there and keeping the project's breakpoints.
-    // For widths: the project's rule for exactly that breakpoint (none: a new one, its From "not set").
-    // Under a condition: the project's own rule for it, when it has one (else new, From "not set").
-    const page = removal || !element.isConnected ? null : condition ? conditionValue(element, property, condition, states, widths) : widths ? rangeValue(element, property, widths, states) : baseValue(element, property, states);
+    // As the page has it now; for an element that isn't on it, as it was when changed.
+    const page = removal ? null : element.isConnected ? pageValueOf(element, property, { widths, states, condition }) : (change.was ?? null);
     const styleChange: StyleChange = removal
       ? { property, from: removal.from, to: "", removed: true, source: removal.source }
-      : { property, from: page?.value ?? "", to: value, ...(page && { source: sourceOf(element, page) }), ...(page?.important && { important: true }) };
+      : { property, from: page?.value ?? "", to: value, ...(page && { source: page.source }), ...(page?.important && { important: true }) };
     if (widths) styleChange.widths = widths;
     if (states?.length) styleChange.states = states;
     if (condition) styleChange.condition = condition;
+    const stale = element.isConnected && !removal ? staleNow(element, change) : undefined;
+    if (stale) styleChange.stale = stale;
+    // The project had it on this element, and doesn't now: "change that rule" would be about none.
+    if (stale?.condition && condition?.project) {
+      const { project: _, ...own } = condition;
+      styleChange.condition = own;
+    }
     const equivalents = removal ? null : equivalentsOf(property, value);
     if (equivalents) styleChange.equivalents = equivalents;
     edit.changes.push(styleChange);
   }
-  withLookAlikes(edits);
+  withLookAlikes(edits, away);
   return {
     id: options.id ?? `cs_${Date.now().toString(36)}`,
     createdAt: new Date().toISOString(),
@@ -218,21 +229,32 @@ function namingOf(selected: Element[], nameAttributes: readonly string[] = []): 
 /**
  * How many elements like each one (dom/similar.ts) the job leaves out: the
  * agent asks before changing shared code the designer changed in only some
- * copies (ElementTarget.lookAlikes).
+ * copies (ElementTarget.lookAlikes). For one that isn't on the page (`away`),
+ * its copies as they were when it was changed: those of the same group and
+ * page in the job aren't left out.
  */
-function withLookAlikes(edits: Map<Element, ElementEdit>): void {
+function withLookAlikes(edits: Map<Element, ElementEdit>, away: Map<ElementEdit, { path: string; copies: Copies }>): void {
   const elements = [...edits.keys()];
   for (const [element, edit] of edits) if (element.isConnected) Object.assign(edit.target, lookAlikes(element, elements));
+  for (const [edit, { path, copies }] of away) {
+    const inJob = [...away.values()].filter((o) => samePage(o.path, path) && o.copies.first === copies.first && o.copies.total === copies.total).length;
+    // A copy: the target is the history's own.
+    edit.target = { ...edit.target, ...leftOut(copies.total - inJob, copies.of) };
+  }
 }
 
 function lookAlikes(element: Element, inJob: readonly Element[]): Pick<ElementTarget, "lookAlikes" | "lookAlikesOf" | "everyCopy"> {
   if (!(element instanceof HTMLElement || element instanceof SVGElement)) return {};
   const similar = similarOf(element);
   const n = similar.elements.filter((e) => !inJob.includes(e)).length;
-  if (n) return { lookAlikes: n, ...(similar.component ? { lookAlikesOf: similar.component } : {}) };
+  return similar.elements.length ? leftOut(n, similar.component) : {};
+}
+
+function leftOut(n: number, component?: string): Pick<ElementTarget, "lookAlikes" | "lookAlikesOf" | "everyCopy"> {
+  if (n > 0) return { lookAlikes: n, ...(component ? { lookAlikesOf: component } : {}) };
   // Every one in the job (Select similar): a component's instances mean the component, everywhere it's
   // used; copies matched by structure (plain HTML) stay on this page (the owner's call).
-  return similar.elements.length ? { everyCopy: similar.component ? { of: similar.component } : {} } : {};
+  return { everyCopy: component ? { of: component } : {} };
 }
 
 /**

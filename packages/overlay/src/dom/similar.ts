@@ -1,5 +1,5 @@
 import { type ComponentInstance, instancesOf, ownersOf } from "./component.ts";
-import { type EditableElement, isEditable } from "./target.ts";
+import { type EditableElement, isEditable, structuralSelector } from "./target.ts";
 
 /**
  * Select similar: the elements like `element` elsewhere on the page, the
@@ -60,6 +60,35 @@ export function similarOf(element: EditableElement): Similar {
     // A framework's internals Pilot didn't expect: the page's structure instead.
   }
   return byComponent ?? { elements: structural(element) };
+}
+
+/** An element's group of copies (similarOf), as plain data: told apart once the element is gone (another page). */
+export interface Copies {
+  /** The group's first element, by where it is: the same for every one of them. */
+  first: string;
+  /** How many there are, this one included. */
+  total: number;
+  /** The component they're instances of, when found by component. */
+  of?: string;
+}
+
+/** The groups found in this task: every copy changed together (Select similar) is looked for once. */
+let groups: Map<Element, Copies> | null = null;
+
+/** The copies `element` is one of; null when nothing repeats. */
+export function copyGroupOf(element: EditableElement): Copies | null {
+  if (!groups) {
+    groups = new Map();
+    queueMicrotask(() => (groups = null));
+  }
+  const known = groups.get(element);
+  if (known) return known;
+  const { elements, component } = similarOf(element);
+  if (!elements.length) return null;
+  const all = inPageOrder([element, ...elements]);
+  const copies: Copies = { first: structuralSelector(all[0] as EditableElement), total: all.length, ...(component && { of: component }) };
+  for (const e of all) groups.set(e, copies);
+  return copies;
 }
 
 function componentSimilar(element: EditableElement): Similar | null {

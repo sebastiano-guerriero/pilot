@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ElementTarget, Job } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { componentFile, locate, loopAround, whereSection, withComponentFiles } from "./locate.ts";
+import { componentFile, jobLocations, locate, loopAround, whereSection, withComponentFiles } from "./locate.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -151,6 +151,27 @@ describe("finding an element's code", () => {
     expect(locate(title, root, { url: "http://localhost:8888/site/web-3/pricing" })).toMatchObject({ file: "web-3/routes/pricing.php", line: 2 });
     // Without the page's address, both are as likely.
     expect(locate(title, root)).toMatchObject({ also: {} });
+  });
+
+  it("an edit made on another page is looked for in that page's code", async () => {
+    const card = '<div class="card">\n  <h3 class="card-title">Pricing plans</h3>\n</div>\n';
+    await files({ "package.json": "{}", "routes/about.php": card, "routes/pricing.php": card });
+    const title = target({ tag: "h3", classes: ["card-title"], text: "Pricing plans", context: { texts: ["Pricing plans"] } });
+    const where = (edit: { page?: string }) =>
+      jobLocations(
+        {
+          id: "j",
+          changeSet: {
+            id: "j",
+            createdAt: "",
+            page: { url: "http://localhost:3000/about", title: "", viewport: { width: 0, height: 0 } },
+            edits: [{ target: title, changes: [], ...edit }],
+          },
+        } as unknown as Job,
+        root,
+      )[0]?.at.file;
+    expect(where({})).toBe("routes/about.php");
+    expect(where({ page: "/pricing" })).toBe("routes/pricing.php");
   });
 
   it("says nothing when no line is clearly the element", async () => {

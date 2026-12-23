@@ -4,7 +4,6 @@ import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
-import { scrollWithin } from "../../../dom/reveal.ts";
 import { useCloseOnScroll } from "../../useCloseOnScroll.ts";
 import { screenRect, windowBox } from "../../../dom/zoom.ts";
 
@@ -59,6 +58,8 @@ const MENU_PADDING = 4;
 const EDGE = 8;
 /** Between the trigger and the menu, when the menu opens below or above it instead of over it (menuPosition). */
 const MENU_GAP = 4;
+/** The fades at the list's ends (PropertySelect.css): an option brought into view stops clear of them. */
+const FADE = 12;
 /** How long typed letters keep adding to the type-ahead search. */
 const TYPEAHEAD_MS = 500;
 
@@ -109,6 +110,13 @@ export function PropertySelect({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<MenuPosition | null>(null);
+  // A fade on each end of the list with more to scroll to, as in the `/` menus (PropertySearch).
+  const [more, setMore] = useState({ above: false, below: false });
+  const readMore = () => {
+    const m = menu.current;
+    const next = m ? { above: m.scrollTop > 0, below: m.scrollTop + m.clientHeight < m.scrollHeight - 1 } : { above: false, below: false };
+    setMore((now) => (now.above === next.above && now.below === next.below ? now : next));
+  };
 
   const show = () => {
     setActive(Math.max(0, list.indexOf(value)));
@@ -142,7 +150,7 @@ export function PropertySelect({
     );
     const minWidth = t.width + labelShift + 2 * MENU_PADDING;
     m.style.minWidth = px(minWidth); // measure at the size it'll have
-    scrollWithin(m, current); // a long list scrolls to it first (the list only: dom/reveal.ts)
+    showOption(m, current); // a long list scrolls to it first
     setPosition({
       minWidth,
       ...menuPosition({
@@ -155,10 +163,19 @@ export function PropertySelect({
     });
   }, [open, position]);
 
-  // Keep the highlighted option in view when the list scrolls.
+  // Keep the highlighted option in view when the list scrolls. Not one the pointer is on: under a fade, or cut by the
+  // list's end, it would jump away from the pointer (as in the comment box's `/` list).
+  const hovered = useRef(false);
+  const hover = (index: number) => {
+    if (index === active) return;
+    hovered.current = true;
+    setActive(index);
+  };
   useEffect(() => {
-    if (open) scrollWithin(menu.current, menu.current?.querySelector(`[data-index="${active}"]`));
+    if (open && !hovered.current) showOption(menu.current, menu.current?.querySelector<HTMLElement>(`[data-index="${active}"]`));
+    hovered.current = false;
   }, [open, active]);
+  useLayoutEffect(readMore);
 
   // A press anywhere but the menu and its trigger closes it, as a native select: the panel's drag strip (pressed, the
   // focus stays where it is, so the trigger's blur never came and the menu stayed open while the panel moved, the
@@ -282,7 +299,7 @@ export function PropertySelect({
           // Clicking an option mustn't take focus from the trigger (that would close the menu first).
           onMouseDown={(e) => e.preventDefault()}
         >
-        <div ref={menu} id={`${id}-menu`} class="menu-list" role="listbox" aria-label={label}>
+        <div ref={menu} id={`${id}-menu`} class="menu-list" role="listbox" aria-label={label} onScroll={readMore}>
           {list.map((option, index) => [
             option === separateFrom && index > 0 && <div key={`${option}-separator`} class="separator" role="separator" />,
             <div
@@ -293,7 +310,7 @@ export function PropertySelect({
               aria-selected={option === value}
               data-index={index}
               data-active={index === active || undefined}
-              onPointerMove={() => setActive(index)}
+              onPointerMove={() => hover(index)}
               onClick={() => choose(index)}
             >
               <span class="check">{option === value && <Icon name="check" />}</span>
@@ -307,11 +324,22 @@ export function PropertySelect({
             </div>,
           ])}
         </div>
+        <div class="fade" data-edge="top" data-shown={more.above || undefined} aria-hidden="true" />
+        <div class="fade" data-edge="bottom" data-shown={more.below || undefined} aria-hidden="true" />
         <ScrollThumb target={menu} />
         </div>
       )}
     </div>
   );
+}
+
+/** Scrolls the list (it only: never the page) just enough to show `option` clear of the fades. */
+function showOption(list: HTMLElement | null, option: HTMLElement | null | undefined): void {
+  if (!list || !option) return;
+  const top = option.offsetTop - FADE;
+  const bottom = option.offsetTop + option.offsetHeight + FADE - list.clientHeight;
+  // Held at the list's ends, where there's no fade.
+  list.scrollTop = Math.max(0, Math.min(top, Math.max(bottom, list.scrollTop)));
 }
 
 /**

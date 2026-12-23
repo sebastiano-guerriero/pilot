@@ -1,5 +1,5 @@
 import type { Job, LookContent, LookRequest, LookResult, TaskRequest, Variant } from "@pilot/protocol";
-import { canEndQuietly, canLook, formatPrompt, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, NOTES_STYLE, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
+import { canEndQuietly, canLook, formatPrompt, LOOK_AWAY, LOOK_CONTENTS, LOOK_STATES, LOOK_WIDTHS, MAX_LOOK_ROUNDS, MAX_LOOKS, NOTES_STYLE, type PromptOptions, requestTargets, sharedChoiceMeaning, SKILL_NAME } from "@pilot/protocol";
 
 /** One of Pilot's tasks (Make responsive, Make accessible, Break and fix). */
 type TaskKind = TaskRequest["kind"];
@@ -211,6 +211,12 @@ export function lookPrompt(
       "",
       "Pilot couldn't draw it: the designer's page didn't answer (it's closed, or still reloading). Don't ask again: finish as you would without it, and " + finish,
     ].join("\n");
+  if (results.every((r) => r.error === LOOK_AWAY))
+    return [
+      "# Pilot: what you asked to see",
+      "",
+      "Pilot couldn't draw it: the designer is on another page of the site now. That says nothing about your change. Don't ask again: finish as you would without it, and " + finish,
+    ].join("\n");
   const lines = ["# Pilot: what you asked to see", "", "Pilot drew it on the designer's page, as they see it (their data and edits in):", ""];
   for (const look of looks) {
     const r = results.find((x) => JSON.stringify(x.look) === JSON.stringify(look));
@@ -324,9 +330,12 @@ export function followUp(job: Job): string {
   const bySelector = new Map<string, NonNullable<Job["differences"]>>();
   for (const d of job.differences ?? []) bySelector.set(d.selector, [...(bySelector.get(d.selector) ?? []), d]);
   for (const [selector, differences] of bySelector) {
-    const edit = job.changeSet.edits.find((e) => e.target.selector === selector);
+    // Another page of the site can have an element with the same selector: the edit made on the page it was checked on.
+    const page = differences[0]?.page;
+    const edit = job.changeSet.edits.find((e) => e.page === page && e.target.selector === selector);
+    const on = page ? ` on \`${page}\`` : "";
     const where = edit ? `\`${edit.target.path}\` (selector \`${selector}\`${edit.target.text ? `, text "${edit.target.text}"` : ""})` : `\`${selector}\``;
-    lines.push(`- ${where}:`);
+    lines.push(`- ${where}${on}:`);
     for (const d of differences)
       lines.push(`  - \`${d.property}\` should be \`${d.expected}\`, the page gives \`${d.actual ?? "?"}\`${d.source ? ` (${d.source})` : ""}.`);
     const unmatched = [...new Set(differences.flatMap((d) => d.unmatched ?? []))];

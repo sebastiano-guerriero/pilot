@@ -35,6 +35,7 @@ beforeEach(() => {
   _resetForTests();
   window.scrollTo(0, 0);
   sessionStorage.clear();
+  localStorage.clear();
   document.head.innerHTML = "";
   document.body.innerHTML = "";
 });
@@ -292,6 +293,8 @@ describe("every live-page read in the checking code is accounted for", () => {
     "dom/picture.ts": 4, // elementPicture, through withoutZoom (the box; a glass's window and what shows through it), and the copy's backdrop color
     "dom/tokens.ts": 1, // the :root custom properties: not lengths, not moved by the zoom
     "edits/condition.ts": 1, // a container's size: its layout, which the zoom doesn't change
+    "edits/stale.ts": 3, // display, position and variables: the zoom changes none
+    "edits/drift.ts": 1, // looks, through history.probe
     "edits/look.ts": 1, // looksOf, through history.probe
     "edits/variants.ts": 1, // custom properties
     "edits/verify.ts": 1, // checkJob, through history.probe

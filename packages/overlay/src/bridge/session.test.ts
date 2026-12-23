@@ -115,6 +115,7 @@ const job = (patch: Partial<Job> & { id: string }): Job => ({
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   sheet = document.createElement("style");
   sheet.textContent = ".card { padding-top: 10px; }";
   document.head.append(sheet);
@@ -529,6 +530,7 @@ describe("PilotSession", () => {
     expect(posts.find((p) => p.url.endsWith(`/jobs/${id}/retry`))?.body).toMatchObject({ picture: { id: "a1b2.png" } });
     s.destroy();
     sessionStorage.clear();
+  localStorage.clear();
 
     // A picture that can't be taken: nothing to look at, accepted.
     const t = session();
@@ -645,6 +647,7 @@ describe("PilotSession", () => {
     expect(s.jobs.find((j) => j.id === id)?.issues).toEqual(["375px: `div` sticks out of the viewport by 40px."]);
     s.destroy();
     sessionStorage.clear();
+  localStorage.clear();
 
     // It spilled already when the comment went: not the agent's, accepted.
     widths.checks = [{ problems: 1 }, { problems: 1 }];
@@ -2021,7 +2024,7 @@ describe("PilotSession", () => {
   });
 
   it("a job already applied before the reload doesn't come back", () => {
-    sessionStorage.setItem("pilot:jobs", JSON.stringify([{ ...job({ id: "old", status: "done" }), checked: true }]));
+    localStorage.setItem("pilot:site:jobs", JSON.stringify([{ ...job({ id: "old", status: "done" }), checked: true }]));
     expect(session().jobs).toEqual([]);
   });
 

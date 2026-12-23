@@ -466,15 +466,16 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     const resume = lease ? lease.resume : sessionToResume(job, cli.kind);
     // A session of the pool has read the edit guidelines: they're one line.
     const known = !!lease?.resume && job.attempt !== 2;
-    const prompt = await promptFor(job, ctx.project, cli, { guidelinesKnown: known });
+    const resumed = !!resume && !lease;
+    const prompt = await promptFor(job, ctx.project, cli, { guidelinesKnown: known, resumed });
     const images = newAttachments(job)
       .map((f) => f.path as string)
       .filter((p) => /\.(png|jpe?g|gif|webp)$/i.test(p));
     const active = activityOf(bridge, job.id);
     let result = await runAgent(ctx, prompt, { resume, images, signal: stop.signal, onOutput: active });
-    // A run that failed with no reply: once more (a session gone, a hiccup), without the session, the guidelines in full.
+    // A run that failed with no reply: once more (a session gone, a hiccup), without the session, so with nothing it's said to know.
     if (!stop.signal.aborted && !result.reply && !signInProblem(result.error)) {
-      result = await runAgent(ctx, known ? await promptFor(job, ctx.project, cli) : prompt, { images, signal: stop.signal, onOutput: active });
+      result = await runAgent(ctx, known || resumed ? await promptFor(job, ctx.project, cli) : prompt, { images, signal: stop.signal, onOutput: active });
     }
     if (stop.signal.aborted) {
       ended = lease?.resume;

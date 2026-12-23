@@ -52,6 +52,68 @@ describe("buildChangeSet", () => {
     ]);
   });
 
+  it("an element changed on another page: its edit names that page; one gone from this page, or in both, doesn't", () => {
+    const start = location.pathname;
+    const inHeader = document.createElement("a"); // stays, as a shared header does in an app that swaps its pages
+    const onPricing = document.createElement("h1");
+    const dialog = document.createElement("dialog");
+    document.body.append(inHeader, onPricing, dialog);
+    window.history.pushState(null, "", "/pricing?plan=pro");
+    history.apply(inHeader, "color", "red");
+    history.apply(onPricing, "color", "red");
+    onPricing.remove();
+    window.history.pushState(null, "", "/about");
+    history.apply(dialog, "color", "red");
+    dialog.remove();
+    const set = buildChangeSet(history);
+    expect(set.page.url).toContain("/about");
+    expect(set.edits.map((e) => [e.target.tag, e.absent, e.page])).toEqual([
+      ["a", undefined, undefined],
+      ["h1", true, "/pricing"],
+      ["dialog", true, undefined],
+    ]);
+    inHeader.remove();
+    window.history.pushState(null, "", start);
+  });
+
+  it("an element changed on another page keeps what its page says: the value it had and where it's declared, after a reload too", async () => {
+    const start = location.pathname;
+    window.history.pushState(null, "", "/cards");
+    await Promise.resolve();
+    history.apply(card, "padding-top", "24px");
+    history.apply(card, "margin-top", "8px");
+    card.remove();
+    window.history.pushState(null, "", "/about");
+    const own = { from: "10px", to: "24px", source: { kind: "rule", selector: ".card", elements: 1 } };
+    const after = new EditHistory();
+    after.load(JSON.parse(JSON.stringify(history.serialize())), () => document.createElement("div"));
+    for (const h of [history, after]) {
+      const [edit] = buildChangeSet(h).edits;
+      expect(edit).toMatchObject({ page: "/cards", changes: [{ property: "padding-top", ...own }, { property: "margin-top", from: "" }] });
+    }
+    window.history.pushState(null, "", start);
+  });
+
+  it("look-alikes left out on another page are counted, and every one changed is every copy", async () => {
+    const start = location.pathname;
+    window.history.pushState(null, "", "/cards");
+    const list = document.createElement("section");
+    list.innerHTML = ["One", "Two", "Three"].map((t) => `<article><h3>${t}</h3><p>${t} text</p></article>`).join("");
+    document.body.append(list);
+    const titles = [...list.querySelectorAll("h3")] as HTMLElement[];
+    history.apply(titles[1] as HTMLElement, "color", "red");
+    history.apply(titles[1] as HTMLElement, "gap", "2px");
+    const others = new EditHistory();
+    for (const t of titles) others.apply(t, "color", "red");
+    list.remove();
+    window.history.pushState(null, "", "/about");
+    const one = buildChangeSet(history).edits;
+    expect(one.map((e) => [e.target.lookAlikes, e.target.everyCopy])).toEqual([[2, undefined]]);
+    expect(formatPrompt(buildChangeSet(history))).toContain("Look-alikes: 2 more on the page");
+    expect(buildChangeSet(others).edits.map((e) => [e.target.lookAlikes, e.target.everyCopy])).toEqual([[undefined, {}], [undefined, {}], [undefined, {}]]);
+    window.history.pushState(null, "", start);
+  });
+
   it("a removal says so, with the removed value", async () => {
     await Promise.resolve(); // declared values are cached for the task
     clearProperty(history, card, "gap");

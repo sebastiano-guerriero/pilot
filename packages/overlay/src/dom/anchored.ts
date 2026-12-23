@@ -1,6 +1,7 @@
 import { type ElementState, type WidthRange, isPseudoElement } from "@pilot/protocol";
 import { conditionKey } from "../edits/condition.ts";
 import { stateSelector } from "../edits/states.ts";
+import { longhandsOf } from "../css/longhands.ts";
 import { mediaRange } from "./breakpoints.ts";
 import { type MatchedRule, type Placed, baseValue, beats, conditionalRules, declarationsOf, isFromReset, isUniversal, matchedRules, subjectStates, conditionFound, conditionValue, mediaOf } from "./declared.ts";
 import { copyFor } from "./excluded.ts";
@@ -220,7 +221,10 @@ function spotFor(request: AnchorRequest): Spot | null {
   // nothing happens on the page while the field shows the new value (the owner's call, 2026-11-27). The agent then
   // changes that declaration, keeping its `!important` (the prompt says so).
   const competing = states?.length ? [...all, ...declarationsOf(element, property).flatMap((p) => (p.media ? [] : [{ placed: p, range: {} }]))] : all;
-  const important = competing.some((r) => r.placed.declared.important && overlaps(r.range, want));
+  const important =
+    competing.some((r) => r.placed.declared.important && overlaps(r.range, want)) ||
+    // Its base value is in its `style` attribute, which the agent changes: shown over it.
+    (!request.widths && !states?.length && setInline(element, property));
   if (exact) return { kind: "beside", declared: exact.placed.declared, ...(exact.placed.media ? { media: exact.placed.media } : {}), important };
   // A color scheme: where the project keeps its rules for it (Tailwind's `dark:` group comes after its breakpoints;
   // weighing nothing more than the element's class, its place decides what wins).
@@ -327,10 +331,32 @@ function lastCompound(selector: string): string {
 /** `padding-top: 20px;` → `padding-top: 20px !important;` when `important` (each declaration, as the browser writes them). */
 function withImportance(text: string, important: boolean): string {
   if (!important) return text;
-  const style = document.createElement("div").style;
-  style.cssText = text;
-  for (const property of Array.from(style)) style.setProperty(property, style.getPropertyValue(property), "important");
-  return style.cssText.trim();
+  // On the text: a shorthand with a variable (`padding: var(--space-4)`) has no longhands to read one by one, and setting
+  // them again dropped it, so a token on a `p-4!` showed nothing (2026-12-23).
+  const out: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    if (i < text.length && (c !== ";" || depth || quote)) continue;
+    const declaration = text.slice(start, i).trim();
+    if (declaration) out.push(`${declaration.replace(/\s*!\s*important$/i, "")} !important;`);
+    start = i + 1;
+  }
+  return out.join(" ");
+}
+
+/** Whether the element's own `style` attribute sets `property` (or part of it): only an `!important` rule shows over that. */
+export function setInline(element: Element, property: string): boolean {
+  const style = (element as HTMLElement).style as CSSStyleDeclaration | undefined;
+  return !!style?.length && [property, ...longhandsOf(property)].some((p) => style.getPropertyValue(p) !== "" && style.getPropertyPriority(p) !== "important");
 }
 
 /**

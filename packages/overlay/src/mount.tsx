@@ -6,7 +6,10 @@ import { PilotSession } from "./bridge/session.ts";
 import { persistentHistory, resolveTarget } from "./edits/persist.ts";
 import { onZoom, rootStyle, zoomOf } from "./dom/zoom.ts";
 import { keepPageZoom, resetPageZoom, restorePageZoom } from "./dom/pageZoom.ts";
+import { followPages } from "./dom/pages.ts";
 import { loadWrittenSources } from "./dom/written.ts";
+import { followLead, setSite } from "./site.ts";
+import { followDrafts } from "./ui/drafts.ts";
 import { followZoomInput } from "./ui/zoomInput.ts";
 import { playCues } from "./sounds/cues.ts";
 import { setSoundPlayer } from "./sounds/output.ts";
@@ -152,10 +155,12 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
   const stopFollowingZoom = onZoom(followZoom);
   const unregisterFonts = registerFonts();
 
-  let running = options.dev ? true : (readStoredRunning() ?? options.launch ?? false);
-  // One history per page load, restored from this tab's last one: edits
-  // survive reloads, quitting and relaunching (see edits/persist.ts).
+  // One history per page load, restored from the site's: edits survive reloads, closing the tab, quitting and
+  // relaunching (see edits/persist.ts). Of the site's open tabs, the one used last acts (site.ts).
+  setSite(options.project);
+  const lead = followLead();
   const history = persistentHistory();
+  const stopFollowingDrafts = followDrafts();
   const reattach = () => history.reattach(resolveTarget);
   // The handoff to agents: Send, the jobs, and `npx usepilot` launching Pilot.
   const session = new PilotSession(history, {
@@ -169,11 +174,15 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     },
     // Closed on this site, in another tab: closed here too.
     onQuit: () => setRunning(false),
+    leads: () => lead.mine,
   });
+  const stopLeading = lead.start({ take: () => session.take(), lose: () => session.yield() });
+  // A tab that hasn't said: open with work left on the site, whose changes show on the page.
+  let running = options.dev ? true : (readStoredRunning() ?? (options.launch || history.changes().length > 0 || session.threads.length > 0));
 
   // Sounds, if asked for: while Pilot runs (hidden too, when they matter most), not after Quit.
   const sounds = options.sounds ? new SoundPlayer() : null;
-  const stopCues = sounds ? playCues(session, (name) => sounds.play(name), () => running) : () => {};
+  const stopCues = sounds ? playCues(session, (name) => sounds.play(name), () => running && lead.mine) : () => {};
   // The UI's own (the wheel's clicks while it's dragged).
   setSoundPlayer(sounds);
 
@@ -257,8 +266,14 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
     else instance.launch();
   };
   window.addEventListener("keydown", onKeyDown, true);
-  // Single-page apps: other pages' changes find their elements again on arrival.
-  window.addEventListener("popstate", reattach);
+  // Other pages' changes find their elements again on arrival, and the jobs kept for this page are checked.
+  const stopFollowingPages = followPages({
+    look: () => {
+      if (history.missing) reattach();
+    },
+    arrived: () => session.arrived(),
+    follow: (drawn) => session.follow(drawn),
+  });
 
   const instance: PilotInstance = {
     launch: () => {
@@ -286,7 +301,9 @@ export function mountPilot(options: PilotOptions = {}): PilotInstance {
       stopKeepingZoom();
       resetPageZoom();
       window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("popstate", reattach);
+      stopFollowingPages();
+      stopLeading();
+      stopFollowingDrafts();
       delete (window as WindowWithPilot).__pilot;
     },
   };

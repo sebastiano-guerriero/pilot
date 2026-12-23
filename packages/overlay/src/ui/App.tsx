@@ -10,7 +10,8 @@ import { mentionables } from "../dom/mentions.ts";
 import { setProjectImages } from "../dom/images.ts";
 import { setFileTokens } from "../dom/tokens.ts";
 import { findSimilar } from "../dom/similar.ts";
-import { describeElement, type EditableElement, findTarget, isEditable } from "../dom/target.ts";
+import { describeElement, type EditableElement, findTarget, follow, isEditable, kept } from "../dom/target.ts";
+import { samePage } from "../dom/pages.ts";
 import { isTextOnly, normalizeText, textProperty, textRunAt } from "../dom/text.ts";
 import { type EditHistory, historyShortcut } from "../edits/history.ts";
 import { type WidthChip, clickWidth } from "../edits/widths.ts";
@@ -21,6 +22,7 @@ import { useElementPicker } from "../select/useElementPicker.ts";
 import { useElementsShortcut } from "../select/useElementsShortcut.ts";
 import { useAltHeld } from "../select/useAltHeld.ts";
 import { clearsView } from "../editors/listOrder.ts";
+import { isShown } from "../dom/shown.ts";
 import { type PlacedRect, useElementRect, useElementRects } from "../select/useElementRect.ts";
 import { DotHoles } from "./dotHoles.ts";
 import { menuOpen } from "./openMenus.ts";
@@ -29,7 +31,7 @@ import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
 import { GridOverlay } from "./components/GridOverlay/GridOverlay.tsx";
 import { Highlight, dotCenters, isPage } from "./components/Highlight/Highlight.tsx";
 import { PropertyDialog, type Reach, type WidthPick } from "./components/PropertyDialog/PropertyDialog.tsx";
-import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
+import { elementsOn, awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
 import { DomTree } from "./components/DomTree/DomTree.tsx";
 import { ContextMenu } from "./components/ContextMenu/ContextMenu.tsx";
@@ -363,6 +365,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const sendToAgent = !!session?.canSendToAgent;
   // What Send would send: the changes not sent yet, less those waiting for a job on their element.
   const sendCount = (session?.unsent ?? 0) - (session?.heldCount ?? 0);
+  // Of those, the ones made on the site's other pages, which can't be seen here.
+  const sendElsewhere = session?.sendableElsewhere ?? 0;
   // Send: what went, and what waits for a job still on its element (it goes once that's finished).
   const sendChanges = (): boolean | string => {
     if (!session) return false;
@@ -413,6 +417,13 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // The threads to review, as the page shows them: not one whose icon waits behind a loader yet (it's counted when it
   // shows), so the toolbar's pill counts the icons there are.
   const toReview = (session?.attention ?? []).filter((thread) => !waitingNow.has(thread.id));
+  // The ones the button's "!" is about: here (their element shows), and on the other pages, for its menu.
+  const stuckThreads = session?.stuckThreads ?? [];
+  const stuckHere = stuckThreads.filter((thread) => {
+    const element = session?.threadElement(thread);
+    return !!element && isShown(element) && !toReview.includes(thread);
+  });
+  const stuckAway = stuckThreads.filter((t) => t.target.page !== undefined && !samePage(t.target.page));
   // Replied to behind a loader that's gone now: the icon shows, and wiggles.
   useEffect(() => {
     const shown = [...deferred.current].filter((id) => !waitingNow.has(id));
@@ -432,7 +443,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   // Jobs not finished yet: waiting, an agent applying, checking the page. Not one whose question waits for the
   // designer (awaitsAnswer): nothing runs until they answer, then it's running again.
   const pendingJobs = (session?.jobs ?? []).filter(
-    (j) => !awaitsAnswer(j) && (j.status === "queued" || j.status === "working" || (j.status === "done" && !j.checked && !j.error)),
+    (j) => !awaitsAnswer(j) && (j.status === "queued" || j.status === "working" || (j.status === "done" && !j.checked && !j.error && !j.later)),
   );
   const pending = pendingJobs.length;
   // The toolbar's alerts. Pilot not running for the site (or an older one in the way): on Comment and Send both, jobs
@@ -607,6 +618,34 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     return () => clearTimeout(timer);
   }, [selected, measuredRect]);
 
+  // Still on the page, and another card's now (React writes a list with no keys into the elements it has: one added
+  // first is in the first card's): the selection goes with its card, or goes when it's gone. It stayed, and the next
+  // edit was on the wrong card (2026-12-23). Not while its text is being edited.
+  useEffect(() => {
+    if (!selected) return;
+    let gone = 0;
+    const timer = setInterval(() => {
+      if (editingRef.current) return;
+      const moved = new Map<EditableElement, EditableElement | null>();
+      for (const e of [selected.element, ...others]) {
+        const target = targets.current.get(e);
+        if (!target || !e.isConnected) continue;
+        const now = follow(target, e, !!session?.jobOn(e));
+        if (now === e) targets.current.set(e, kept(target, e) ?? target);
+        else moved.set(e, isEditable(now) ? now : null);
+      }
+      if (!moved.size) return void (gone = 0);
+      // Maybe half drawn: gone only once it's so twice.
+      if ([...moved.values()].includes(null) && ++gone < 2) return;
+      gone = 0;
+      const next = [selected.element, ...others].flatMap((e) => (moved.has(e) ? (moved.get(e) ?? []) : [e]));
+      const [first, ...rest] = [...new Set(next)];
+      setSelected((prev) => (prev?.key !== selected.key ? prev : first ? { ...prev, element: first } : null));
+      setOthers(rest);
+    }, REFIND_EVERY);
+    return () => clearInterval(timer);
+  }, [selected, others, session]);
+
   // Esc that drops the selection (the dialog hides) closes the DOM tree too.
   const dismiss = () => {
     setSelected(null);
@@ -748,7 +787,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   };
   const nextThread = () => {
     if (!session) return;
-    const open = toReview.flatMap((thread) => {
+    // What the button's "!" is about first, then the replies.
+    const open = [...stuckHere, ...toReview].flatMap((thread) => {
       const element = session.threadElement(thread);
       return element ? [{ thread, element }] : [];
     });
@@ -1212,26 +1252,30 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           setTool(lastPanel.current);
         }}
         attention={toReview.length}
+        stuckComments={{ here: stuckHere.length, failed: stuckThreads.some((t) => session?.threadJob(t)?.error) }}
+        elsewhere={commentPages(session?.elsewhere ?? [], stuckAway)}
+        onGoTo={(page) => location.assign(page)}
         onNextThread={nextThread}
         canSend={sendCount > 0}
         sendCount={sendCount}
+        sendElsewhere={sendElsewhere}
+        sendClashing={session?.clashing ?? 0}
         onSend={sendChanges}
         // Send's right-click menu: what Discard takes off the page, every unsent change (one waiting for a job too).
         discardCount={session?.unsent ?? history.changes({ unsent: true }).length}
-        onDiscard={() => {
-          if (session) session.discard();
-          else history.discard();
+        discardElsewhere={session?.unsentElsewhere ?? 0}
+        onDiscard={(scope) => {
+          if (session) session.discard(scope);
+          else history.discard(scope);
           playSound("discard");
         }}
-        // The comments button's right-click menu: the threads its pill counts, solved, and any other needing the
-        // designer on their elements (the pill counts one per element: session.solvable). One waiting behind a loader
-        // stays: its reply isn't in yet. The open one among them closes.
+        // The comments button's right-click menu: every thread its pill is about, solved (session.solveAll). The open
+        // one among them closes.
         onSolveAll={
           session
-            ? () => {
-                const solving = session.solvable.filter((t) => !waitingNow.has(t.id));
-                for (const t of solving) session.resolve(t.id);
-                if (thread && solving.some((t) => t.id === thread.id)) dismiss();
+            ? (scope) => {
+                const solved = session.solveAll(scope, waitingNow);
+                if (thread && solved.includes(thread.id)) dismiss();
                 playSound("solved");
               }
             : undefined
@@ -1263,6 +1307,18 @@ export function commitText(history: EditHistory, element: HTMLElement, typed: st
   const text = page.includes("\u00a0") ? typed : typed.replace(/\u00a0/g, " ");
   const value = normalizeText(text) === normalizeText(page) ? "" : text;
   history.apply(element, textProperty(run), value, undefined, { from: page });
+}
+
+/** The other pages with comments, for the comments button: those needing the designer, and those stuck there. */
+function commentPages(elsewhere: PilotSession["elsewhere"], stuck: CommentThread[]): Array<{ page: string; count: number }> {
+  const pages = elsewhere.map((p) => ({ page: p.page, threads: [...p.threads] }));
+  for (const thread of stuck) {
+    const page = thread.target.page as string;
+    const at = pages.find((p) => samePage(p.page, page));
+    if (!at) pages.push({ page, threads: [thread] });
+    else if (!at.threads.includes(thread)) at.threads.push(thread);
+  }
+  return pages.map(({ page, threads }) => ({ page, count: elementsOn(threads) }));
 }
 
 /** A job and where it stands, in words ("Make responsive: Claude Code is working"). */
@@ -1311,7 +1367,8 @@ function liveMarks(session: PilotSession | undefined) {
 
 function CornerMarks({ element, busy, onOpenThread, nudge }: { element: Element; busy?: Busy; onOpenThread?(): void; nudge?: number }) {
   const rect = useElementRect(element);
-  if (!rect) return null;
+  // Hidden on the page: its box is a point at the window's corner, where its icons were drawn.
+  if (!rect || !isShown(element)) return null;
   return (
     <>
       <Highlight element={element} rect={rect} variant="busy" label={false} working={!!busy && !busy.stuck} />

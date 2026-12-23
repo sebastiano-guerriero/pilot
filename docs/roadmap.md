@@ -35,7 +35,10 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] Checked on Windows, Linux and macOS with a stand-in agent, in real Vite, Next.js 16 and plain projects with the packed package (`scripts/dev-server-check.mjs`, the Tests workflow); the unit tests run on Windows and Linux too
   - [x] Each real agent's sign-in, started as Pilot starts it from the page, prints its page's address and waits for the browser: Claude Code, Codex and Cursor on macOS, Windows and Linux (the Sign-in workflow)
   - [ ] Signing in from the page with a real account, to the end (a person, once per agent)
-  - [ ] Cursor's resumed follow-up in the Agent runs check: since 2026-11-26 Cursor's model sometimes asks what "a bit more" means instead of applying it, on `main` too (its session is resumed; the check's prompt, or Cursor, to look at)
+  - [x] A reply like "a bit more" in a resumed session: Cursor's model sometimes asked what it meant; the prompt now says it follows what the agent just did (2026-12-23: applied by Claude Code, Codex and Cursor)
+  - [x] Unsent edits when the code changes under them (a sync, another branch): they follow their own element, stop counting once the code has their value, Send says how many also changed in the code, and the agent is told when one can't work anymore ([edits.md](edits.md), *The code changing under unsent edits*)
+  - [ ] In a property's field: that the code changed it too, its value, and a way to take it (the owner's design)
+  - [ ] A page the agent breaks takes Pilot with it: `init` loads Pilot from the app's entry, so an import that doesn't exist yet, or a typo, leaves only the dev server's error, with no way to stop the job or see it's still going (2026-12-23, twice in a React app: Codex mid-job, Claude Code after its reply). Pilot loaded apart from the app's code (the Vite plugin could add it to the page) would stay
   - [ ] The Vite plugin in SvelteKit, Astro and Nuxt projects, and `usepilot dev` with Angular's `ng serve`
   - [ ] Where the setup shows: a checklist in the toolbar (app, Pilot, agent installed, signed in), each with its fix; the owner's design (it's in the stuck messages now)
   - [ ] More agents with the same three abilities (one task and exit, a session id, resume by id): Gemini (`gemini -p`), Copilot (`copilot -p`), opencode (`opencode run`)
@@ -263,6 +266,16 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] Source hints (`target.source`): the component and its file from React (line too in React 18 and earlier) and Vue in development, so agents open the right file without searching
 - [x] Source hints under Turbopack and for Server Components, and lines for React 19: the CLI finds the component's declaration by name in the project, then the element's line in it
 - [x] Next.js App Router (Server Components, Turbopack): components from React's records of them, never the framework's own components
+- [x] Several pages (2026-12-22): each change says its page in the prompt and is checked there, elements are looked for on their own page only, undo is the page's, changes show again after a link ([handoff.md](handoff.md), [edits.md](edits.md))
+- [x] Work kept for the site, not the tab (2026-12-22): a closed tab loses nothing, open tabs show the same work ([edits.md](edits.md))
+- [x] Comments and changes on other pages, in the toolbar; Discard for this page or all; the count follows what the page shows ([handoff.md](handoff.md))
+- [ ] A change to an element the pages share (the header) shows only on the page it was made on after a page load: whether, and when, to preview it on the others
+- [ ] Several pages, later (saved for the owner to come back to, 2026-12-22):
+  - questions first in the pages' list, and not solved by *Solve all* from another page
+  - open the page's next comment on arriving from the list
+  - whole addresses (`?q=`), not only the path
+  - the Jobs button for jobs on other pages, with the same list
+  - sent changes waiting to be checked on their page: show them, or check them in a hidden copy of the page
 - [ ] A history of the session's jobs (what changed, how it landed, files touched, a summary to copy), in place of the job list
 - [ ] **A reminder to commit** (2026-12-10, planned): agents' jobs pile up uncommitted, and a landed job leaves Pilot's history, so git is the only way back. After a number of jobs since the last commit (or right after a big one: a version sent, Make responsive), Pilot nudges once, in words like "8 jobs since your last commit", with **Copy request**: a ready message for the agent's chat to commit them (on a new branch when on the default one), as Copy instructions does for allowing. Counted in jobs, not changes (changes are the unsent edits); reset by git itself (the runner reads `git rev-parse HEAD` and `git status --porcelain` after each job, read-only), however the designer commits; nothing in a folder that isn't a git repository. Dismissed, it waits for the next threshold; it can be turned off per project. Where and how it shows is the owner's design. Rejected for now (the owner's call: too complicated, out of focus): Pilot committing, or branching, pushing and opening the pull request, from a button (it would run git itself, as the designer); asking the agent in a comment (git is refused in runs unless the designer allowed it, and the agent can't tell the jobs' changes from the designer's own)
 - [ ] Design the Send states and the job status (placeholder look now)

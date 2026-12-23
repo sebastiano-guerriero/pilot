@@ -3,9 +3,12 @@ import { holdsNow, sameCondition } from "./condition.ts";
 import type { ChangeResult } from "@pilot/protocol";
 import { mediaRange } from "../dom/breakpoints.ts";
 import { baseValue, type Declared, declaredValue, mediaOf } from "../dom/declared.ts";
+import { samePage } from "../dom/pages.ts";
 import { isPageMutation } from "../dom/preview.ts";
+import { resolveTarget } from "./persist.ts";
 import { attributeNow, attributeOf, sameImage } from "../dom/attributes.ts";
-import { normalizeText, textRunOf } from "../dom/text.ts";
+import { normalizeText, pageTextContent, textRunOf } from "../dom/text.ts";
+import { cutOtherwise, staleNow } from "./stale.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
 import { inWidths } from "./widths.ts";
 
@@ -32,26 +35,37 @@ import { inWidths } from "./widths.ts";
  *
  * A change for other viewport widths than the window's, for an element
  * state (Pilot can't put the element in a real hover or focus to measure
- * it), or on an element that isn't on this page, can't be checked now:
- * `unchecked`.
+ * it), or on an element gone from its page, can't be checked now:
+ * `unchecked`. One made on another page of the site can, there: it's
+ * `away`, kept for when the designer is back on it.
  */
 export interface JobCheck {
   results: ChangeResult[];
   landed: RecordedChange[];
   differs: RecordedChange[];
   unchecked: RecordedChange[];
+  /** Made on another page than this one (isAway): not in `results`, as nothing was found out. */
+  away: RecordedChange[];
+}
+
+/** Whether a change can only be checked on another page: made there, its element not on this one. */
+export function isAway(change: RecordedChange): boolean {
+  return !change.element.isConnected && !samePage(change.path);
 }
 
 export function checkJob(history: EditHistory, jobId: string, width = window.innerWidth): JobCheck {
   const changes = history.changes({ job: jobId });
+  const isText = (c: RecordedChange) => textRunOf(c.property) !== null;
+  // The code took away what it relied on (edits/stale.ts): the agent put it elsewhere or left it out, and says which.
+  const cut = (c: RecordedChange) => isText(c) && cutOtherwise(c.element, c.made);
+  const onItsWord = (c: RecordedChange) => (cut(c) ? normalizeText(pageTextContent(c.element)) !== normalizeText(c.value) : !!staleNow(c.element, c)?.layout);
   // Changes the project's own rules hide at this width, by design (read on the page alone, Pilot's changes left out).
   const hidden = new Set(history.probe([], () => changes.filter((c) => !c.states?.length && c.element.isConnected && hiddenHere(c))));
   // A change under a condition is checked only while it holds on the page as it is (not forced).
   const conditionHere = (c: RecordedChange) => !c.condition || (holdsNow(c.condition, c.element) && !history.conditionForced(c.condition));
   const checkable = changes.filter(
-    (c) => c.element.isConnected && !c.states?.length && conditionHere(c) && inWidths(c.widths ?? null, width) && !hidden.has(c),
+    (c) => c.element.isConnected && !c.states?.length && !onItsWord(c) && conditionHere(c) && inWidths(c.widths ?? null, width) && !hidden.has(c),
   );
-  const isText = (c: RecordedChange) => textRunOf(c.property) !== null;
   // An image's `src` or `alt`: what the page's image shows or says now (Pilot never sets them), against the designer's.
   const attribute = (c: RecordedChange) => attributeOf(c.property);
   const css = checkable.filter((c) => !isText(c) && !attribute(c));
@@ -62,6 +76,7 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
   const actual = checkable.map((c) => {
     const name = attribute(c);
     if (name) return attributeNow(c.element, name);
+    if (cut(c)) return normalizeText(pageTextContent(c.element));
     return isText(c) ? normalizeText(history.pageText(c.element, textRunOf(c.property) ?? 0)) : actualCss[css.indexOf(c)];
   });
   const expected = checkable.map((c) =>
@@ -73,7 +88,7 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
     if (name || isText(c)) return actual[i] === expected[i];
     return sameLook(c.property, actual[i] as string, expected[i] as string);
   };
-  const check: JobCheck = { results: [], landed: [], differs: [], unchecked: [] };
+  const check: JobCheck = { results: [], landed: [], differs: [], unchecked: [], away: [] };
   // For a difference: where the page's value comes from, and the classes that match no CSS, read on the page alone.
   const differing = checkable.filter((c, i) => !isText(c) && !sameLook(c.property, actual[i] as string, expected[i] as string));
   const why = differing.length
@@ -92,6 +107,10 @@ export function checkJob(history: EditHistory, jobId: string, width = window.inn
       })
     : new Map<RecordedChange, { source: string; classes: string; unmatched: string[] }>();
   for (const c of changes) {
+    if (isAway(c)) {
+      check.away.push(c);
+      continue;
+    }
     const i = checkable.indexOf(c);
     const expectedValue = c.removal ? "removed" : isText(c) || attribute(c) === "alt" ? normalizeText(c.value) : c.value;
     const base = { selector: c.target.selector, property: attribute(c) ?? c.property, expected: expectedValue };
@@ -230,7 +249,7 @@ function closeLengths(actual: string, expected: string): boolean {
 }
 
 /** A computed shadow list without its layers that draw nothing; `none` when none's left. */
-function visibleShadows(value: string): string {
+export function visibleShadows(value: string): string {
   const layers: string[] = [];
   let depth = 0;
   let start = 0;
@@ -281,15 +300,23 @@ export const UNSEEN = 6_000;
  * away: its preview goes, and what shows is the real code. What still differs
  * at the end is left previewed: `onFinish` gets every change's outcome, and
  * the session decides (one follow-up to the agent, then it accepts the code).
+ * Another page's changes (isAway) stay the job's, untouched: the session keeps
+ * them for that page.
+ *
+ * `arriving`: the page has just loaded or been come back to, and may not have
+ * drawn the elements yet (a framework renders after the load): they're looked
+ * for again for a while (UNSEEN), rather than taken as gone, their changes
+ * settled on the agent's word.
  */
 export function watchJob(
   history: EditHistory,
   jobId: string,
   onFinish: (results: ChangeResult[]) => void,
-  options: { settleTime?: number; interval?: number; quiet?: number; unseen?: number } = {},
+  options: { settleTime?: number; interval?: number; quiet?: number; unseen?: number; arriving?: boolean } = {},
 ): () => void {
   const { settleTime = SETTLE_TIME, interval = 500, quiet = QUIET, unseen = UNSEEN } = options;
   const outcomes = new Map<string, ChangeResult>();
+  const started = Date.now();
   // Since when the outcome is what it is, and whether the page's CSS changed meanwhile (see QUIET).
   let since = Date.now();
   let reloaded = false;
@@ -304,12 +331,18 @@ export function watchJob(
   };
   const run = () => {
     if (finished) return;
+    const looking = !!options.arriving && Date.now() - started < unseen;
+    if (looking && history.missing) history.reattach(resolveTarget);
     const check = checkJob(history, jobId);
+    // Not drawn yet: neither settled nor finished without them.
+    const awaited = looking ? check.unchecked.filter((c) => !c.element.isConnected) : [];
+    const kept = [...check.differs, ...check.away, ...awaited];
     // The latest outcome of each change (a settled one isn't checked again).
     for (const r of check.results) outcomes.set(keyOf(r), r);
-    if (check.landed.length || check.unchecked.length) {
-      history.settle(jobId, (c) => check.differs.some((d) => same(d, c)));
+    if (check.landed.length || check.unchecked.length > awaited.length) {
+      history.settle(jobId, (c) => kept.some((k) => same(k, c)));
     }
+    if (awaited.length) return;
     if (!check.differs.length) return finish();
     const now = JSON.stringify([...outcomes.values()]);
     if (now !== last) {

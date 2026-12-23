@@ -35,10 +35,10 @@
       }
     }
 
-    /* The toolbar's menus (ContextMenu's hug): one item, as wide as it, in the toolbar's look
+    /* The toolbar's menus (ContextMenu's hug): with one item, as wide as it, in the toolbar's look
        (Toolbar.css): its surface and rings, fully rounded, and the item is the whole menu (no
-       padding around it), 28px tall, 12px in from the left, 14px from the right (2px more: the
-       icon on the left weighs it that way). The owner's call. */
+       padding around it), 28px tall, 12px in from each side. No icon (it had one, with 2px more on the
+       right to balance it). The owner's call. */
     &[data-hug] {
       min-width: 0;
       padding: 0;
@@ -48,8 +48,7 @@
 
       & .context-item {
         height: 28px;
-        padding-inline: 12px 14px;
-        gap: 6px;
+        padding-inline: 12px;
         border-radius: 50em;
 
         /* The toolbar buttons' hover and press. */
@@ -60,6 +59,14 @@
         &:active:not([aria-disabled]) {
           background: hsl(from var(--plt-color-contrast-high) h s l / 0.175);
         }
+      }
+
+      /* Several items (comments on other pages): a wrapper around them, each as the one-item menu is, its corners
+         4px out from theirs. No icons, so the labels line up. The owner's call. */
+      &[data-list] {
+        max-width: 240px;
+        padding: 4px;
+        border-radius: 18px;
       }
     }
   }
@@ -82,6 +89,25 @@
       color: var(--plt-color-contrast-low);
       cursor: default;
     }
+  }
+
+  /* A page to go to, and how many comments it has: a long name is cut, never the number. */
+  .context-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .context-count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Between two kinds of items (ContextMenuItem.divided): the menu's whole width, past its padding (the owner's call). */
+  .context-divider {
+    height: 1px;
+    margin: 4px -4px;
+    background: var(--plt-color-border);
   }
 
   /* A choice's check (ContextMenuItem.checked), a column on every item, as a select's options have it. */

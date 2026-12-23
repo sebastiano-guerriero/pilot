@@ -3,7 +3,7 @@ import type { ElementState } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
 import { sameStates, stateSelector } from "../edits/states.ts";
 import type { WidthRange } from "@pilot/protocol";
-import { type AnchorRequest, anchoredElements, renderAnchored } from "./anchored.ts";
+import { type AnchorRequest, anchoredElements, renderAnchored, setInline } from "./anchored.ts";
 import { type ExclusionRequest, renderExclusions } from "./excluded.ts";
 import { forcedElements, renderForced } from "./forced.ts";
 import { schemeOf, schemeParts } from "./scheme.ts";
@@ -188,7 +188,7 @@ function draw(rules: PreviewRule[], forced: ForcedRequest[], check: boolean) {
     // nothing of the page's competes with is a normal declaration.
     for (const [i, rule] of rules.entries()) {
       if (anchored.has(rule)) continue;
-      const wins = !!rule.removal || rule.value === "revert-layer" || rules.slice(0, i).some((r) => afterShorthand(rule, r));
+      const wins = !!rule.removal || rule.value === "revert-layer" || rules.slice(0, i).some((r) => afterShorthand(rule, r)) || (!rule.widths && !rule.states?.length && !rule.condition && setInline(rule.element, rule.property));
       const text = wins ? declaration(rule.property, rule.value) : plainDeclaration(rule.property, rule.value);
       // Forced: it holds, so no condition around it, nor the states forced.
       const states = rule.forcedStates?.length ? rule.states?.filter((s) => !rule.forcedStates?.includes(s)) : rule.states;

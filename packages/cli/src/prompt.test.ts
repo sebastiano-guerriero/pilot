@@ -52,6 +52,14 @@ describe("a follow-up", () => {
     expect(prompt).toContain("keep it, don't switch to the edit's value");
   });
 
+  it("names the page a difference is on when the job was sent from another, with that page's edit", () => {
+    const base = jobOf("h1");
+    const [edit] = base.changeSet.edits as [(typeof base.changeSet.edits)[number]];
+    const elsewhere = { ...edit, page: "/pricing", target: { ...edit.target, path: "main > h1.price" } };
+    const prompt = jobPrompt({ ...base, attempt: 2, changeSet: { ...base.changeSet, edits: [edit, elsewhere] }, differences: [{ ...differences[0], selector: "h1", page: "/pricing" }] } as unknown as Job);
+    expect(prompt).toMatch(/main > h1\.price.* on `\/pricing`:/);
+  });
+
   it("says where the page's value comes from, the classes that match no CSS first, and the element's classes", () => {
     const job = {
       ...jobOf(".hero"),

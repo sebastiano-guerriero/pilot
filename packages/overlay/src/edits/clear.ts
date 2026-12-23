@@ -97,6 +97,29 @@ function sameSource(a: StyleSource, b: StyleSource): boolean {
   return a.selector === b.selector && (a.media ?? "") === (b.media ?? "");
 }
 
+/** The page's own value for a change, with where it's declared: what the change set gives as its From. */
+export interface PageValue {
+  value: string;
+  source: StyleSource;
+  important?: true;
+}
+
+/**
+ * The page's own value for exactly a change's widths, states and condition; null when it declares none.
+ * Read like CSS, as the fields do: without widths, where it's declared outside any media query (the base,
+ * or those states'), the agent changing it there and keeping the project's breakpoints.
+ * For widths: the project's rule for exactly that breakpoint (none: a new one, its From "not set").
+ * Under a condition: the project's own rule for it, when it has one (else new, From "not set").
+ */
+export function pageValueOf(
+  element: Element,
+  property: string,
+  { widths, states, condition }: { widths?: WidthRange; states?: ElementState[]; condition?: Condition },
+): PageValue | null {
+  const page = condition ? conditionValue(element, property, condition, states, widths) : widths ? rangeValue(element, property, widths, states) : baseValue(element, property, states);
+  return page && { value: page.value, source: sourceOf(element, page), ...(page.important && { important: true as const }) };
+}
+
 /** Where the page declares a value, for the change set. */
 export function sourceOf(element: Element, declared: Declared): StyleSource {
   if (declared.source === "inline") return { kind: "inline" };

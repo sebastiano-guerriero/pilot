@@ -1,8 +1,9 @@
 import type { ElementTarget } from "@pilot/protocol";
+import { onSite, readSite, writeSite } from "../site.ts";
 import { describeElement, findTarget } from "../dom/target.ts";
 
 /**
- * Comments being written, kept per element for the tab (sessionStorage):
+ * Comments being written, kept per element for the site (site.ts):
  * close the comment box (Esc, a click elsewhere), come back to the element,
  * or reload, and what was written is there again. Sending clears it. Found
  * again by the element's target (findTarget), as threads are. Storage can
@@ -14,7 +15,6 @@ interface Draft {
   at: number;
 }
 
-const STORAGE_KEY = "pilot:drafts";
 /** The most kept, the newest: older ones go. */
 const MAX = 20;
 /** A draft older than this is let go: a tab come back to much later. */
@@ -25,7 +25,7 @@ let drafts: Draft[] | null = null;
 function all(): Draft[] {
   if (drafts) return drafts;
   try {
-    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "[]") as Draft[];
+    const saved = JSON.parse(readSite("drafts") ?? "[]") as Draft[];
     drafts = Array.isArray(saved)
       ? saved.filter((d) => d?.target?.selector && typeof d.text === "string" && Date.now() - d.at < KEEP_FOR)
       : [];
@@ -36,11 +36,7 @@ function all(): Draft[] {
 }
 
 function save(): void {
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(all()));
-  } catch {
-    // Kept for this page load only.
-  }
+  writeSite("drafts", JSON.stringify(all()));
 }
 
 /** What was being written on `element`, if anything. */
@@ -55,7 +51,12 @@ export function keepDraft(element: Element, text: string): void {
   save();
 }
 
-/** For tests: forget what's loaded, so the next read comes from storage. */
+/** Another tab wrote one: read again. Returns the stop. */
+export function followDrafts(): () => void {
+  return onSite("drafts", resetDrafts);
+}
+
+/** Forget what's loaded, so the next read comes from storage. */
 export function resetDrafts(): void {
   drafts = null;
 }

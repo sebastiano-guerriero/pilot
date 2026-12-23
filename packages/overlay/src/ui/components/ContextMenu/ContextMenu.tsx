@@ -1,16 +1,14 @@
-import type { ComponentChildren } from "preact";
+import { type ComponentChildren, Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { useCloseOnScroll } from "../../useCloseOnScroll.ts";
 import { px } from "../../px.ts";
 import { windowBox } from "../../../dom/zoom.ts";
-import { Icon, type IconName } from "../Icon/Icon.tsx";
+import { Icon } from "../Icon/Icon.tsx";
 import { menuOpened } from "../../openMenus.ts";
 
 export interface ContextMenuItem {
   label: string;
-  /** Before the label (the comment box's Mark as solved check). */
-  icon?: IconName;
   /** Nothing to do now (nothing copied to paste): shown dimmed, not picked. */
   disabled?: boolean;
   /**
@@ -20,6 +18,8 @@ export interface ContextMenuItem {
   checked?: boolean;
   /** Shown instead of the label (which still names it for screen readers): an element's swatch and description. */
   content?: ComponentChildren;
+  /** The first of another kind of items (the pages to go to, after the actions): a line before it. */
+  divided?: boolean;
   /** Tells items with the same label apart (two `div`s): the label by default. */
   key?: string;
   onSelect(): void;
@@ -37,7 +37,7 @@ interface ContextMenuProps {
   clear?: { top: number; bottom: number; gap: number };
   /** `x` is its center (a toolbar button's), not its left edge (the pointer). */
   centered?: boolean;
-  /** As wide as its items (the toolbar's one-item menus), without the minimum width a list of actions keeps. */
+  /** As wide as its items (the toolbar's menus: one item is the whole menu, several get a wrapper), without the minimum width a list of actions keeps. */
   hug?: boolean;
   /** Extra class names (the elements menu's max-width). */
   class?: string;
@@ -141,6 +141,7 @@ export function ContextMenu({ x, y, items, clear, centered, hug, class: classNam
       ref={ref}
       class={className ? `context-menu ${className}` : "context-menu"}
       data-hug={hug || undefined}
+      data-list={(hug && items.length > 1) || undefined}
       role="menu"
       tabIndex={-1}
       style={{ left: px(left), top: px(top) }}
@@ -149,22 +150,23 @@ export function ContextMenu({ x, y, items, clear, centered, hug, class: classNam
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((item, i) => (
-        <div
-          key={item.key ?? item.label}
-          class="context-item"
-          role={choices ? "menuitemradio" : "menuitem"}
-          aria-checked={choices ? !!item.checked : undefined}
-          aria-label={item.content ? item.label : undefined}
-          aria-disabled={item.disabled || undefined}
-          data-active={i === active || undefined}
-          onPointerMove={() => !item.disabled && setActive(i)}
-          onPointerLeave={() => setActive(-1)}
-          onClick={() => pick(i)}
-        >
-          {choices && <span class="context-check">{item.checked && <Icon name="check" />}</span>}
-          {item.icon && <Icon name={item.icon} />}
-          {item.content ?? item.label}
-        </div>
+        <Fragment key={item.key ?? item.label}>
+          {item.divided && <div class="context-divider" role="separator" />}
+          <div
+            class="context-item"
+            role={choices ? "menuitemradio" : "menuitem"}
+            aria-checked={choices ? !!item.checked : undefined}
+            aria-label={item.content ? item.label : undefined}
+            aria-disabled={item.disabled || undefined}
+            data-active={i === active || undefined}
+            onPointerMove={() => !item.disabled && setActive(i)}
+            onPointerLeave={() => setActive(-1)}
+            onClick={() => pick(i)}
+          >
+            {choices && <span class="context-check">{item.checked && <Icon name="check" />}</span>}
+            {item.content ?? item.label}
+          </div>
+        </Fragment>
       ))}
     </div>
   );

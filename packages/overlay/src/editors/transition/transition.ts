@@ -51,6 +51,7 @@ export const TRANSITION_PROPERTIES = [
   "box-shadow",
   "glass",
   "filter",
+  "clip-path",
   "width",
   "height",
 ] as const;
@@ -71,8 +72,8 @@ export function expandGlass(items: Item[]): Item[] {
 const sameTiming = (a: Item, b: Item) => a.duration === b.duration && a.easing === b.easing && a.delay === b.delay && a.behavior === b.behavior;
 
 /**
- * The transitions as the editor shows them: every glass setting, next to each other with the same timing, is
- * one glass (in any order); some of them alone stay as they are (custom).
+ * The transitions as the editor shows them: every setting of a group, next to each other with the same timing, is
+ * one (in any order); some of them alone stay as they are (custom).
  */
 export function collapseGlass(items: Item[]): Item[] {
   const out: Item[] = [];

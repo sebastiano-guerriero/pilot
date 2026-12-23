@@ -168,6 +168,11 @@
     animation: pop-in 0.2s ease-out 0.1s both;
   }
 
+  /* Comments to review, none of them on this page. */
+  .pill[data-elsewhere] {
+    background: var(--plt-color-yellow);
+  }
+
   /* Something's stuck on this button (see ToolbarProps.alerts): red, with a white "!". */
   .pill[data-alert] {
     background: var(--plt-color-red);

@@ -289,9 +289,29 @@ describe("Toolbar: right-click menus", () => {
     expect(tip(send())?.textContent).toContain("Rt. click to discard");
     rightClick(send());
     expect(items()).toEqual(["Discard changes"]);
+    expect(container.querySelector(".context-item svg")).toBeNull(); // no icon, as with several items
     act(() => (container.querySelector(".context-item") as HTMLElement).click());
     expect(onDiscard).toHaveBeenCalledTimes(1);
     expect(items()).toEqual([]);
+  });
+
+  it("with changes on other pages too: Discard on this page, or all, as the comments' menu", () => {
+    const onDiscard = vi.fn();
+    const some = { canSend: true, sendCount: 3, sendElsewhere: 2, discardCount: 3, discardElsewhere: 2, onDiscard } as Partial<typeof props>;
+    draw(some);
+    rightClick(send());
+    expect(items()).toEqual(["Discard on this page", "Discard all"]);
+    expect(container.querySelector(".context-item svg")).toBeNull();
+    act(() => (container.querySelector(".context-item") as HTMLElement).click());
+    expect(onDiscard).toHaveBeenCalledWith("page");
+    rightClick(send());
+    act(() => (container.querySelectorAll(".context-item")[1] as HTMLElement).click());
+    expect(onDiscard).toHaveBeenLastCalledWith("all");
+    // All of them on other pages: only all.
+    draw({ ...some, discardElsewhere: 3 } as Partial<typeof props>);
+    rightClick(send());
+    expect(items()).toEqual(["Discard all"]);
+    expect(container.querySelector(".context-item svg")).toBeNull();
   });
 
   it("Discard is off while Send has a warning: what's stuck first", () => {
@@ -310,9 +330,72 @@ describe("Toolbar: right-click menus", () => {
     expect(tip(comments())?.getAttribute("data-detail")).toBe(""); // a hint: on the title's line
     rightClick(comments());
     expect(items()).toEqual(["Mark all as solved"]);
-    expect(container.querySelector(".context-item svg")).not.toBeNull(); // the comment box's check
+    expect(container.querySelector(".context-item svg")).toBeNull(); // no icon, as Send's
     act(() => (container.querySelector(".context-item") as HTMLElement).click());
     expect(onSolveAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("other pages' comments: counted, said on a line of their own, solved apart, and gone to from the menu", () => {
+    const onSolveAll = vi.fn();
+    const onGoTo = vi.fn();
+    const elsewhere = [{ page: "/pricing", count: 2 }, { page: "/about", count: 1 }];
+    const pill = () => comments().querySelector(".pill") as HTMLElement;
+    draw({ attention: 1, elsewhere, onSolveAll, onGoTo } as Partial<typeof props>);
+    expect(pill().textContent).toBe("4");
+    expect(pill().hasAttribute("data-elsewhere")).toBe(false);
+    expect(tip(comments())?.textContent).toBe("1 comment on this page3 on other pages · Rt. click to see them");
+    rightClick(comments());
+    expect(items()).toEqual(["Solve all on this page", "Solve all", "Go to /pricing (2)", "Go to /about (1)"]);
+    // Several items: a wrapper around them, and no icons, so the labels line up.
+    expect(container.querySelector(".context-menu")?.hasAttribute("data-list")).toBe(true);
+    expect(container.querySelector(".context-item svg")).toBeNull();
+    // One line, between the actions and the pages.
+    const rows = [...(container.querySelector(".context-menu") as HTMLElement).children].map((e) => e.getAttribute("role"));
+    expect(rows).toEqual(["menuitem", "menuitem", "separator", "menuitem", "menuitem"]);
+    act(() => (container.querySelectorAll(".context-item")[1] as HTMLElement).click());
+    expect(onSolveAll).toHaveBeenCalledWith("all");
+  });
+
+  it("only on other pages: the pill is yellow, and a click shows where, never leaving the page", () => {
+    const onGoTo = vi.fn();
+    const onNextThread = vi.fn();
+    draw({ attention: 0, elsewhere: [{ page: "/pricing", count: 2 }], onSolveAll: () => {}, onGoTo, onNextThread } as Partial<typeof props>);
+    expect(comments().querySelector(".pill")?.hasAttribute("data-elsewhere")).toBe(true);
+    expect(tip(comments())?.textContent).toBe("No comments on this page2 on other pages · Click to see them");
+    act(() => comments().click());
+    expect(onNextThread).not.toHaveBeenCalled();
+    expect(onGoTo).not.toHaveBeenCalled();
+    expect(items()).toEqual(["Solve all", "Go to /pricing (2)"]);
+    act(() => (container.querySelectorAll(".context-item")[1] as HTMLElement).click());
+    expect(onGoTo).toHaveBeenCalledWith("/pricing");
+  });
+
+  it("the home page is called home, however its address says it", () => {
+    const onGoTo = vi.fn();
+    for (const page of ["/", "/index.html"]) {
+      draw({ attention: 0, elsewhere: [{ page, count: 1 }], onSolveAll: () => {}, onGoTo } as Partial<typeof props>);
+      rightClick(comments());
+      expect(items()).toEqual(["Solve all", "Go to home (1)"]);
+      act(() => (container.querySelectorAll(".context-item")[1] as HTMLElement).click());
+      expect(onGoTo).toHaveBeenLastCalledWith(page);
+    }
+  });
+
+  it("one comment on another page is said as one", () => {
+    draw({ attention: 0, elsewhere: [{ page: "/pricing", count: 1 }], onSolveAll: () => {} } as Partial<typeof props>);
+    expect(tip(comments())?.textContent).toBe("No comments on this page1 on another page · Click to see it");
+  });
+
+  it("Send says how many of its changes are on other pages", () => {
+    draw({ canSend: true, sendCount: 5, sendElsewhere: 3 } as Partial<typeof props>);
+    expect(tip(send())?.textContent).toBe("Send to agent5 changes, 3 on other pages");
+    draw({ canSend: true, sendCount: 1, sendElsewhere: 1 } as Partial<typeof props>);
+    expect(tip(send())?.textContent).toContain("1 change, on another page");
+    // Edited in the code too since (a sync): only how many.
+    draw({ canSend: true, sendCount: 5, sendElsewhere: 0, sendClashing: 2 } as Partial<typeof props>);
+    expect(tip(send())?.textContent).toBe("Send to agent5 changes, 2 also changed in the code");
+    draw({ canSend: true, sendCount: 1, sendElsewhere: 0, sendClashing: 1 } as Partial<typeof props>);
+    expect(tip(send())?.textContent).toBe("Send to agent1 change, also changed in the code");
   });
 
   it("from the keyboard too, Shift+F10 or the menu key", () => {

@@ -5,6 +5,7 @@ import { draftFor, keepDraft, resetDrafts } from "./drafts.ts";
 describe("comment drafts", () => {
   beforeEach(() => {
     sessionStorage.clear();
+  localStorage.clear();
     resetDrafts();
     document.body.innerHTML = `<article class="card">Desk lamp</article><article class="card">Office chair</article>`;
   });

@@ -61,6 +61,15 @@ describe("renderAnchored", () => {
     expect(pilotRules()).toEqual([]);
   });
 
+  it("a variable, over an !important value or one in the style attribute: it shows", () => {
+    style.textContent += "\n.box { padding: 4px !important; }";
+    renderAnchored([request("padding: var(--space, 20px);")], false);
+    expect(pilotRules().join("\n")).toContain("padding: var(--space, 20px) !important");
+    element.style.setProperty("margin", "36px");
+    renderAnchored([{ element, property: "margin", text: "margin: 20px;", id: 7 }], false);
+    expect(pilotRules().join("\n")).toMatch(/margin: 20px !important/);
+  });
+
   it("the project's value is !important (Tailwind's !pt-4): Pilot's is too, so the change shows", () => {
     style.textContent += "\n.box { margin: 4px !important; }";
     renderAnchored([{ element, property: "margin", text: "margin: 20px;", id: 7 }], false);

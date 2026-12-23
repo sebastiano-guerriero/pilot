@@ -571,6 +571,9 @@ export interface LookResult {
   error?: string;
 }
 
+/** A look's error when the designer went to another page of the site: what they have open isn't what the agent changed. */
+export const LOOK_AWAY = "The designer is on another page now.";
+
 /** A page's looks, checked (the pictures' paths are the hub's to add: attachmentAt). */
 export function lookResultsOf(value: unknown): LookResult[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -714,6 +717,8 @@ export function propsOf(value: unknown): PropSpec[] | undefined {
  */
 export interface ChangeResult {
   selector: string;
+  /** The page it's on, when that isn't the one the job was sent from: its edit's `page`. */
+  page?: string;
   property: string;
   expected: string;
   outcome: "landed" | "differs" | "unchecked";

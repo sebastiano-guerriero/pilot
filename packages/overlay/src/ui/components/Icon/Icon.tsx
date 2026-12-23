@@ -584,17 +584,6 @@ export const ICONS = {
     size: 8,
     body: <path d="M1 4.8203L2.59198 7L7 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />,
   },
-  // Discard changes, in Send's right-click menu: an × beside `solved`'s check, at its size and stroke (8px, 1.5).
-  // Drawn here, not the owner's: 1.5 in from each side, so it reads as large as the check (wider at its ends).
-  "xmark-small": {
-    size: 8,
-    body: (
-      <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-        <line x1="1.5" y1="1.5" x2="6.5" y2="6.5" />
-        <line x1="6.5" y1="1.5" x2="1.5" y2="6.5" />
-      </g>
-    ),
-  },
   // The dialog's drag strip: three dots in a row (10×2).
   grip: {
     size: [10, 2],

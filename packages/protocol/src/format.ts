@@ -41,13 +41,19 @@ export interface PromptOptions {
    * whole list. Edits only; a fresh session always gets them in full.
    */
   guidelinesKnown?: boolean;
+  /**
+   * The run resumes the session that did the element's (or the thread's) last comment. A thread that closed by itself
+   * shows no earlier messages, so the prompt says this one follows: "a bit more" read as a comment of its own (Cursor
+   * asked "of what?", 2026-12-23).
+   */
+  resumed?: boolean;
 }
 
 export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}): string {
   if (changeSet.request?.kind === "responsive") return formatResponsive(changeSet, changeSet.request);
   if (changeSet.request?.kind === "break-and-fix") return formatBreakFix(changeSet, changeSet.request);
   if (changeSet.request?.kind === "accessible") return formatAccessible(changeSet, changeSet.request);
-  if (changeSet.request?.kind === "comment") return formatComment(changeSet, changeSet.request);
+  if (changeSet.request?.kind === "comment") return formatComment(changeSet, changeSet.request, options);
   if (changeSet.request?.kind === "props") return formatProps(changeSet, changeSet.request);
   if (changeSet.request?.kind === "variants") return formatVariants(changeSet, changeSet.request);
   if (changeSet.request?.kind === "name") return formatName(changeSet, changeSet.request);
@@ -74,10 +80,16 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
   });
   // Only when some are (an element removed since, or one hidden now): the designer doesn't need to hear about a change
   // whose element is gone (the owner's call, 2026-12-18), and Pilot can't tell gone from hidden, so the code decides.
-  if (edits.some((e) => e.absent))
+  if (edits.some((e) => e.absent && !e.page))
     lines.push(
       "",
       `Elements marked ${ABSENT} were removed since, or aren't shown now (a closed dialog, another view). Apply their changes if you find their code; if it's gone, skip them without mentioning them.`,
+    );
+  // Changed on another page of the site, then sent from this one: the designer can't see they didn't land, so it's said.
+  if (edits.some((e) => e.page))
+    lines.push(
+      "",
+      "Elements marked *(changed on …)* are on that page of the site, not the one above: find their code there. If you can't find one's, say which in your notes.",
     );
   lines.push(...fileTokenLines(changeSet.fileTokens));
   lines.push(...glassLines(edits));
@@ -262,7 +274,10 @@ function sharedCode(): string {
  * designer's answer, which comes back as their next comment in the thread.
  */
 export const UNCLEAR_ASK =
-  '**Unclear, or already done:** if the comment could mean more than one thing ("make this square": square corners, or a 1:1 shape?), or the element already seems to be what it asks, don\'t search for what the designer meant and don\'t guess: leave that part, and ask them in your notes, in one short sentence naming the options ("Square corners, or a 1:1 shape?"). Their answer comes back as their next comment in this thread. (Your notes, not the `pilot` block: that one is for the shared-code question below.) What they meant is in the comment, the elements above and the code, nowhere else: not in git history, other agent sessions or the web.';
+  '**Unclear, or already done:** if the comment could mean more than one thing ("make this square": square corners, or a 1:1 shape?), or the element already seems to be what it asks, don\'t search for what the designer meant and don\'t guess: leave that part, and ask them in your notes, in one short sentence naming the options ("Square corners, or a 1:1 shape?"). Their answer comes back as their next comment in this thread. (Your notes, not the `pilot` block: that one is for the shared-code question below.) What they meant is in this conversation and the code, nowhere else: not in git history, other agent sessions or the web.';
+
+/** A comment that goes on from the last one, in the same session (PromptOptions.resumed). */
+export const RESUMED = "It follows what you just did in this conversation: \"a bit more\" is more of that change.";
 
 /**
  * A comment and the edits sent with it disagree on a property: the comment
@@ -753,7 +768,7 @@ function formatResponsive(changeSet: ChangeSet, request: ResponsiveRequest): str
  * Simple, specific asks are done right away; open-ended ones are advanced
  * tasks (the stronger model). The agent's notes are its reply in the thread.
  */
-function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
+function formatComment(changeSet: ChangeSet, request: CommentRequest, options: PromptOptions): string {
   const { page, edits } = changeSet;
   const { thread, breakpoints } = request;
   const several = requestTargets(request).length;
@@ -786,6 +801,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
           : !latest?.text.trim() && !latest?.attachments?.length && edits.length
             ? ["The designer sent the edits below, with no words: apply them."]
             : [...commentLines(latest), ...(latest?.pseudo ? ["", `The designer had the element's \`::${latest.pseudo}\` selected when writing it: that's most likely what it's about.`] : []), ...(latest?.version ? ["", `The edits below are your version **${latest.version}**, which the designer picked.`] : [])]),
+    ...(options.resumed ? ["", RESUMED] : []),
   ];
   // A skill the designer picked from the `/` list: theirs, installed for their agent; the agent runs it as it would in its chat.
   if (latest?.skill) {
@@ -1053,8 +1069,15 @@ const ABSENT = "*(not on the page when sent)*";
 
 function formatEdit(edit: ElementEdit, n: number): string[] {
   const { target, changes, texts, attributes } = edit;
-  const out = [`## ${n}. \`${target.path}\`${edit.absent ? ` ${ABSENT}` : ""}`, "", ...targetLines(target)];
+  const mark = edit.page ? ` *(changed on \`${edit.page}\`)*` : edit.absent ? ` ${ABSENT}` : "";
+  const out = [`## ${n}. \`${target.path}\`${mark}`, "", ...targetLines(target)];
   if (texts?.length) out.push("", "Text (from → to):", "", ...texts.map((t) => `- ${JSON.stringify(t.from)} → ${JSON.stringify(t.to)}`));
+  const cut = texts?.find((t) => t.now !== undefined);
+  if (cut)
+    out.push(
+      "",
+      `- The code changed since the designer typed this: the element now says ${JSON.stringify(cut.now)}, with other elements inside. Write the designer's words, keeping what was added (a \`<b>\`, a link) only around words that are still there. Say in your notes what you kept or dropped.`,
+    );
   if (attributes?.length) out.push("", ...attributeLines(attributes));
   if (!changes.length) return out;
   // The State column only when a change has one, so most prompts stay as they were.
@@ -1071,7 +1094,7 @@ function formatEdit(edit: ElementEdit, n: number): string[] {
     out.push(`| ${cells.join(" | ")} |`);
   }
   const notes = changes.flatMap((c) =>
-    [c.removed && removalNote(c), mediaNote(c), conditionNote(c), importantNote(c), equivalentsNote(c)].filter((n): n is string => !!n),
+    [c.removed && removalNote(c), mediaNote(c), conditionNote(c), ...staleNotes(c), importantNote(c), equivalentsNote(c)].filter((n): n is string => !!n),
   );
   if (notes.length) out.push("", ...notes.map((n) => `- ${n}`));
   return out;
@@ -1139,12 +1162,16 @@ function mediaNote(c: StyleChange): string | null {
 function conditionNote(c: StyleChange): string | null {
   const when = c.condition;
   if (!when) return null;
+  if (c.stale?.condition === "gone")
+    return `\`${c.property}\` is only for when \`${when.selector}\`, and nothing on the page is that anymore: the code changed since the designer made this. If what it's about is there under another name, write it for that; else leave this change out. Say which in your notes.`;
   const css = [when.media && `@media ${when.media}`, when.container && `@container ${when.container}`, when.selector && `\`${when.selector}\``].filter(Boolean).join(" and ");
   const container = when.container ? " A container query is about the element's nearest container (an ancestor with `container-type`): make the one meant a container if it isn't one yet." : "";
   // The designer's words: Pilot doesn't read them (the owner's call, 2026-11-28); the agent does, and names it back.
   if (!css)
     return `\`${c.property}\` is only for when ${JSON.stringify(when.words)} (the designer's words): work out what on the page marks that (a class, an attribute, a parent's or a sibling's state, what it contains, a media or container query), and write the change for it the project's way, the element's other styles as they are. If you can't tell what the words mean, ask the designer (a question, your best readings as its choices) rather than guess.`;
   const read = when.selector ? `${css}, \`&\` being this element` : `\`${css}\``;
+  if (c.stale?.condition === "unused")
+    return `\`${c.property}\` is only for when ${read}: the project had this condition on the element (${JSON.stringify(when.words)}) when the designer made this, and the code has dropped it since. Write it again for this change only, the project's way.`;
   // A condition the project already has (found in its CSS): its rule changes, no other is added.
   if (when.project)
     return `\`${c.property}\` is only for when ${read}: a condition the project already has (${JSON.stringify(when.words)}). Change that rule's value (its source above, when there's one), or add the property to it, the project's way; don't add another rule for it.`;
@@ -1153,6 +1180,20 @@ function conditionNote(c: StyleChange): string | null {
     return `\`${c.property}\` is only for when ${read}: a condition the project already uses on another element (\`${when.usedOn}\`). Write this element's change under it the same way (the same variant or selector), the element's other styles as they are.${container}`;
   // CSS the designer typed as such: exact.
   return `\`${c.property}\` is only for when ${read} (the designer wrote it as CSS): write it the project's way, the element's other styles as they are.${container}`;
+}
+
+/** What the code took away from under the change since the designer made it (StyleChange.stale); the condition's is conditionNote's. */
+function staleNotes({ property, to, stale }: StyleChange): string[] {
+  const notes: string[] = [];
+  if (stale?.layout)
+    notes.push(
+      `\`${property}\` had ${stale.layout.was} when the designer set it, and the code has ${stale.layout.now} now, where it does nothing. Don't write it as it is, and don't bring the old layout back. If something in the new layout does the same job (a margin between the children, for a gap), give that the value; else leave this change out. Say which in your notes.`,
+    );
+  for (const [name, value] of Object.entries(stale?.tokens ?? {}))
+    notes.push(
+      `\`${name}\` was \`${value}\` when the designer picked it, and the page doesn't define it now. Use it if the project still has it, or what it's called now; else write ${to === `var(${name})` ? "that value" : "its value in its place"}, and say so in your notes.`,
+    );
+  return notes;
 }
 
 /**

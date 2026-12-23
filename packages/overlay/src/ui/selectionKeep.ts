@@ -6,7 +6,7 @@ import type { Tool } from "./components/Toolbar/Toolbar.tsx";
  * full page reload after its edit): the tool and the selected elements (as
  * targets, found again with findTarget). The comment being written comes
  * back with its element (drafts.ts).
- * Per tab (sessionStorage), like the history; storage can throw (privacy
+ * Per tab (sessionStorage), unlike the history; storage can throw (privacy
  * modes): then nothing is kept, and a reload starts with nothing open.
  */
 export interface KeptSelection {

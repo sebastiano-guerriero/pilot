@@ -7,6 +7,7 @@ import { persistentHistory, resolveTarget } from "./persist.ts";
 let card: HTMLElement;
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   card = document.createElement("div");
   card.id = "card";
   document.body.append(card);

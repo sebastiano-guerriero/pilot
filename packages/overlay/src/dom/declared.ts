@@ -593,7 +593,7 @@ function compare(a: number[], b: number[]): number {
 let cache: Map<Element, Map<string, MatchedRule[]>> | null = null;
 
 export function matchedRules(element: Element, filter?: StateFilter, options: { base?: boolean; anyMedia?: boolean } = {}): MatchedRule[] {
-  const signature = `${signatureOf(element)}|${filter ? `${filter.mode}:${filter.states.join(",")}` : ""}|${options.base ? "base" : ""}|${options.anyMedia ? "any" : ""}`;
+  const signature = `${cssStamp(element)}|${filter ? `${filter.mode}:${filter.states.join(",")}` : ""}|${options.base ? "base" : ""}|${options.anyMedia ? "any" : ""}`;
   if (!cache) {
     cache = new Map();
     queueMicrotask(() => {
@@ -613,7 +613,8 @@ export function matchedRules(element: Element, filter?: StateFilter, options: { 
 const sheetIds = new WeakMap<CSSStyleSheet, number>();
 let nextSheetId = 0;
 
-function signatureOf(element: Element): string {
+/** What tells whether the page's CSS for `element` may have changed: its classes, and the page's stylesheets (matchedRules). */
+export function cssStamp(element: Element): string {
   const parts = [element.className, element.id];
   for (const sheet of sheetsOf(element)) {
     let id = sheetIds.get(sheet);
@@ -704,7 +705,7 @@ const conditionalCache = new WeakMap<Element, { signature: string; found: FoundC
  * them; named the way Tailwind writes it when the element's class says so (`group-hover/hero`), else by its CSS.
  */
 export function conditionalRules(element: Element): FoundCondition[] {
-  const signature = signatureOf(element);
+  const signature = cssStamp(element);
   const cached = conditionalCache.get(element);
   if (cached?.signature === signature) return cached.found;
   const walk: Walk = {
@@ -754,7 +755,7 @@ const nearbyCache = new WeakMap<Element, { signature: string; found: NearbyCondi
  * The nearest NEARBY_MAX.
  */
 export function nearbyConditions(element: Element): NearbyCondition[] {
-  const signature = signatureOf(element);
+  const signature = cssStamp(element);
   const cached = nearbyCache.get(element);
   if (cached?.signature === signature) return cached.found;
   const nearby = new Map<string, NearbyCondition>();

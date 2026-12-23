@@ -83,9 +83,10 @@ describe("checking a done job", () => {
     expect(el.style.paddingTop).toBe("20px");
   });
 
-  it("landed when the page's CSS now gives the same value, however it's written", () => {
+  it("landed when the page's CSS now gives the same value, however it's written", async () => {
     history.apply(el, "padding-top", "20px");
     history.send("j1");
+    await Promise.resolve(); // declared values are cached for the task
     pageCss(".card { padding-top: 1.25rem; border-radius: 4px; }"); // the agent's edit: 1.25rem = 20px
     expect(checkJob(history, "j1").results[0]?.outcome).toBe("landed");
   });
@@ -183,6 +184,7 @@ describe("checking a done job", () => {
     vi.useFakeTimers();
     history.apply(el, "padding-top", "20px");
     history.send("j1");
+    await Promise.resolve(); // declared values are cached for the task
     pageCss(".card { padding-top: 20px; }");
     const results: string[] = [];
     watchJob(history, "j1", (r) => results.push(...r.map((x) => x.outcome)));

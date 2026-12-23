@@ -46,6 +46,8 @@ export interface TextRule {
   element: Element;
   run: number;
   text: string;
+  /** How many elements were among its words when it was edited: with another number, the run isn't the words the designer saw, and the page's show (they mixed: "Plan your monthweek together", 2026-12-23). */
+  parts?: number;
 }
 
 /** Where EditHistory shows its text changes. Given every text change in effect, each time. */
@@ -109,7 +111,7 @@ export function normalizeText(text: string): string {
 /** The page's own text of each text node Pilot writes into. */
 const originals = new WeakMap<Text, string>();
 /** The elements Pilot shows text on now: per run, its text nodes and the text shown. */
-const shown = new Map<Element, Map<number, { nodes: Text[]; text: string }>>();
+const shown = new Map<Element, Map<number, { nodes: Text[]; text: string; parts?: number }>>();
 /** Elements text is being edited in: what happens in them is the designer typing, not the page. */
 const held = new Set<Element>();
 
@@ -145,12 +147,16 @@ function handle(records: MutationRecord[]): void {
     touched.add(element);
   }
   for (const element of touched) {
-    for (const [run, entry] of shown.get(element) ?? []) show(element, run, entry.text);
+    for (const [run, entry] of [...(shown.get(element) ?? [])]) show(element, run, entry.text, entry.parts);
   }
 }
 
-function show(element: Element, run: number, text: string): void {
-  const runs = shown.get(element) ?? new Map<number, { nodes: Text[]; text: string }>();
+function show(element: Element, run: number, text: string, parts?: number): void {
+  if (parts !== undefined && element.children.length !== parts) {
+    restore(element, run);
+    return;
+  }
+  const runs = shown.get(element) ?? new Map<number, { nodes: Text[]; text: string; parts?: number }>();
   shown.set(element, runs);
   let entry = runs.get(run);
   const nodes = textRuns(element)[run];
@@ -174,6 +180,7 @@ function show(element: Element, run: number, text: string): void {
     runs.set(run, entry);
   }
   entry.text = text;
+  entry.parts = parts;
   const [first, ...rest] = entry.nodes;
   if (first && first.data !== text) first.data = text;
   for (const node of rest) if (node.data !== "") node.data = "";
@@ -202,11 +209,11 @@ function observeShown(): void {
 export const domTextPreview: TextPreview = {
   render(rules) {
     flush();
-    const wanted = new Map<Element, Map<number, string>>();
-    for (const { element, run, text } of rules) {
+    const wanted = new Map<Element, Map<number, { text: string; parts?: number }>>();
+    for (const { element, run, text, parts } of rules) {
       if (!element.isConnected) continue;
       if (!wanted.has(element)) wanted.set(element, new Map());
-      wanted.get(element)?.set(run, text);
+      wanted.get(element)?.set(run, { text, parts });
     }
     quiet(() => {
       for (const [element, runs] of [...shown]) {
@@ -214,11 +221,11 @@ export const domTextPreview: TextPreview = {
         for (const run of [...runs.keys()]) if (!wanted.get(element)?.has(run)) restore(element, run);
       }
       for (const [element, runs] of wanted) {
-        for (const [run, text] of runs) {
+        for (const [run, { text, parts }] of runs) {
           if (held.has(element)) {
             const entry = shown.get(element)?.get(run);
             if (entry) entry.text = text; // shown once the edit is over
-          } else show(element, run, text);
+          } else show(element, run, text, parts);
         }
       }
     });
@@ -239,7 +246,7 @@ export const domTextPreview: TextPreview = {
 export function pageTextContent(element: Element): string {
   flush();
   let text = "";
-  // a glass's layer left out: the glass script's copy of what's behind, not the element's text
+  // a glass's layer left out: the glass script's copy of what's behind, not the element's text (a blur's hold none)
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && (node as Element).hasAttribute(GLASS_OWN) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });

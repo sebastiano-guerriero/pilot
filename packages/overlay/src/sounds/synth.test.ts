@@ -58,6 +58,7 @@ afterEach(() => {
   FakeContext.last = null;
   window.AudioContext = original;
   sessionStorage.clear();
+  localStorage.clear();
   delete (navigator as { getAutoplayPolicy?: unknown }).getAutoplayPolicy;
 });
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
-import { describeElement, domPath, elementContext, findTarget, shortName, structuralSelector, uniqueSelector } from "./target.ts";
+import { describeElement, domPath, elementContext, findTarget, follow, shortName, structuralSelector, uniqueSelector } from "./target.ts";
 
 const $ = (s: string) => document.querySelector(s) as Element;
 
@@ -156,3 +156,134 @@ describe("finding a saved element again", () => {
   });
 });
 
+describe("finding it again when the code changed around it", () => {
+  const card = (title: string) => `<article class="card"><h2>${title}</h2><button class="buy">Buy</button></article>`;
+  const page = (cards: string[], title = "Shop") => (document.body.innerHTML = `<main><h1 class="title">${title}</h1><div class="grid">${cards.map(card).join("")}</div></main>`);
+  const all = (s: string) => [...document.querySelectorAll(s)];
+
+  it("a card added before it, or two swapped: the card it was, and the button inside it, whose words every card's has", () => {
+    for (const now of [["New", "Lamp", "Chair", "Desk"], ["Chair", "Lamp", "Desk"], ["Lamp", "Desk"]]) {
+      page(["Lamp", "Chair", "Desk"]);
+      const [target, buy] = [all("article")[0], all(".buy")[0]].map((e) => describeElement(e as Element)) as [never, never];
+      page(now);
+      expect(findTarget(target)).toBe(all("article")[now.indexOf("Lamp")]);
+      expect(findTarget(buy)).toBe(all(".buy")[now.indexOf("Lamp")]);
+    }
+  });
+
+  it("its card removed: none, not the one that took its place", () => {
+    page(["Lamp", "Chair", "Desk"]);
+    const [target, buy] = [all("article")[0], all(".buy")[0]].map((e) => describeElement(e as Element)) as [never, never];
+    page(["Chair", "Desk"]);
+    expect(findTarget(target)).toBeNull();
+    expect(findTarget(buy)).toBeNull();
+  });
+
+  it("its words changed: it, where it is; the page's one title, with more added too", () => {
+    page(["Lamp", "Chair"]);
+    const [target, title] = [all("article")[0], all("h1")[0]].map((e) => describeElement(e as Element)) as [never, never];
+    page(["Floor lamp", "Chair"], "The shop");
+    expect(findTarget(target)).toBe(all("article")[0]);
+    page(["Lamp"], "The shop");
+    (all("main")[0] as Element).insertAdjacentHTML("afterbegin", "<div>Sale</div>");
+    expect(findTarget(title)).toBe(all("h1")[0]);
+  });
+
+  it("given another tag, or wrapped: it, with its classes or in its old parent; not a twin of a removed one", () => {
+    const html = (title: (t: string) => string, extra = "") =>
+      (document.body.innerHTML = `<main><div class="grid">${["Lamp", "Chair"].map((t) => `<article class="card">${title(t)}<p>Text</p></article>`).join("")}</div>${extra}</main>`);
+    const found = (target: ReturnType<typeof describeElement>) => findTarget(target)?.outerHTML;
+    html((t) => `<h2 class="t">${t}</h2>`);
+    const target = describeElement(all("h2")[0] as Element);
+    html((t) => `<h3 class="t">${t}</h3>`);
+    expect(found(target)).toBe('<h3 class="t">Lamp</h3>');
+    html((t) => `<div class="row"><h2 class="t">${t}</h2></div>`);
+    expect(found(target)).toBe('<h2 class="t">Lamp</h2>');
+    // Its card removed, another part of the page has the same words: not it.
+    document.body.innerHTML = `<main><div class="grid"><article class="card"><h2 class="t">Chair</h2><p>Text</p></article></div><h2 class="t">Lamp</h2></main>`;
+    expect(found(target)).toBeUndefined();
+    html((t) => `<h2>${t}</h2>`);
+    const plain = describeElement(all("h2")[1] as Element);
+    html((t) => `<h4>${t}</h4>`);
+    expect(found(plain)).toBe("<h4>Chair</h4>");
+    // One just like it elsewhere (a carousel's copy): when it goes, its edit doesn't move there.
+    const twin = '<section><article class="card"><h2 class="t">Lamp</h2><p>Text</p></article></section>';
+    html((t) => `<h2 class="t">${t}</h2>`, twin);
+    const twinned = describeElement(all("h2")[0] as Element);
+    document.body.innerHTML = `<main><div class="grid"></div>${twin}</main>`;
+    expect(found(twinned)).toBeUndefined();
+  });
+
+  it("images alike: told apart by what they show", () => {
+    const show = (srcs: string[]) => (document.body.innerHTML = `<div>${srcs.map((s) => `<img class="shot" src="/shots/${s}.png" alt="">`).join("")}</div>`);
+    show(["one", "two"]);
+    const target = describeElement(all("img")[0] as Element);
+    show(["new", "one", "two"]);
+    expect(findTarget(target)).toBe(all("img")[1]);
+  });
+
+  it("the page writing another card into its element (a list with no keys): followed; its words changing alone: still it", () => {
+    page(["Lamp", "Chair"]);
+    const [lamp, chair] = all("article") as [Element, Element];
+    const target = describeElement(lamp);
+    const title = (e: Element, t: string) => ((e.querySelector("h2") as Element).textContent = t);
+    expect(follow(target, lamp)).toBe(lamp);
+    // Words that change by themselves (a timer), then a card added elsewhere: still it.
+    title(lamp, "Lamp, 2 left");
+    expect(follow(target, lamp)).toBe(lamp);
+    document.querySelector(".grid")?.insertAdjacentHTML("beforeend", card("Desk"));
+    expect(follow(target, lamp)).toBe(lamp);
+    // One added first, each element rewritten.
+    document.querySelector(".grid")?.insertAdjacentHTML("beforeend", card("Desk"));
+    title(lamp, "New");
+    title(chair, "Lamp, 2 left");
+    title(all("article")[2] as Element, "Chair");
+    expect(follow(target, lamp)).toBe(chair);
+  });
+
+  it("with an agent of Pilot's on it: still it, whatever it writes there, unless it's clearly another now (a sync meanwhile)", () => {
+    const start = () => {
+      page(["Lamp", "Chair", "Desk"]);
+      const [lamp] = all("article") as [Element];
+      const target = describeElement(lamp);
+      expect(follow(target, lamp, true)).toBe(lamp);
+      return { lamp, target };
+    };
+    const write = (titles: string[]) => {
+      const grid = document.querySelector(".grid") as Element;
+      while (grid.children.length < titles.length) grid.insertAdjacentHTML("beforeend", card(""));
+      while (grid.children.length > titles.length) grid.lastElementChild?.remove();
+      titles.forEach((t, i) => ((all("article h2")[i] as Element).textContent = t));
+    };
+    // The agent's: new words, and a card more.
+    let { lamp, target } = start();
+    write(["Floor lamp", "Chair", "Desk", "Rug"]);
+    expect(follow(target, lamp, true)).toBe(lamp);
+    // One added first; its own removed.
+    ({ lamp, target } = start());
+    write(["New", "Lamp", "Chair", "Desk"]);
+    expect(follow(target, lamp, true)).toBe(all("article")[1]);
+    ({ lamp, target } = start());
+    write(["Chair", "Desk"]);
+    expect(follow(target, lamp, true)).toBeNull();
+  });
+});
+
+describe("findTarget on another page", () => {
+  const go = (path: string, html: string) => {
+    window.history.pushState(null, "", path);
+    document.body.innerHTML = html;
+  };
+  it("finds nothing, whatever the selector matches there", () => {
+    const page = (title: string) => `<header><a class="logo">Acme</a></header><main><h1>${title}</h1></main>`;
+    go("/pricing", page("Pricing"));
+    const [h1, logo] = ["h1", ".logo"].map((s) => describeElement($(s))) as [never, never];
+    go("/about", page("About"));
+    expect(findTarget(h1)).toBeNull();
+    expect(findTarget(logo)).toBeNull();
+    // The same page, however its address is written.
+    go("/pricing/index.html", page("Pricing"));
+    expect(findTarget(h1)).toBe($("h1"));
+    go("/", "");
+  });
+});

@@ -20,6 +20,15 @@ export interface ElementTarget {
    * see the overlay's findTarget.
    */
   at?: string;
+  /**
+   * What tells it from the others like it, when the page changes around it (a card added before it, two swapped): how
+   * many elements with its tag are beside it and each of its parents (`counts`, along `at`: its place holds while they
+   * do), and the text of the copy it's in (`unit`: the card, `up` levels above it), as every card's button says "Buy".
+   * `twin`: another on the page is just like it, words included. For Pilot to find it again; the prompt doesn't have it.
+   */
+  place?: { counts: string; unit?: { up: number; text: string }; twin?: true };
+  /** The page it was on (the address's path), for Pilot to look for it there only: another page's `main > h1` isn't it. Absent: described before pages were kept. */
+  page?: string;
   /** Human-readable DOM path, e.g. `main > section.hero > h1`. */
   path: string;
   tag: string;
@@ -154,6 +163,8 @@ export interface StyleChange {
    * only while it holds, besides its widths and states. Absent: none.
    */
   condition?: StyleCondition;
+  /** What the code took away from under it since it was made. */
+  stale?: StaleChange;
   /**
    * What already gives `to` on the page now: its tokens (`var(--space-md)`)
    * and its single-purpose classes (`.padding-md`), compared as the browser
@@ -269,6 +280,21 @@ export interface TextChange {
   from: string;
   /** The text the designer typed. */
   to: string;
+  /** The code cut the text up since (`Plan the <b>week</b>`): the element's whole text now. `from` is as it was when edited. */
+  now?: string;
+}
+
+/**
+ * What a change relied on when the designer made it, gone from the code since (a sync, another branch): written as it
+ * is, it would do nothing.
+ */
+export interface StaleChange {
+  /** The layout its property needs (`gap`: `display: grid`), and what's there instead. */
+  layout?: { was: string; now: string };
+  /** Its condition: nothing on the page is what it's about anymore (`gone`), or the project's CSS no longer has it for this element (`unused`). */
+  condition?: "gone" | "unused";
+  /** Tokens it uses that the page no longer defines, with what they came to. */
+  tokens?: Record<string, string>;
 }
 
 /**
@@ -297,6 +323,12 @@ export interface ElementEdit {
    * `target` is as it was when changed. The agent applies the changes if it finds its code, else skips them quietly.
    */
   absent?: true;
+  /**
+   * The path of the page it was changed on (`/pricing`), when sent from another one (then `absent` too): the change
+   * set's `page` is where Send was pressed. Its code is looked for as that page's, and the agent says when it can't
+   * find it: the designer isn't there to see it didn't land.
+   */
+  page?: string;
 }
 
 /**
