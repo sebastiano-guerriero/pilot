@@ -37,16 +37,19 @@ const HOST = "data-glass";
 /**
  * The live page's glass put into a copy of it (`doc`, a look's frame: dom/look.ts), which has none: the copy leaves
  * the script's nodes out (pageCopy), and runs no scripts. Each glass's layer (its copy of what's behind, bent by its
- * filter), the script's stylesheet and filters, moved over as nodes, never as HTML (see pageCopy). Each glass is found
+ * filter), the script's stylesheets and filters, moved over as nodes, never as HTML (see pageCopy). Each glass is found
  * in the copy by its number. What it shows is what's behind it on the live page: its copy is laid out as there, inside
- * the glass, whatever the copy's width.
+ * the glass, whatever the copy's width. The script's sheet that's first in the page's head (marked `first`) goes first
+ * here too: it has a glass hold its layer, in a CSS layer that loses to the page's only declared before them.
  */
 export function copyGlass(doc: Document, source: Document = document): void {
   const own = `[${GLASS_OWN}]`;
   for (const node of source.querySelectorAll(own)) {
     const parent = node.parentElement;
-    if (parent === source.head) doc.head.append(doc.importNode(node, true));
-    else if (parent === source.body) doc.body.append(doc.importNode(node, true));
+    if (parent === source.head) {
+      if (node.getAttribute(GLASS_OWN) === "first") doc.head.prepend(doc.importNode(node, true));
+      else doc.head.append(doc.importNode(node, true));
+    } else if (parent === source.body) doc.body.append(doc.importNode(node, true));
   }
   for (const host of source.querySelectorAll(`[${HOST}]`)) {
     if (host.closest(own)) continue;

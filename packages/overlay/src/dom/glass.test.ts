@@ -22,4 +22,19 @@ describe("copyGlass: the live page's glass, put into a copy of the page that has
     // The page keeps its own.
     expect(live.querySelectorAll("[data-glass-own]").length).toBe(5);
   });
+
+  it("the script's sheet that's first in the page's head goes first in the copy's: its CSS layer before the page's", () => {
+    const live = document.implementation.createHTMLDocument("Page");
+    const sheet = (own: string) => {
+      const style = live.createElement("style");
+      style.setAttribute("data-glass-own", own);
+      return style;
+    };
+    live.head.prepend(sheet("first"));
+    live.head.append(sheet(""));
+    const copy = document.implementation.createHTMLDocument("Copy");
+    copy.head.innerHTML = "<style>@layer utilities { .sticky { position: sticky; } }</style>";
+    copyGlass(copy, live);
+    expect([...copy.head.querySelectorAll("style")].map((el) => el.getAttribute("data-glass-own"))).toEqual(["first", null, ""]);
+  });
 });

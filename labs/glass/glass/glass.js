@@ -69,8 +69,47 @@
     }
   }
 
+  // The glass's layers are placed from the element, so it has to hold them, and its position is never touched: `position:
+  // relative` on one with none could win over the page's (a sticky header stopped sticking, a dialog left its place).
+  // `will-change: position` holds them just the same and moves nothing, not even what's fixed inside (a transform or
+  // containment would). In a CSS layer declared before the page's (its sheet goes first in the head), so a page's own
+  // `will-change` is kept. Where that one holds nothing (`auto`, `opacity`: animation libraries write them) and the
+  // element has no position, it's marked `HELD` (hold) and ours wins.
+  const HELD = 'data-glass-held';
+  const HOLDS = /(^|[\s,])(position|transform|translate|rotate|scale|perspective|filter)\b/;
+  /** A browser that doesn't know it: `relative`, never for dialogs and popovers (the browser's own position loses to it). */
+  const PLACED = 'popover' in HTMLElement.prototype ? 'dialog, [popover]' : 'dialog';
+  let holdsByWillChange = true;
+
+  /** Whether `will-change: position` holds what's placed in an element, here. */
+  function tryWillChange() {
+    const box = document.createElement('div');
+    box.setAttribute(OWN, '');
+    box.style.cssText = 'all:initial;display:block;visibility:hidden;width:9px;height:0;will-change:position';
+    const inside = document.createElement('div');
+    inside.setAttribute(OWN, '');
+    inside.style.cssText = 'all:initial;display:block;position:absolute;left:0;right:0';
+    box.append(inside);
+    document.body.append(box);
+    // no width at all: the page isn't shown, nothing to tell by
+    holdsByWillChange = box.offsetWidth === 0 || inside.offsetWidth === box.offsetWidth;
+    box.remove();
+  }
+
+  /** Marks an element whose own `will-change` would let the layers out. */
+  function hold(element) {
+    if (!holdsByWillChange || element.hasAttribute(HELD)) return;
+    const style = getComputedStyle(element);
+    if (style.position === 'static' && !HOLDS.test(style.willChange)) element.setAttribute(HELD, '');
+  }
+
+  const hostCSS = () =>
+    holdsByWillChange
+      ? `@layer usepilot-glass { :where([${HOST}]) { will-change: position; } [${HELD}] { will-change: position !important; } }`
+      : `@layer usepilot-glass { :where([${HOST}]:not(${PLACED})) { position: relative; } }`;
+
   const BASE_CSS = `
-:where([${HOST}]) { position: relative; isolation: isolate; }
+:where([${HOST}]) { isolation: isolate; }
 .glass-layer, .glass-tint { position: absolute; inset: 0; z-index: -1; border-radius: inherit; corner-shape: inherit; pointer-events: none; }
 /* The window reaches past the glass, and a glass near the edge of a box that scrolls made it scroll sideways.
    Layout containment has what reaches out count as drawn, not as content to scroll to (Chrome, Safari), and
@@ -604,7 +643,9 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     if (!root.isConnected || root.closest(`[${OWN}]`)) return;
     const look = (element) => {
       const style = getComputedStyle(element);
-      if (style.position === 'static') positionedMap.delete(element);
+      // one with no position that's isolated (a glass) stacks as a positioned one does, at 0: its z-index does nothing
+      if (style.position === 'static' && style.isolation === 'isolate') positionedMap.set(element, 0);
+      else if (style.position === 'static') positionedMap.delete(element);
       else positionedMap.set(element, style.zIndex === 'auto' ? 'auto' : Number(style.zIndex) || 0);
     };
     if (root !== document.body) look(root);
@@ -666,7 +707,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   /**
    * What in `source` paints over `glass`, as CSS stacks them (in one stacking context, the usual case): a
    * positioned element with a higher z-index than the glass's (its own, or its outermost positioned
-   * ancestor's with one; the glass is positioned, by the script), or the same and later in the page. What's
+   * ancestor's with one; the glass stacks as positioned: it's isolated), or the same and later in the page. What's
    * inside a stacking context under the glass is under it too, whatever its own z-index. Not the glass's
    * ancestors, nor what's in it.
    */
@@ -1513,6 +1554,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       this.live?.remove();
       this.forms?.forEach((form) => form.remove());
       this.element.removeAttribute(HOST);
+      this.element.removeAttribute(HELD);
       this.element.removeAttribute('data-glass-ready');
     }
   }
@@ -1652,12 +1694,13 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       glasses.set(element, glass);
       made.push(glass);
     }
+    for (const element of glasses.keys()) hold(element);
     recopyAll(made);
   }
 
   /**
    * What the script adds to the page, added with the first glass, not before: a page without glass (or not yet)
-   * is left as it is. Its stylesheet, the element its filters go in, and (copy only) the probe that has videos
+   * is left as it is. Its stylesheets, the element its filters go in, and (copy only) the probe that has videos
    * and canvases drawn into the copies, an element of its own out of the page's tree (in a shadow root, so
    * changing it isn't a change to the page) that changes width every frame while there's something to draw,
    * to have a resize observer run after the page's frame callbacks (where it draws its canvases) and before
@@ -1668,14 +1711,20 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
   function prepare() {
     if (prepared) return;
     prepared = true;
-    const base = document.createElement('style');
-    base.setAttribute(OWN, '');
-    base.textContent = BASE_CSS;
+    tryWillChange();
+    const sheet = (css, own) => {
+      const style = document.createElement('style');
+      style.setAttribute(OWN, own);
+      style.textContent = css;
+      return style;
+    };
     svgRoot = document.createElementNS(SVG_NS, 'svg');
     svgRoot.setAttribute(OWN, '');
     svgRoot.setAttribute('class', 'glass-svg');
     svgRoot.setAttribute('aria-hidden', 'true');
-    document.head.append(base);
+    // `first`: a tool that copies the page (Pilot) puts this one first there too
+    document.head.prepend(sheet(hostCSS(), 'first'));
+    document.head.append(sheet(BASE_CSS, ''));
     document.body.append(svgRoot);
     if (!LIVE) {
       const host = document.createElement('div');
@@ -1708,7 +1757,7 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       const behind = new Map();
       for (const record of records) {
         if (isOwn(record.target)) continue;
-        if (record.type === 'attributes' && (record.attributeName === HOST || record.attributeName === 'data-glass-ready')) continue;
+        if (record.type === 'attributes' && [HOST, HELD, 'data-glass-ready'].includes(record.attributeName)) continue;
         // the script's own elements put in or taken out (a glass's layer, the forms for its fields)
         if (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every((node) => node.nodeType === 1 && node.hasAttribute(OWN))) continue;
         // a text can't change which elements are glass, nor what's positioned
