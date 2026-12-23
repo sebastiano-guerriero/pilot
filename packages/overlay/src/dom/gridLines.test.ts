@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type GridModel, drawnLines, drawnPositions, gapRects, gridLines, parseTracks } from "./gridLines.ts";
+import { type GridModel, drawnLines, drawnPositions, gapRects, gridLines, numbersFit, parseTracks } from "./gridLines.ts";
 
 describe("parseTracks", () => {
   it("reads resolved track sizes, ignoring line names", () => {
@@ -91,6 +91,32 @@ describe("drawnPositions", () => {
 
   it("keeps outer lines inside padding", () => {
     expect(drawnPositions({ number: 1, start: 124, end: 124 }, 100, 400)).toEqual([124]);
+  });
+});
+
+describe("numbersFit", () => {
+  const grid = (columns: number[], rows: number[], gap = 0): GridModel => {
+    const box = { left: 0, top: 0, width: 1000, height: 1000 };
+    const lines = (tracks: number[]) => gridLines({ start: 0, size: 1000, tracks, gap, align: "normal" });
+    return { box, content: box, columns: lines(columns), rows: lines(rows) };
+  };
+
+  it("columns from 24px and rows from 16px; smaller on either axis, none of the numbers", () => {
+    expect(numbersFit(grid([24, 24, 24], [24, 24]))).toBe(true);
+    expect(numbersFit(grid([300, 300], [18, 18]))).toBe(true);
+    expect(numbersFit(grid([12, 12, 12], [12, 12]))).toBe(false);
+    expect(numbersFit(grid([12, 12, 12], [100]))).toBe(false);
+    expect(numbersFit(grid([300], [12, 12]))).toBe(false);
+    // 12px columns 8px apart: their numbers still touch.
+    expect(numbersFit(grid([12, 12, 12, 12, 12], [12, 12, 12], 8))).toBe(false);
+  });
+
+  it("back once zoomed in", () => {
+    expect(numbersFit(grid([12, 12, 12], [12, 12]), 2)).toBe(true);
+  });
+
+  it("one narrow track among large ones (a divider) keeps them", () => {
+    expect(numbersFit(grid([300, 1, 300], [40]))).toBe(true);
   });
 });
 

@@ -73,16 +73,30 @@ const GAP = 4;
 /** How close to the window's edges the actions may go, in px. */
 const EDGE = 8;
 
+/** `count` actions' width, in px. */
+const widthOf = (count: number) => count * SIZE + Math.max(count - 1, 0) * 4;
+
+/**
+ * An element narrower than this is small: its actions line up with its left
+ * edge. Three of them: Select similar, Show in DOM and a comment or a loader.
+ * The same whatever the element shows now, so its side never changes with the
+ * selection, a comment or a job.
+ */
+const SMALL = widthOf(3);
+
 /**
  * Where `count` actions sit for an element's box (viewport px): one 20px
  * square each, 4px apart, right-aligned with it, 4px above the
  * selection's 2px line (1px outside the box, Highlight.css) whether the
  * element is selected or not (its line is then 1px: selecting it, as the
  * comment icon does, doesn't move them), or inside it, 4px in, when it
- * touches the top of the window. Right-aligned, they'd cross
- * the window's left edge (a narrow element near it): aligned with its left
- * edge instead (`flipped`), and kept 8px inside the window if even that
- * doesn't fit (an element partly off screen). What other overlays keep
+ * touches the top of the window. On a small element (`SMALL`) they line up with
+ * its left edge instead (`flipped`), growing right, so they never stick out
+ * to its left, where a grid's row numbers are; not where they'd run into the
+ * window's right edge. The same on a wider one partly past the window's left
+ * edge, kept 8px inside the window. Flipped, they're drawn in reverse, the
+ * status icons at the edge they line up with, as on the right: a comment's
+ * icon is on the same spot selected or not. What other overlays keep
  * clear of (the hover label).
  */
 export function actionsBox(
@@ -93,13 +107,15 @@ export function actionsBox(
   // The selection's line reaches 1px outside its box (kept for every element: see above).
   const outset = 1;
   const inside = rect.top < SIZE + GAP + outset;
-  const width = count * SIZE + Math.max(count - 1, 0) * 4;
+  const width = widthOf(count);
   // Not rounded: on the same fractional pixels as the element's outline and label.
   const right = inside ? rect.right - GAP : rect.right;
   const top = inside ? rect.top + GAP : rect.top - outset - SIZE - GAP;
   const bottom = top + SIZE;
-  if (right - width >= EDGE) return { left: right - width, top, right, bottom, inside, flipped: false };
   const start = inside ? rect.left + GAP : rect.left;
+  // Both sides are checked for as many as there can be, not for `count`: the side stays when one comes or goes.
+  const small = rect.width < SMALL && start + SMALL <= viewportWidth - EDGE;
+  if (right - SMALL >= EDGE && !small) return { left: right - width, top, right, bottom, inside, flipped: false };
   const left = Math.min(Math.max(start, EDGE), Math.max(EDGE, viewportWidth - EDGE - width));
   return { left, top, right: left + width, bottom, inside, flipped: true };
 }
@@ -136,7 +152,7 @@ export function SelectionActions({
   if (!count) return null;
   return (
     <PageAnchor at={rect.at}>
-      <div class="selection-actions" style={{ left: px(box.left), top: px(box.top) }}>
+      <div class="selection-actions" data-flipped={box.flipped ? "" : undefined} style={{ left: px(box.left), top: px(box.top) }}>
         {similar && (
           <Tooltip text={`Select ${similar.count} similar`} side={side}>
             <button
@@ -180,7 +196,7 @@ export function SelectionActions({
             </button>
           </Tooltip>
         )}
-        {/* The loader last, on the far right: where a job always shows. */}
+        {/* The loader last, on the far right (flipped, first, on the far left): where a job always shows. */}
         {busy &&
           (busy.onCancel ? (
             <Tooltip

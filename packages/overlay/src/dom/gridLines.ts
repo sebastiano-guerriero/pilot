@@ -130,6 +130,26 @@ export function gridLines({
   return lines;
 }
 
+/**
+ * The smallest tracks whose line numbers are drawn, in px on the screen (gaps counted, on average): a number is ~15px
+ * each way, and the first and last columns' are pushed inside the grid's edges, so columns need more room than rows.
+ */
+export const MIN_NUMBERED = { column: 24, row: 16 };
+
+/**
+ * Whether the grid's line numbers have room, at `scale` (a pinch's zoom; Pilot's own is in the measure). Smaller, they
+ * cover each other, so none is drawn, on either axis; zoomed in, the tracks are larger on the screen, and they're back.
+ * On average, so one narrow track among large ones (a 1px divider) doesn't take the others' numbers away.
+ */
+export function numbersFit(grid: GridModel, scale = 1): boolean {
+  const average = (lines: GridLine[]) => {
+    const { from, to } = extent(lines);
+    return ((to - from) * scale) / Math.max(1, lines.length - 1);
+  };
+  // Half a px of slack: a track measured at 23.99.
+  return average(grid.columns) >= MIN_NUMBERED.column - 0.5 && average(grid.rows) >= MIN_NUMBERED.row - 0.5;
+}
+
 export interface GapRect {
   left: number;
   top: number;

@@ -8,6 +8,11 @@
     gap: 4px;
   }
 
+  /* Lined up with the element's left edge (actionsBox): the status icons at that edge, as they're at the right one. */
+  :scope[data-flipped] {
+    flex-direction: row-reverse;
+  }
+
   .action {
     all: unset;
     display: grid;

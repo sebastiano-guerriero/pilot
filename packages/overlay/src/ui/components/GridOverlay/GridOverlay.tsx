@@ -1,5 +1,5 @@
 import { anchorAt } from "../../../dom/anchor.ts";
-import { type GridLine, drawnLines, measureGrid } from "../../../dom/gridLines.ts";
+import { type GridLine, drawnLines, measureGrid, numbersFit } from "../../../dom/gridLines.ts";
 import { isZoomed, zoomOf } from "../../../dom/zoom.ts";
 import { holesClip, useDotHoles } from "../../dotHoles.ts";
 import { px } from "../../px.ts";
@@ -33,12 +33,12 @@ interface GridOverlayProps {
  * is hovered or focused, BoxAreas also stripes the gaps, along with the lines.
  * With `orParent`, a grid item shows its parent's grid instead, with the
  * parent's border box dashed too (it has no selection outline). Nothing is
- * drawn for other elements. Re-measured every frame;
+ * drawn for other elements. Tracks too small on the screen for their numbers
+ * (numbersFit) have none, until zoomed in. Re-measured every frame;
  * purely visual, never receives events.
  */
 export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
   const lines = part === "lines";
-  const numbers = part === "numbers";
   // With the scroll it was measured at: drawn in the page (PageAnchor), as far
   // as the grid's box and its numbers (half outside it) reach.
   const holes = useDotHoles();
@@ -54,6 +54,7 @@ export function GridOverlay({ element, part, orParent }: GridOverlayProps) {
   if (!measured) return null;
   const { grid, parent, at, zoom } = measured;
   const { content } = grid;
+  const numbers = part === "numbers" && numbersFit(grid, zoom.scale);
   // The grid's page px on the screen: a point across (x), down (y), a length. As measured, at 100%.
   const x = (v: number) => (v - zoom.x) * zoom.scale;
   const y = (v: number) => (v - zoom.y) * zoom.scale;
