@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, LookRequest, ProjectTheme, PromptOptions, TaskRequest } from "@pilot/protocol";
 import { ALLOW_COMMAND, DEFAULT_BRIDGE_PORT, LOOK_CONTENTS, MAX_LOOK_ROUNDS, MAX_THEME, TASK_KINDS, canEndQuietly, canLook, foundOf, conditionResultsOf, isLocalHost, looksOf, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf, variantsOf } from "@pilot/protocol";
-import { AGENTS, type AgentCli, type AgentKind, allowableOf, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
+import { AGENTS, type AgentCli, type AgentKind, allowableOf, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedLog, refusedNote, refusedOf, type RunOutput, updateCommand } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
 import { markSetUp, projectName, saveAgent, savedAgent, saveRefusal } from "./config.ts";
@@ -143,7 +143,7 @@ export async function startRunner(options: RunnerOptions): Promise<Runner> {
     // Not for a stand-in (`bin`: tests, trying states by hand): it isn't the agent's tool.
     const checkFlags = options.bin ? undefined : () => missingFlags(cli, bin).catch(() => null);
     void checkFlags?.().then((missing) => {
-      if (missing?.length) out(outdatedNote(cli, missing));
+      if (missing?.length) out(outdatedNote(cli, missing, bin));
     });
     const pool = new SessionPool(project, cli.kind, options.configFile);
     const slots = options.slots ?? SLOTS;
@@ -506,7 +506,7 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
     if (result.reply) ended = result.session;
     const seconds = Math.round((Date.now() - started) / 1000);
     if (!result.reply) {
-      const error = errorFor(cli, result.error, (await ctx.checkFlags?.()) ?? undefined);
+      const error = errorFor(cli, result.error, (await ctx.checkFlags?.()) ?? undefined, ctx.bin);
       await bridge.done(job.id, undefined, undefined, undefined, { error });
       // The whole error here (the page has its most telling line): what the agent printed last, a few lines.
       const said = (result.error ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(-8);
@@ -701,18 +701,18 @@ function signInProblem(error: string | undefined): boolean {
  * what to do first, in plain words (a designer may be reading), the flags
  * last, for whoever wants to know why.
  */
-export function outdatedNote(cli: AgentCli, missing: string[]): string {
-  return [`! ${cli.label} needs an update to work with Pilot. In a terminal, run:`, `    ${cli.update}`, `  (This version doesn't support ${missing.join(", ")}, which Pilot uses.)`].join("\n");
+export function outdatedNote(cli: AgentCli, missing: string[], bin?: string): string {
+  return [`! ${cli.label} needs an update to work with Pilot. In a terminal, run:`, `    ${updateCommand(cli, bin)}`, `  (This version doesn't support ${missing.join(", ")}, which Pilot uses.)`].join("\n");
 }
 
 /** A run's error for the designer: what's wrong and what to do. */
-export function errorFor(cli: AgentCli, error: string | undefined, missing?: string[]): JobError {
+export function errorFor(cli: AgentCli, error: string | undefined, missing?: string[], bin?: string): JobError {
   if (signInProblem(error)) return { title: `${cli.label} isn't signed in`, detail: `Run ${cli.signIn} in a terminal, then send again.` };
   // Its tool doesn't know flags Pilot runs it with: every run fails until it's updated.
   if (missing?.length)
     return {
       title: `${cli.label} needs an update`,
-      detail: `This version of ${cli.label} can't work with Pilot yet. In a terminal, run ${cli.update}, then send again.`,
+      detail: `This version of ${cli.label} can't work with Pilot yet. In a terminal, run ${updateCommand(cli, bin)}, then send again.`,
     };
   // The line that says what went wrong: not the generic one when the agent's own error follows it.
   const lines = (error ?? "").split("\n").map((l) => l.trim()).filter(Boolean);

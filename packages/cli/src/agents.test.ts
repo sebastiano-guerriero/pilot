@@ -1,8 +1,8 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentFromEnv, childEnv, exec, findBin, missingFlags, refusedLog, refusedNote, refusedOf } from "./agents.ts";
+import { AGENTS, agentFromEnv, childEnv, exec, findBin, installCommand, missingFlags, refusedLog, refusedNote, refusedOf, updateCommand } from "./agents.ts";
 
 // What each tool printed in real runs (2026-11), trimmed.
 const CLAUDE_STREAM = [
@@ -167,6 +167,47 @@ describe("an agent's tool too old for Pilot's flags", () => {
   it("reads the help of the command Pilot runs: Codex's exec", () => {
     expect(AGENTS.codex.help).toEqual(["exec", "--help"]);
     for (const cli of Object.values(AGENTS)) expect(cli.update).toBeTruthy();
+  });
+});
+
+describe("installing and updating Codex", () => {
+  const sh = "curl -fsSL https://chatgpt.com/codex/install.sh | sh";
+
+  it("installs with Codex's own installer on macOS and Linux (no sudo, where npm's global folder is root's), npm on Windows", () => {
+    expect(installCommand(AGENTS.codex, "darwin")).toBe(sh);
+    expect(installCommand(AGENTS.codex, "linux")).toBe(sh);
+    expect(installCommand(AGENTS.codex, "win32")).toBe("npm install -g @openai/codex");
+  });
+
+  it("updates with whatever installed it, as Codex's own updater does", () => {
+    const update = (bin: string, platform: NodeJS.Platform = "darwin") => updateCommand(AGENTS.codex, bin, platform);
+    expect(update("/Users/me/.local/bin/codex")).toBe(sh);
+    expect(update("/home/me/.local/bin/codex", "linux")).toBe(sh);
+    expect(update("/Users/me/.codex/packages/standalone/releases/0.80.0-aarch64-apple-darwin/bin/codex")).toBe(sh);
+    expect(update("/usr/local/lib/node_modules/@openai/codex/bin/codex.js")).toBe("npm install -g @openai/codex@latest");
+    expect(update("C:\\Users\\me\\AppData\\Roaming\\npm\\codex.cmd", "win32")).toBe("npm install -g @openai/codex@latest");
+    expect(update("/opt/homebrew/Caskroom/codex/0.80.0/codex-aarch64-apple-darwin")).toBe("brew upgrade --cask codex");
+    expect(update("/Users/me/.bun/install/global/node_modules/@openai/codex/bin/codex.js")).toBe("bun install -g @openai/codex@latest");
+    expect(update("/Users/me/Library/pnpm/codex")).toBe("pnpm add -g @openai/codex@latest");
+    expect(update("C:\\Users\\me\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe", "win32")).toBe("irm https://chatgpt.com/codex/install.ps1 | iex");
+    // Not knowing where it is: Pilot's own install line.
+    expect(updateCommand(AGENTS.codex)).toBe(sh);
+  });
+
+  it("follows links to where the tool really is: npm's bin is a link into its node_modules", () => {
+    if (process.platform === "win32") return;
+    const dir = mkdtempSync(join(tmpdir(), "pilot-codex-"));
+    const real = join(dir, "lib", "node_modules", "@openai", "codex", "bin", "codex.js");
+    mkdirSync(join(real, ".."), { recursive: true });
+    writeFileSync(real, "");
+    mkdirSync(join(dir, "bin"));
+    symlinkSync(real, join(dir, "bin", "codex"));
+    expect(updateCommand(AGENTS.codex, join(dir, "bin", "codex"), "darwin")).toBe("npm install -g @openai/codex@latest");
+  });
+
+  it("the other agents update with their own command, however they were installed", () => {
+    expect(updateCommand(AGENTS.claude, "/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js")).toBe("claude update");
+    expect(updateCommand(AGENTS.cursor, "/Users/me/.local/bin/cursor-agent")).toBe("cursor-agent update");
   });
 });
 

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { ALLOW_COMMAND } from "@pilot/protocol";
@@ -71,8 +71,14 @@ export interface AgentCli {
    * and needs nothing typed in the terminal.
    */
   login: string[];
-  /** How to update it, for the designer: a tool older than Pilot's flags fails every run (see missingFlags). */
+  /** How to update it, for the designer: a tool older than Pilot's flags fails every run (see missingFlags, updateCommand). */
   update: string;
+  /**
+   * How to update the tool found at `bin` (its real path, links followed),
+   * when that depends on how it was installed: Codex updates with whatever
+   * installed it, as its own updater does. Else `update`.
+   */
+  updateFor?(bin: string, platform: NodeJS.Platform): string;
   /** The arguments that print the help of the command Pilot runs, which lists its flags (see missingFlags). */
   help: string[];
   /** The sign-in check: its arguments, and whether its output says signed in. */
@@ -288,6 +294,13 @@ function program(command: string): string {
   return (first.split("/").pop() || first).replace(/^["']|["']$/g, "").slice(0, 40);
 }
 
+/**
+ * Codex's own installer: into `~/.local/bin`, no sudo. Not npm, which fails
+ * without sudo where npm's global folder belongs to root (Node from
+ * nodejs.org's macOS installer, Linux packages).
+ */
+const CODEX_INSTALL = "curl -fsSL https://chatgpt.com/codex/install.sh | sh";
+
 export const AGENTS: Record<AgentKind, AgentCli> = {
   claude: {
     kind: "claude",
@@ -328,10 +341,23 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
     kind: "codex",
     label: "Codex",
     bins: ["codex"],
-    install: "npm install -g @openai/codex",
+    install: CODEX_INSTALL,
+    // npm on Windows: its global folder is the user's own there. Codex's PowerShell installer puts it in a folder
+    // only added to PATH for new terminals, where a Pilot already running wouldn't find it.
+    installWindows: "npm install -g @openai/codex",
     signIn: "codex login",
     login: ["login"],
-    update: "npm install -g @openai/codex@latest",
+    update: CODEX_INSTALL,
+    // With whatever installed it (Codex's own updater does the same): another way would install a second copy.
+    updateFor: (bin, platform) => {
+      const path = bin.replace(/\\/g, "/");
+      if (path.includes("/.bun/")) return "bun install -g @openai/codex@latest";
+      if (/\/pnpm\/[^/]+$|\/\.pnpm\//i.test(path)) return "pnpm add -g @openai/codex@latest";
+      if (/\/node_modules\/|\/npm\/[^/]+$/i.test(path)) return "npm install -g @openai/codex@latest";
+      if (path.includes("/Caskroom/")) return "brew upgrade --cask codex";
+      if (path.includes("/Cellar/")) return "brew upgrade codex";
+      return platform === "win32" ? "irm https://chatgpt.com/codex/install.ps1 | iex" : CODEX_INSTALL;
+    },
     help: ["exec", "--help"],
     status: { args: ["login", "status"], ok: (_out, code) => code === 0 },
     // Its sandbox in the mode its chat uses for a project (writes in the project), with the designer's
@@ -383,6 +409,21 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
  */
 export function installCommand(cli: AgentCli, platform: NodeJS.Platform = process.platform): string {
   return platform === "win32" && cli.installWindows ? cli.installWindows : cli.install;
+}
+
+/**
+ * How to update the tool found at `bin` on `platform`: the agent's own
+ * command, or the one for how that tool was installed (`updateFor`).
+ */
+export function updateCommand(cli: AgentCli, bin?: string, platform: NodeJS.Platform = process.platform): string {
+  if (!bin || !cli.updateFor) return cli.update;
+  let real = bin;
+  try {
+    real = realpathSync(bin);
+  } catch {
+    // Gone since: its own path says enough.
+  }
+  return cli.updateFor(real, platform);
 }
 
 export function isAgentKind(value: unknown): value is AgentKind {

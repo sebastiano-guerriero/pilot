@@ -74,9 +74,12 @@ describe("usepilot init", () => {
     const win = await init({ detect: none, env: {}, agent: "claude", home, cwd: dir, install: false, platform: "win32", configFile: join(home, "b.json") });
     expect(win).toContain("`irm https://claude.ai/install.ps1 | iex` in PowerShell");
     expect(win).not.toContain("install.sh");
-    // Codex installs with npm everywhere.
+    // Codex: its own installer on macOS and Linux (npm's global folder may be root's), npm on Windows.
     const codex = await init({ detect: none, env: {}, agent: "codex", home, cwd: dir, install: false, platform: "win32", configFile: join(home, "c.json") });
-    expect(codex).toContain("`npm install -g @openai/codex`");
+    expect(codex).toContain("`npm install -g @openai/codex` in PowerShell");
+    const codexMac = await init({ detect: none, env: {}, agent: "codex", home, cwd: dir, install: false, platform: "darwin", configFile: join(home, "d.json") });
+    expect(codexMac).toContain("`curl -fsSL https://chatgpt.com/codex/install.sh | sh`");
+    expect(codexMac).not.toContain("npm install -g");
   });
 
   it("every loader names the project (its package.json name), so npx usepilot runs for its own pages only", async () => {

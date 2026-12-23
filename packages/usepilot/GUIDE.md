@@ -301,7 +301,7 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 - **The toolbar doesn't appear.** Pilot only loads in development, in the browser. Press Option+P. If nothing happens, ask your agent to check where `usepilot/auto` is imported (Option+P is ignored while you type in the page's fields).
 - **"Pilot isn't running for this site"**: restart your dev server, which starts Pilot (its terminal says why, if it doesn't). Without that setup, run `npx usepilot` in the project's folder and keep it running. Its terminal says why it skipped the page (another project's page, or a loader set up before 0.15: run `npx usepilot@latest update`).
 - **"Sign in to …"**: your agent isn't signed in. Click Send to open its sign-in page; what you sent goes once you've signed in. If the page doesn't open, or the sign-in doesn't finish, sign in in a terminal (see [Setting up](#setting-up)).
-- **Your agent's tool isn't installed**: ask your agent to install its command-line tool (or run the command Pilot shows). What you sent waits, and goes once it's ready.
+- **Your agent's tool isn't installed**: ask your agent to install its command-line tool (or run the command Pilot shows, which needs no administrator password). What you sent waits, and goes once it's ready.
 - **"… couldn't do this job"**: the dev server's terminal (or the one running `npx usepilot`) shows what the agent said.
 - **"… needs an update"**: your agent's command-line tool is too old for Pilot; run the command it gives.
 - **"… has gone quiet"**: no sign of work for 2 minutes. Click to stop the job, then send again.
