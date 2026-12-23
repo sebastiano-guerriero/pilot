@@ -134,6 +134,28 @@ describe("color picker", () => {
     expect(changes.at(-1)?.[1]).toBe("oklch(0.452 0.313 264.1 / 40%)");
   });
 
+  it("transparent: said by name, its opacity 0 and not editable; a color picked over it is opaque", () => {
+    declared = { color: "transparent" };
+    mount();
+    open();
+    for (const model of ["OKLCH", "Hex"]) {
+      pickModel(model);
+      if (picker()?.querySelector('.split-toggle[aria-pressed="true"]')) act(() => (picker()?.querySelector(".split-toggle") as HTMLButtonElement).click());
+      expect(field("color value").value).toBe("transparent");
+      expect(field("opacity").value).toBe("0%");
+      expect(field("opacity").disabled).toBe(true);
+    }
+    expect(changes).toEqual([]);
+    typeAndEnter("color value", "00ff00");
+    expect(changes.at(-1)).toEqual(["color", "#00ff00"]);
+    expect(field("opacity").value).toBe("100%");
+    // Typed back over a color with an opacity: the word, not a black at 0.
+    typeAndEnter("opacity", "50");
+    typeAndEnter("color value", "transparent");
+    expect(changes.at(-1)).toEqual(["color", "transparent"]);
+    expect(field("color value").value).toBe("transparent");
+  });
+
   it("dragging the area is one undo step, saturation across and brightness down, at the hue", () => {
     mount();
     open();
@@ -202,6 +224,35 @@ describe("color picker", () => {
     open();
     open();
     expect(picker()).toBeNull();
+  });
+});
+
+describe("a background with nothing set", async () => {
+  const { ColorPicker } = await import("./ColorPicker.tsx");
+  it("says transparent, dimmed; a color picked is opaque", () => {
+    const picks: Array<[string, number]> = [];
+    act(() => {
+      render(
+        h(ColorPicker, {
+          property: "background-color",
+          color: "",
+          computed: "rgba(0, 0, 0, 0)",
+          opacity: null,
+          onPick: (c: string, o: number) => picks.push([c, o]),
+          onRevert: () => {},
+          onClose: () => {},
+          trigger: () => null,
+          beside: () => null,
+          anchor: () => null,
+        }),
+        container,
+      );
+    });
+    expect(field("color value").value).toBe("");
+    expect(field("color value").placeholder).toBe("transparent");
+    expect(field("opacity").value).toBe("0%");
+    typeAndEnter("color value", "ff0000");
+    expect(picks).toEqual([["#ff0000", 100]]);
   });
 });
 

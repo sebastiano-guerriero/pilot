@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useHeldDrag } from "../../../editors/heldDrag.ts";
-import { parseColor, parseOpacity, splitColor } from "../../../css/colors.ts";
+import { isTransparent, parseColor, parseOpacity, splitColor } from "../../../css/colors.ts";
 import { bareToken } from "../../../css/values.ts";
 import { tokensFor } from "../TokenMenu/tokens.ts";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
@@ -164,7 +164,6 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
   const held = useHeldDrag();
   // `currentcolor` read on its own is black (a canvas has no element): the element's, computed.
   const read = readColor(isCurrentColor(property, color) ? "" : color, computed);
-  const alpha = opacity ?? Math.round(read.alpha * 100);
   const [model, setModel] = useState<ColorModel>(() => (/^oklch\(/i.test(color.trim()) ? "OKLCH" : lastModel));
   const [split, setSplit] = useState(lastSplit);
   // A variable (`var(--brand)`): the value field shows its name, the rest its color (computed).
@@ -173,6 +172,12 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
   // outline's): the fields say it, dimmed, the area and handles show its color (computed), and nothing is written
   // until a color is typed or dragged (the owner's call, 2026-11-29: black, as if picked, said the wrong thing).
   const current = isCurrentColor(property, color);
+  // `transparent`, declared or what applies with nothing set (a background's): said by name, its opacity 0 and not
+  // editable, as in the color field; read as a color it's black. A color picked over it is opaque, or it wouldn't show.
+  const clear = isTransparent(color) || (!color.trim() && !current && read.alpha === 0);
+  const alpha = clear ? 100 : (opacity ?? Math.round(read.alpha * 100));
+  // What the fields say, dimmed, when it's not a color of the element's own; undefined when it is.
+  const unset = current ? "currentcolor" : clear && !color.trim() ? "transparent" : undefined;
   // The area's color: HSV, so a gray keeps its hue and a black its saturation.
   const [hsv, setHsv] = useState<Hsv>(() => toHsv(read.rgb));
   // The color changed elsewhere (a field, undo): the area follows, keeping what a gray can't say.
@@ -285,8 +290,8 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
     return (
       <PropertyInputText
         key={name}
-        value={current ? "" : String(Number(oklch[key].toFixed(digits)))}
-        placeholder={current ? String(Number(oklch[key].toFixed(digits))) : undefined}
+        value={current || clear ? "" : String(Number(oklch[key].toFixed(digits)))}
+        placeholder={current || clear ? String(Number(oklch[key].toFixed(digits))) : undefined}
         label={name}
         onCommit={(text) => {
           const n = Number.parseFloat(text);
@@ -368,8 +373,8 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
       ) : (
         <PropertyRow label="value" action={model === "OKLCH" ? <span class="split-editor">{splitButton}</span> : undefined}>
           <PropertyInputText
-            value={current ? "" : variable ? bareToken(color) : model === "Hex" ? hex.slice(1) : formatOklch(oklch)}
-            placeholder={current ? "currentcolor" : undefined}
+            value={unset ? "" : clear ? "transparent" : variable ? bareToken(color) : model === "Hex" ? hex.slice(1) : formatOklch(oklch)}
+            placeholder={unset}
             label="color value"
             tokens={tokensFor(property)}
             onCommit={commitValue}
@@ -378,13 +383,14 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
       )}
       <PropertyRow label="opacity">
         <PropertyInputText
-          value={`${alpha}%`}
+          value={clear ? "0%" : `${alpha}%`}
           label="opacity"
+          disabled={clear}
           onCommit={(text) => {
             const o = parseOpacity(text);
             if (o !== null) onPick(currentText(), o);
           }}
-          onStep={(delta, text, gesture) => onPick(currentText(), Math.min(100, Math.max(0, (parseOpacity(text) ?? alpha) + delta)), gesture)}
+          onStep={clear ? undefined : (delta, text, gesture) => onPick(currentText(), Math.min(100, Math.max(0, (parseOpacity(text) ?? alpha) + delta)), gesture)}
           onScrub={(steps, startText, gesture) => {
             const start = parseOpacity(startText) ?? alpha;
             const { offset, overflow } = held(gesture, steps, start, 1, 0, 100);
@@ -409,12 +415,13 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
    * A color typed (or a variable picked) in the value field: a variable is
    * written as it is; any other CSS color in the model (a hex, oklch()), so
    * `oklch(…)` pasted in Hex comes out a hex. Typed with its alpha (8-digit
-   * hex, `/ 50%`), it sets the opacity too.
+   * hex, `/ 50%`), it sets the opacity too. `transparent` stays the word.
    */
   function commitValue(text: string) {
     const typed = parseColor(text);
     if (!typed) return;
     if (/^var\(/i.test(typed) || /^currentcolor$/i.test(typed)) return onPick(typed, alpha);
+    if (isTransparent(typed)) return onPick("transparent", 100);
     const parsed = colorOf(typed);
     if (!parsed) return;
     const o = parsed.alpha < 1 ? Math.round(parsed.alpha * 100) : alpha;

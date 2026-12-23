@@ -40,9 +40,14 @@ export function splitColor(value: string): ColorParts {
   return { color: v, opacity: 100 };
 }
 
-/** The two fields, as one CSS value (see the module comment). "" when there's no color. */
+/** Just `transparent`: no color, so no opacity to give it. */
+export function isTransparent(color: string): boolean {
+  return color.trim().toLowerCase() === "transparent";
+}
+
+/** The two fields, as one CSS value (see the module comment). "" when there's no color; `transparent` at any opacity is itself. */
 export function joinColor(color: string, opacity: number | null): string {
-  if (!color) return "";
+  if (!color || isTransparent(color)) return color;
   const o = opacity === null ? 100 : Math.min(100, Math.max(0, Math.round(opacity)));
   if (/^#[0-9a-f]{6}$/i.test(color)) {
     return o >= 100 ? color : `${color}${Math.round((o / 100) * 255).toString(16).padStart(2, "0")}`;

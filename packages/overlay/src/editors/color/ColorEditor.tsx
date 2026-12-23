@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { colorText, joinColor, parseColor, parseOpacity, splitColor } from "../../css/colors.ts";
+import { colorText, isTransparent, joinColor, parseColor, parseOpacity, splitColor } from "../../css/colors.ts";
 import { ColorPicker, pickerPlace } from "../../ui/components/ColorPicker/ColorPicker.tsx";
 import { Icon } from "../../ui/components/Icon/Icon.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
@@ -59,7 +59,7 @@ function ColorEditor({ config, ...props }: PropertyEditorProps & { config: Color
   // Just `transparent`: no color to make more or less opaque, so the opacity
   // shows 0, dimmed, and can't be edited (the drag handle stays, inactive;
   // Tab skips it).
-  const clear = !keyword && color.trim().toLowerCase() === "transparent";
+  const clear = !keyword && isTransparent(color);
   const shown = shownColor(props.element, keyword ? "" : value, values?.[property] ?? "");
   const colorRef = useRef<HTMLInputElement>(null);
   const opacityRef = useRef<HTMLInputElement>(null);
