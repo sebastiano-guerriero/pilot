@@ -170,7 +170,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] clip-path inset (split sides and radius, variables) and the box keywords
 - [ ] **Progressive blur** (2026-12-23): backdrop-filter's blur, growing along the element ([editors.md](editors.md), *Progressive blur*)
   - [x] The script, the preview, the prompt; uniform or progressive in backdrop-filter, whose transition moves it
-  - [ ] `usepilot-progressive-blur` 0.2.0 published (no `content`; beside other filters; backdrop-filter's transition), before the `usepilot` release that needs it
+  - [x] `usepilot-progressive-blur` 0.2.0 published (no `content`; beside other filters; backdrop-filter's transition) (2026-12-23)
   - [x] `usepilot-progressive-blur` published (0.1.0, 2026-12-23), before the `usepilot` release that has it
   - [ ] Firefox looked at by eye, and scrolling speed measured in Safari
 - [ ] Other properties about what's drawn
