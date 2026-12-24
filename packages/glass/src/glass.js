@@ -766,6 +766,31 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
     return own > 0 ? rect.width / own : 1;
   }
 
+  /** The text styles an element takes from what it's in. */
+  const INHERITED = [
+    'color', 'direction', 'font-family', 'font-feature-settings', 'font-kerning', 'font-size', 'font-stretch', 'font-style',
+    'font-variant', 'font-variation-settings', 'font-weight', 'hyphens', 'letter-spacing', 'line-height', 'list-style-position',
+    'list-style-type', 'overflow-wrap', 'tab-size', 'text-align', 'text-indent', 'text-shadow', 'text-transform', 'text-wrap',
+    'white-space-collapse', 'word-break', 'word-spacing', 'writing-mode',
+  ];
+
+  /**
+   * What a copy of `source` has to be given to inherit what `source` does, and not the glass's own: the copy is
+   * inside the glass, and a glass set in bold had the text behind it bold too, wrapping elsewhere and moving what
+   * came after. Only what differs, so what's the same keeps following the page.
+   */
+  function inheritedBy(source, glass) {
+    if (!source.parentElement) return [];
+    const theirs = getComputedStyle(source.parentElement);
+    const ours = getComputedStyle(glass);
+    const line = parseFloat(theirs.lineHeight) / parseFloat(theirs.fontSize);
+    return INHERITED.filter((name) => theirs.getPropertyValue(name) !== ours.getPropertyValue(name) || (name === 'line-height' && theirs.fontSize !== ours.fontSize)).map((name) => [
+      name,
+      // as a number, as pages set it: read in px, text of another size would take the same
+      name === 'line-height' && Number.isFinite(line) ? String(line) : theirs.getPropertyValue(name),
+    ]);
+  }
+
   function copyOf(source, twins = new WeakMap()) {
     const scrolled = [];
     const media = [];
@@ -1084,14 +1109,16 @@ ${WEBKIT ? '.glass-layer { transform: translateZ(0); }' : ''}
       const isBody = source === document.body;
       // the body may be shorter than what it holds: the copy is as tall as the page
       const height = isBody ? Math.max(rect.height, document.documentElement.scrollHeight) / scale : rect.height / scale;
-      return { source, made, width: rect.width / scale, height, background: isBody ? pageBackground() : '' };
+      return { source, made, width: rect.width / scale, height, background: isBody ? pageBackground() : '', inherited: inheritedBy(source, this.element) };
     }
 
-    putCopy({ source, made, width, height, background }) {
+    putCopy({ source, made, width, height, background, inherited }) {
       const { copy, scrolled, twins, painted, fields } = made;
       this.source = source;
       copy.style.cssText += `;margin:0;position:relative;inset:auto;transform:none;max-width:none;min-width:0;box-sizing:border-box;width:${width}px;height:${height}px;`;
       this.backdrop.style.background = background;
+      for (const name of INHERITED) this.backdrop.style.removeProperty(name);
+      for (const [name, value] of inherited) this.backdrop.style.setProperty(name, value);
       this.backdrop.replaceChildren(copy);
       this.scrolled = scrolled;
       this.twins = twins;

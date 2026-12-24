@@ -5,7 +5,7 @@ A glass effect for Pilot's "install the script first" idea: one file a project a
 Open it with the `lab-glass` entry in Pilot's `.claude/launch.json`, or run this and open http://127.0.0.1:5196:
 
 ```bash
-python3 /Users/sebastiano/Github/pilot-lab-glass/serve.py
+python3 /Users/sebastiano/Github/pilot/labs/glass/serve.py
 ```
 
 `serve.py` is Python's file server that tells the browser never to keep a copy (`Cache-Control: no-store`): the files change often, and a browser holding an older `glass.js` shows an older glass.
@@ -76,6 +76,8 @@ Both ways use the same SVG filter and the same map, drawn on a canvas for each e
 
 **Grain on a soft edge.** Chrome and Firefox take each point the bend moves from the nearest pixel of what's behind, never a blend of two, so over a steep gradient (a light's soft edge behind a small button) the spots picked jumped by a pixel from one point to the next, and the edge broke into grain. Every moved point is taken from the softened copy, and smoothed by half a pixel after the bend; the unmoved middle stays sharp. Smoothing the copy before the bend, even by 5px, left the grain. Safari blends the pixels itself and keeps its filter as it was (it runs on the processor: the extra steps cost it 5%). Zoomed in (Pilot's zoom), the map is drawn as fine as the glass shows on screen: drawn for 100%, each of its pixels covered several of the screen's, and a steep rim broke into blocks.
 
+**The copy takes its text styles from where the original is.** It's inside the glass, so it inherited the glass's own: under a glass set in bold, text that takes its weight from the page was bold in the copy, wrapped elsewhere and moved what came after it. What the original's parent and the glass differ in is set on what holds the copy (`inheritedBy()`), when the copy is taken: a glass whose text styles change after (a hover) isn't followed.
+
 **A scaled page.** What the script measures on screen (where the glass is, where its background's box is, how large that box is) is divided by how much the page is scaled there (`scaleOf()`: the box's size on screen against its own) before it's written into the glass, which is scaled with the page: Pilot's zoom scales the body, a page may scale an ancestor. Written as measured, the copy landed that many times too far and too large, and the glass showed the wrong part of what's behind.
 
 Loaded on a page without glass, the script adds nothing to it: its stylesheets, the element that holds its filters and the probe that draws videos and canvases into the copies come with the first glass (`prepare()`). Only the settings' types are registered at once, so a transition on them works from the start. Before, a page that loaded the script carried its elements from the start, and Pilot's DOM tree listed them.
@@ -109,6 +111,8 @@ Measured on a Mac (30 glasses and 300 fields, 2 videos, 2 canvases, 40 animated 
 Measured with other apps busy on the same Mac, each next to the version before, the same way (30 glasses in Chrome had given 25 fps on a quieter machine).
 
 Safari is what's left. Its filter runs on the processor, each time what's behind a glass changes, and here 8 of 10 glasses are over something moving every frame. Over a still page, 10 glasses run at 60 fps; the lab runs at 33 fps. Left to try: what's behind a glass followed at half the frame rate in Safari (27 fps in the lab, before the steps were limited), or a cheaper look there (one bend instead of two, no light: 30 fps, the stripes' rim grainy).
+
+The filter is what's slow in Safari, not the copy: three glasses fixed over a scrolling page ran at 12 fps, and at 60 with the filter off and the copies still there (2026-12-24). So a canvas in place of the copied DOM gains nothing unless WebGL bends it too. Rejected: filtering at half resolution (40 fps), text behind the glass plainly blurred; and only while it moves, with the page itself showing in the middle (38 fps), since how much middle is left depends on the glass's settings (the owner).
 
 ## For Pilot
 
