@@ -174,7 +174,7 @@
       "name": "lab-glass",
       "runtimeExecutable": "python3",
       "runtimeArgs": [
-        "../pilot-lab-glass/serve.py"
+        "labs/glass/serve.py"
       ],
       "port": 5196
     },
@@ -182,7 +182,7 @@
       "name": "lab-glass-lan",
       "runtimeExecutable": "python3",
       "runtimeArgs": [
-        "../pilot-lab-glass/serve.py",
+        "labs/glass/serve.py",
         "--lan"
       ],
       "port": 5196
