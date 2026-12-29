@@ -1,4 +1,5 @@
 import { isGlass, previewGlass } from "./glass.ts";
+import { drawsMotionBlur, isMotionBlur, previewMotionBlur } from "./motionBlur.ts";
 import { isProgressiveBlur, placesProgressiveBlur, previewProgressiveBlur } from "./progressiveBlur.ts";
 import type { ElementState } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
@@ -89,6 +90,8 @@ let nextId = 1;
 const marked = new Set<Element>();
 /** The rules that said where a progressive blur's layers go, as last shown. */
 let placed = "[]";
+/** The rules a motion blur is drawn from, as last shown. */
+let streaked = "[]";
 
 /** The stylesheet preview. One per page: every EditHistory shares the same sheets. */
 export const stylesheetPreview: Preview = {
@@ -210,6 +213,8 @@ function draw(rules: PreviewRule[], forced: ForcedRequest[], check: boolean) {
     if (rules.some((rule) => rule.property === "--glass" && !rule.removal && isGlass(rule.value))) previewGlass();
     // A progressive blur set: the same (dom/progressiveBlur.ts).
     if (rules.some((rule) => rule.property === "--progressive-blur" && !rule.removal && isProgressiveBlur(rule.value))) previewProgressiveBlur();
+    // And a motion blur (dom/motionBlur.ts).
+    if (rules.some((rule) => rule.property === "--motion-blur" && !rule.removal && isMotionBlur(rule.value))) previewMotionBlur();
     // Every root that has (or had) a sheet: rewritten, emptied when it has no rules left.
     const roots = new Set(byRoot.keys());
     for (const style of sheets) roots.add(style.getRootNode() as Document | ShadowRoot);
@@ -225,9 +230,15 @@ function draw(rules: PreviewRule[], forced: ForcedRequest[], check: boolean) {
     }
     // Rules put in the page's own sheets, or changed in place, are nothing the progressive blur script can see: told
     // when one that says where its layers go is new, changed or gone (its element's mask, filters, transition).
-    const placing = JSON.stringify(rules.filter((r) => placesProgressiveBlur(r.property)).map(({ element, removal, ...rest }) => [idOf(element), !!removal, rest]));
+    const about = (concerns: (property: string) => boolean) =>
+      JSON.stringify(rules.filter((r) => concerns(r.property)).map(({ element, removal, ...rest }) => [idOf(element), !!removal, rest]));
+    const placing = about(placesProgressiveBlur);
     if (placing !== placed) window.progressiveBlur?.refresh();
     placed = placing;
+    // Nor the motion blur script, which draws from its own variables' values too.
+    const streaks = about(drawsMotionBlur);
+    if (streaks !== streaked) window.motionBlur?.refresh();
+    streaked = streaks;
 }
 
 /** Whether `rule` sets a longhand of `earlier`'s shorthand, on the same element, widths, states and condition. */

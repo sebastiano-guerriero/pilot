@@ -142,6 +142,32 @@ describe("formatPrompt", () => {
     expect(both).toContain("## The progressive blur script");
   });
 
+  it("motion blur: its script asked for when a change sets it, how it works when the element has it, once", () => {
+    const plain = changeSet.edits[0]!.target;
+    const target = { ...plain, motionBlur: true as const };
+    const send = (t: typeof plain, changes: ChangeSet["edits"][number]["changes"]) => formatPrompt({ ...changeSet, edits: [{ target: t, changes }] });
+    const set = send(plain, [{ property: "--motion-blur", from: "", to: "24px" }]);
+    expect(set).toContain("## Motion blur");
+    expect(set).toContain('`import "usepilot-motion-blur";`');
+    expect(set).toContain("node_modules/usepilot-motion-blur/src/motion-blur.js");
+    expect(set).toContain("A transition on `filter` animates them too");
+    expect(set).not.toContain("## Progressive blur");
+    const setting = send(target, [{ property: "--motion-blur-angle", from: "90deg", to: "120deg" }]);
+    expect(setting).toContain("- `--motion-blur-angle` (90deg):");
+    expect(setting).not.toContain("npm package");
+    for (const off of [{ to: "0px" }, { to: "", removed: true as const }])
+      expect(send(plain, [{ property: "--motion-blur", from: "24px", ...off }])).not.toContain("## Motion blur");
+    expect(formatPrompt(changeSet)).not.toContain("otion blur");
+    const both = formatPrompt({
+      ...changeSet,
+      edits: [{ target, changes: [{ property: "--motion-blur", from: "", to: "24px" }] }],
+      request: { kind: "comment", target, thread: [{ from: "designer", text: "Softer", at: "" }], breakpoints: [] },
+    });
+    expect(both).toContain("- Motion blur: it has it on the page");
+    expect(both.match(/is blurred along one direction/g)).toHaveLength(1);
+    expect(both).toContain("## The motion blur script");
+  });
+
   it("spells out a removal: not a new value, and where the page sets it", () => {
     const prompt = formatPrompt({
       ...changeSet,

@@ -481,6 +481,9 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "--progressive-blur-from-blur": { initial: "0px", keywords: [], negative: false },
   "--progressive-blur-to": { initial: "100%", keywords: [], negative: true },
   "--progressive-blur-to-blur": { initial: "16px", keywords: [], negative: false },
+  // Motion blur (filter's blur along one direction, editors/motion-blur): its script's variables.
+  "--motion-blur": { initial: "0px", keywords: [], negative: false },
+  "--motion-blur-angle": { initial: "90deg", keywords: [], negative: true },
   "mask-composite": { initial: "add", keywords: [...MASK_COMPOSITE_VALUES], negative: false },
   // A mask image's own size, position and repeat: background-image's layers' (editors/mask).
   "mask-size": { initial: "auto", keywords: [...BACKGROUND_SIZE_VALUES], negative: false, kind: "pair" },

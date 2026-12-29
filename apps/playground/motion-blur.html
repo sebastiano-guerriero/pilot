@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pilot Playground · Motion blur</title>
+    <link rel="stylesheet" href="/src/motion-blur.css" />
+  </head>
+  <body>
+    <header class="header">
+      <strong>Motion blur</strong>
+      <button class="launch" type="button" data-launch-pilot>Launch Pilot</button>
+    </header>
+
+    <main class="page">
+      <img class="photo" src="/glass-scene.svg" alt="A lake at dusk" />
+
+      <article class="card">
+        <h1 class="card-title">Blur me</h1>
+        <p class="card-text">No blur yet: search <code>filter</code>, press + and pick motion.</p>
+      </article>
+
+      <div class="hover-card"><span>Hover me</span></div>
+
+      <div class="track">
+        <button class="ball" type="button" data-throw aria-label="Throw the ball"></button>
+        <span class="track-hint">Turn Select off, then click the ball</span>
+      </div>
+    </main>
+
+    <script type="module" src="/src/motion-blur.ts"></script>
+  </body>
+</html>

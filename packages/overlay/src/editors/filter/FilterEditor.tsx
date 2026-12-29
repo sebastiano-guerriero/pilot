@@ -5,9 +5,12 @@ import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { PropertySwitch } from "../../ui/components/PropertySwitch/PropertySwitch.tsx";
 import { closeParens } from "../../css/values.ts";
+import { isMotionBlur } from "../../dom/motionBlur.ts";
 import { isProgressiveBlur } from "../../dom/progressiveBlur.ts";
 import { declaredOf, isMixed } from "../declared.ts";
 import { useHeldDrag } from "../heldDrag.ts";
+import { MOTION_ANGLE, MOTION_BLUR, MOTION_PROPERTIES, MOTION_START, NO_MOTION } from "../motion-blur/motionBlur.ts";
+import { MotionBlurRows } from "../motion-blur/MotionBlurRows.tsx";
 import { BACKGROUND, BLUR_PROPERTIES, NONE, PROGRESSIVE_BLUR } from "../progressive-blur/progressiveBlur.ts";
 import { ProgressiveBlurRows } from "../progressive-blur/ProgressiveBlurRows.tsx";
 import { BLUR, OFFSET, ShadowRows } from "../shadow/ShadowRows.tsx";
@@ -50,29 +53,55 @@ interface FilterConfig {
   aliases: string[];
   /** A line before each function's own help in the footer: what the property applies to. */
   note?: string;
-  /** Its blur can grow along the element: uniform or progressive (GROWS). */
-  progressive?: boolean;
+  /** The other kind of blur it has, besides uniform. */
+  drawn?: DrawnBlur;
 }
 
 /**
- * A blur that grows (the owner's ask, 2026-12-23: to the designer it's backdrop-filter's blur, uniform or progressive;
- * what's written differs). It's in the list with the filters, but not in their value: `--progressive-blur` and its
- * settings, drawn by its script (dom/progressiveBlur.ts). First, always: its layers are under the element, so the
- * filters work on what they blurred. One at most.
+ * A blur a script draws (the owner's ask, 2026-12-23: to the designer it's the property's blur, uniform or this kind;
+ * what's written differs). It's in the list with the filters, but not in their value: a variable that turns it on and
+ * its settings. One at most.
  */
-const GROWS = "progressive";
-type Item = Filter | "none" | typeof GROWS;
+interface DrawnBlur {
+  /** Its kind in the blur's switch, and its label there (uniform is the other). */
+  kind: "progressive" | "motion";
+  label: string;
+  /** The variable that turns it on, and every one it writes. */
+  property: string;
+  properties: readonly string[];
+  /** What turns it off where another rule's still applies. */
+  off: string;
+  isOn(value: string | undefined): boolean;
+  /** Whether it's before the filters in the list, or after them: where it's drawn. */
+  first: boolean;
+  /** Its chip. */
+  chip(props: PropertyEditorProps): { name: string; hint: string };
+  /** What it's written as, from a uniform blur's value; and that blur from it. */
+  from(blur: string): Array<[property: string, value: string]>;
+  toUniform(props: PropertyEditorProps): string;
+  /** One another rule turns on, written here, to change. */
+  again(props: PropertyEditorProps): Array<[property: string, value: string]>;
+  /** The panel's footer. */
+  hint: string;
+  /** Search result of its own (PropertyEditor.types). */
+  type: string;
+  Rows(props: PropertyEditorProps): preact.JSX.Element;
+}
+
+const DRAWN = "drawn";
+type Item = Filter | "none" | typeof DRAWN;
 
 const isFilter = (item: Item): item is Filter => typeof item !== "string";
 const isBlur = (item: Item) => isFilter(item) && item.fn === "blur";
 
+/** A setting: what's set here, else what applies (a hover that changes one of them), else the script's default. */
+const settingOf = (props: PropertyEditorProps, property: string, initial: string): string =>
+  declaredOf(props, property).trim() || props.applied?.(property) || initial;
+
 const BLUR_FROM = "--progressive-blur-from-blur";
 const BLUR_TO = "--progressive-blur-to-blur";
-/** A progressive blur's ends: what's set here, else what applies (a hover that changes one of them), else the script's defaults. */
-function endsOf(props: PropertyEditorProps): { from: string; to: string } {
-  const end = (property: string, initial: string) => declaredOf(props, property).trim() || props.applied?.(property) || initial;
-  return { from: end(BLUR_FROM, "0px"), to: end(BLUR_TO, "16px") };
-}
+/** A progressive blur's ends. */
+const endsOf = (props: PropertyEditorProps) => ({ from: settingOf(props, BLUR_FROM, "0px"), to: settingOf(props, BLUR_TO, "16px") });
 
 /** The uniform blur a progressive one turns into: as strong as its stronger end. */
 function strongerEnd({ from, to }: { from: string; to: string }): string {
@@ -80,7 +109,48 @@ function strongerEnd({ from, to }: { from: string; to: string }): string {
   return a && b && (a[2] === b[2] || Number(b[1]) === 0) && Number(a[1]) > Number(b[1]) ? from : to;
 }
 
-const typeOf = (item: Item): FilterType => (item === GROWS ? "blur" : item === "none" ? "none" : item.fn);
+/** backdrop-filter's (dom/progressiveBlur.ts). First: its layers are under the element, so the filters work on what they blurred. */
+const PROGRESSIVE: DrawnBlur = {
+  kind: "progressive",
+  label: "gradual",
+  property: PROGRESSIVE_BLUR,
+  properties: BLUR_PROPERTIES,
+  off: NONE,
+  isOn: isProgressiveBlur,
+  first: true,
+  chip: (props) => ({ name: "blur", hint: `${endsOf(props).from} → ${endsOf(props).to}` }),
+  // The strong end of one that starts at 0.
+  from: (blur) => [[PROGRESSIVE_BLUR, BACKGROUND], [BLUR_FROM, "0px"], [BLUR_TO, blur || FILTERS.blur.start]],
+  toUniform: (props) => strongerEnd(endsOf(props)),
+  again: (props) => [[PROGRESSIVE_BLUR, BACKGROUND], [BLUR_FROM, endsOf(props).from], [BLUR_TO, endsOf(props).to]],
+  hint: "It grows along the direction, from one blur to the other.",
+  type: "progressive-blur",
+  Rows: ProgressiveBlurRows,
+};
+
+/** filter's (dom/motionBlur.ts). Last: the script puts it after the element's own filters. */
+const MOTION: DrawnBlur = {
+  kind: "motion",
+  label: "motion",
+  property: MOTION_BLUR,
+  properties: MOTION_PROPERTIES,
+  off: NO_MOTION,
+  isOn: isMotionBlur,
+  first: false,
+  chip: (props) => ({ name: "blur", hint: `${settingOf(props, MOTION_BLUR, NO_MOTION)} ${settingOf(props, MOTION_ANGLE, "90deg")}` }),
+  // The same amount, but for one nobody set: a new one has its own, and goes back to a new uniform one.
+  from: (blur) => [[MOTION_BLUR, !blur || blur === FILTERS.blur.start ? MOTION_START : blur]],
+  toUniform: (props) => {
+    const distance = settingOf(props, MOTION_BLUR, MOTION_START);
+    return distance === MOTION_START ? FILTERS.blur.start : distance;
+  },
+  again: (props) => [[MOTION_BLUR, settingOf(props, MOTION_BLUR, MOTION_START)]],
+  hint: "A streak along the angle, as of something moving: 90deg is across, 0deg is up and down.",
+  type: "motion-blur",
+  Rows: MotionBlurRows,
+};
+
+const typeOf = (item: Item): FilterType => (item === DRAWN ? "blur" : item === "none" ? "none" : item.fn);
 
 /** A filter of another type, from the function's start value. (Custom isn't offered: only read from the page.) */
 function asType(type: Exclude<FilterType, "custom">): Filter | "none" {
@@ -110,35 +180,41 @@ function chipOf(filter: Filter | "none") {
  * panel's footer). A drop-shadow's value is split into rows: x, y, blur, color. × on the last chip clears the property (the element declares no
  * filter); `none` declares filter: none and is the whole value.
  *
- * backdrop-filter's blur is uniform or progressive (`config.progressive`), switched in its panel: one blur taken off
- * and the other put in, in one undo step. Where another rule's still applies (the element's own, under a hover's), it's
- * turned off there too, so only the one picked shows.
+ * A blur is uniform or the kind a script draws (`config.drawn`: backdrop-filter's progressive, filter's motion), switched
+ * in its panel: one blur taken off and the other put in, in one undo step. Where another rule's still applies (the
+ * element's own, under a hover's), it's turned off there too, so only the one picked shows.
  */
 function FilterEditor({ config, ...props }: PropertyEditorProps & { config: FilterConfig }) {
   const PROPERTY = config.property;
+  const drawn = config.drawn;
   const value = declaredOf(props, PROPERTY);
-  const progressive = config.progressive ? declaredOf(props, PROGRESSIVE_BLUR).trim() : "";
-  const mixed = isMixed(props, PROPERTY) || (!!config.progressive && isMixed(props, PROGRESSIVE_BLUR));
+  const drawnValue = drawn ? declaredOf(props, drawn.property).trim() : "";
+  const mixed = isMixed(props, PROPERTY) || (!!drawn && isMixed(props, drawn.property));
   // Under a hover's `backdrop-saturate-150`, the element's own `backdrop-blur-md` still applies.
   const filters = mixed ? null : parseFilter(withoutTailwindVars(value, (name) => declaredOf(props, name) || props.applied?.(name) || ""));
+  const uniform = filters === "none" || (Array.isArray(filters) && filters.some(isBlur));
   // Also one another rule turns on, with some of its settings changed here: a hover's, usually just its blur.
-  const changed = () => !progressive && !(Array.isArray(filters) && filters.some(isBlur)) && BLUR_PROPERTIES.some((p) => declaredOf(props, p)) && isProgressiveBlur(props.applied?.(PROGRESSIVE_BLUR));
-  const grows = !mixed && !!config.progressive && (isProgressiveBlur(progressive) || changed());
-  const list: Item[] = grows
-    ? [GROWS, ...(Array.isArray(filters) ? filters : [])]
-    : filters === "none" || (!filters && progressive === NONE)
+  const changed = () => !drawnValue && !uniform && !!drawn?.properties.some((p) => declaredOf(props, p)) && drawn.isOn(props.applied?.(drawn.property));
+  // A streak brought to 0 (a drag through it) is still there to bring back, unless it's off for a uniform one, or for none.
+  const atZero = () => drawn === MOTION && !uniform && MOTION_PROPERTIES.some((p) => declaredOf(props, p));
+  const hasDrawn = !mixed && !!drawn && (drawn.isOn(drawnValue) || changed() || atZero());
+  /** The list with the drawn blur in its place. */
+  const withDrawn = (others: Item[]): Item[] => (drawn?.first ? [DRAWN, ...others] : [...others, DRAWN]);
+  const list: Item[] = hasDrawn
+    ? withDrawn(Array.isArray(filters) ? filters : [])
+    : filters === "none" || (!filters && !!drawn && drawnValue === drawn.off)
       ? ["none"]
       : (filters ?? []);
   const [open, setOpen] = useState<number | null>(null);
 
-  const clearProgressive = (gesture: object) => {
-    for (const p of config.progressive ? BLUR_PROPERTIES : []) if (declaredOf(props, p) || isMixed(props, p)) props.onChange(p, "", { gesture });
+  const clearDrawn = (gesture: object) => {
+    for (const p of drawn?.properties ?? []) if (declaredOf(props, p) || isMixed(props, p)) props.onChange(p, "", { gesture });
   };
   // Every write is the whole value.
   const write = (next: Item[], gesture: object = {}) => {
     const set = (property: string, v: string) => props.onChange(property, v, { gesture });
     const plain = next.filter(isFilter);
-    if (next.includes(GROWS)) {
+    if (next.includes(DRAWN)) {
       // No uniform blur besides, from any rule: what applies here without this one's value.
       if (plain.length || value) set(PROPERTY, formatFilter(plain));
       const applied = plain.length ? null : parseFilter(withoutTailwindVars(props.applied?.(PROPERTY) ?? "", (name) => props.applied?.(name) ?? ""));
@@ -147,33 +223,36 @@ function FilterEditor({ config, ...props }: PropertyEditorProps & { config: Filt
     }
     const off = next.includes("none");
     const blurs = off || next.some(isBlur);
-    // `none` for the progressive one stays while a uniform blur, or none, is in its place.
-    if (progressive !== NONE || !blurs) clearProgressive(gesture);
+    // The drawn one's off value stays while a uniform blur, or none, is in its place.
+    const isOff = !!drawn && drawnValue === drawn.off;
+    // The filters first: with the drawn one gone before them, the list was empty for a moment, and its panel closed.
     set(PROPERTY, off ? "none" : formatFilter(plain));
-    if (config.progressive && blurs && progressive !== NONE && isProgressiveBlur(props.applied?.(PROGRESSIVE_BLUR))) set(PROGRESSIVE_BLUR, NONE);
+    if (!isOff || !blurs) clearDrawn(gesture);
+    if (drawn && blurs && !isOff && drawn.isOn(props.applied?.(drawn.property))) set(drawn.property, drawn.off);
   };
-  /** A progressive blur put in, with the filters in `others`. */
-  const grow = (others: Item[], from: string, to: string) => {
+  /** The drawn blur put in (`settings`), with the filters in `others`. */
+  const draw = (others: Item[], settings: Array<[string, string]>) => {
     const gesture = {};
-    write([GROWS, ...others], gesture);
-    for (const [property, v] of [[PROGRESSIVE_BLUR, BACKGROUND], [BLUR_FROM, from], [BLUR_TO, to]] as const) props.onChange(property, v, { gesture });
-    setOpen(0);
+    const next = withDrawn(others);
+    write(next, gesture);
+    for (const [property, v] of settings) props.onChange(property, v, { gesture });
+    setOpen(next.indexOf(DRAWN));
   };
   const add = () => {
-    // Nothing set here, over a progressive blur from another rule (a hover, over the element's own): that one, to change.
-    if (config.progressive && !list.length && !mixed && isProgressiveBlur(props.applied?.(PROGRESSIVE_BLUR)))
-      return grow([], endsOf(props).from, endsOf(props).to);
-    const next = [...list.filter((f) => f !== "none"), NEW_FILTER];
+    // Nothing set here, over a drawn blur from another rule (a hover, over the element's own): that one, to change.
+    if (drawn && !list.length && !mixed && drawn.isOn(props.applied?.(drawn.property))) return draw([], drawn.again(props));
+    const filled = [...list.filter(isFilter), NEW_FILTER];
+    const next = hasDrawn ? withDrawn(filled) : filled;
     write(next);
-    setOpen(next.length - 1);
+    setOpen(next.lastIndexOf(NEW_FILTER));
   };
   const remove = (index: number) => {
     const next = list.filter((_, i) => i !== index);
     if (next.length) write(next);
     else {
       const gesture = {};
-      if (value || !config.progressive || isMixed(props, PROPERTY)) props.onChange(PROPERTY, "", { gesture });
-      clearProgressive(gesture);
+      if (value || !drawn || isMixed(props, PROPERTY)) props.onChange(PROPERTY, "", { gesture });
+      clearDrawn(gesture);
     }
     setOpen(null);
   };
@@ -183,21 +262,21 @@ function FilterEditor({ config, ...props }: PropertyEditorProps & { config: Filt
     write(list.map((f, i) => (i === index ? filter : f)).filter((f) => f !== "none"), gesture);
   };
 
-  // The same blur the other way: uniform's becomes the strong end of one that starts at 0, and back.
-  const switchBlur = (index: number, to: "uniform" | "progressive") => {
+  // The same blur the other way, as strong.
+  const switchBlur = (index: number, to: BlurKind) => {
     const item = list[index];
-    if (to === "uniform") write(list.map((f) => (f === GROWS ? { fn: "blur" as const, value: strongerEnd(endsOf(props)) } : f)));
-    else if (item && isFilter(item) && item.fn === "blur") grow(list.filter((_, i) => i !== index), "0px", item.value.trim() || FILTERS.blur.start);
+    if (!drawn) return;
+    if (to === "uniform") write(list.map((f) => (f === DRAWN ? { fn: "blur" as const, value: drawn.toUniform(props) } : f)));
+    else if (item && isFilter(item) && item.fn === "blur") draw(list.filter((_, i) => i !== index), drawn.from(item.value.trim()));
   };
 
   const current = open !== null ? list[open] : undefined;
-  const growsHere = current === GROWS;
-  const ends = grows ? endsOf(props) : null;
+  const drawnHere = current === DRAWN;
   return (
     <LayerList
       label={PROPERTY}
       class="filter-editor"
-      items={list.map((item) => (item === GROWS ? { name: "blur", hint: `${ends?.from} → ${ends?.to}` } : chipOf(item)))}
+      items={list.map((item) => (item === DRAWN && drawn ? drawn.chip(props) : chipOf(item as Filter | "none")))}
       mixed={mixed}
       open={open}
       onOpen={setOpen}
@@ -208,7 +287,7 @@ function FilterEditor({ config, ...props }: PropertyEditorProps & { config: Filt
       noun={config.noun}
       panelTitle={config.title}
       focusRequest={props.focusRequest}
-      footer={current && (growsHere ? `${config.note} ${GROWS_HINT}` : hintOf(config, typeOf(current)))}
+      footer={current && (drawnHere && drawn ? [config.note, drawn.hint].filter(Boolean).join(" ") : hintOf(config, typeOf(current)))}
     >
       {open !== null && current && (
         <FilterRows
@@ -216,7 +295,7 @@ function FilterEditor({ config, ...props }: PropertyEditorProps & { config: Filt
           config={config}
           filter={current}
           // Only for the one blur that can be (not a second one, nor a ::before's).
-          onSwitch={config.progressive && typeOf(current) === "blur" && (growsHere || (!grows && !props.pseudo)) ? (to) => switchBlur(open, to) : undefined}
+          onSwitch={drawn && typeOf(current) === "blur" && (drawnHere || (!hasDrawn && !props.pseudo)) ? (to) => switchBlur(open, to) : undefined}
           onUpdate={(filter, gesture) => update(open, filter, gesture)}
         />
       )}
@@ -224,11 +303,7 @@ function FilterEditor({ config, ...props }: PropertyEditorProps & { config: Filt
   );
 }
 
-const GROWS_HINT = "It grows along the direction, from one blur to the other.";
-const BLUR_KINDS = [
-  { value: "uniform", label: "uniform" },
-  { value: "progressive", label: "gradual" },
-] as const;
+type BlurKind = "uniform" | DrawnBlur["kind"];
 
 /** A drop-shadow's length rows. */
 const DROP_SHADOW_LENGTHS = [
@@ -243,14 +318,15 @@ function FilterRows(
     config: FilterConfig;
     filter: Item;
     onUpdate(filter: Filter | "none", gesture?: object): void;
-    /** The blur can be uniform or progressive. */
-    onSwitch?(to: "uniform" | "progressive"): void;
+    /** The blur can be uniform or the kind a script draws. */
+    onSwitch?(to: BlurKind): void;
   },
 ) {
   const { config, onUpdate, onRevert, onSwitch } = props;
-  const grows = props.filter === GROWS;
-  // A progressive blur has rows of its own, no filter's.
-  const filter: Filter | "none" = props.filter === GROWS ? "none" : props.filter;
+  const drawn = config.drawn;
+  const isDrawn = props.filter === DRAWN;
+  // A drawn blur has rows of its own, no filter's.
+  const filter: Filter | "none" = props.filter === DRAWN ? "none" : props.filter;
   const PROPERTY = config.property;
   const type = typeOf(props.filter);
   const held = useHeldDrag();
@@ -287,12 +363,12 @@ function FilterRows(
           onChange={(t) => t !== type && t !== "custom" && onUpdate(asType(t as Exclude<FilterType, "custom">))}
         />
       </PropertyRow>
-      {onSwitch && (
+      {onSwitch && drawn && (
         <PropertyRow label="type">
-          <PropertySwitch options={BLUR_KINDS} value={grows ? "progressive" : "uniform"} label="blur type" onChange={onSwitch} />
+          <PropertySwitch<BlurKind> options={[{ value: "uniform", label: "uniform" }, { value: drawn.kind, label: drawn.label }]} value={isDrawn ? drawn.kind : "uniform"} label="blur type" onChange={onSwitch} />
         </PropertyRow>
       )}
-      {grows && <ProgressiveBlurRows {...props} />}
+      {isDrawn && drawn && <drawn.Rows {...props} />}
       {filter !== "none" && filter.fn !== "custom" && filter.fn !== "drop-shadow" && (
         <PropertyRow label="value">
           <PropertyInputText
@@ -345,13 +421,13 @@ function filterEditorFor(config: FilterConfig): PropertyEditor {
   return {
     id: config.property,
     label: config.label,
-    properties: [config.property, ...(config.progressive ? BLUR_PROPERTIES : [])],
+    properties: [config.property, ...(config.drawn?.properties ?? [])],
     // Tailwind's own per function, which the property only points at.
     reads: tailwindVars(config.property),
     aliases: config.aliases,
     // The functions, each edited in its panel: every class but the one taking them all off.
-    inPanel: [...config.aliases.filter((a) => !a.endsWith("filter-none")), ...(config.progressive ? BLUR_PROPERTIES : [])],
-    ...(config.progressive && { types: ["progressive-blur"] }),
+    inPanel: [...config.aliases.filter((a) => !a.endsWith("filter-none")), ...(config.drawn?.properties ?? [])],
+    ...(config.drawn && { types: [config.drawn.type] }),
     component: (props: PropertyEditorProps) => <FilterEditor {...props} config={config} />,
   };
 }
@@ -363,6 +439,7 @@ export const filterEditor = filterEditorFor({
   label: "Filter",
   title: "Filter",
   noun: "filter",
+  drawn: MOTION,
   functions: FUNCTIONS,
   // Tailwind's filter utilities: the classes that exist on their own, and one of each scale.
   aliases: [
@@ -390,7 +467,7 @@ export const backdropFilterEditor = filterEditorFor({
   label: "Backdrop filter",
   title: "Backdrop Filter",
   noun: "backdrop filter",
-  progressive: true,
+  drawn: PROGRESSIVE,
   functions: FUNCTIONS.filter((f) => f !== "drop-shadow"),
   note: "On what's behind, seen through a see-through background.",
   // Tailwind's backdrop-* utilities: the classes that exist on their own, and one of each scale.

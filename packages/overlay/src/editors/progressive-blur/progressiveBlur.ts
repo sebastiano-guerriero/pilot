@@ -16,7 +16,7 @@ export const NONE = "none";
 
 export interface BlurSetting {
   property: string;
-  /** The row's label: the variable's name after `--progressive-blur-`. */
+  /** The row's label: for these, the variable's name after `--progressive-blur-`. */
   label: string;
   /** What the script uses when it isn't set. */
   initial: string;

@@ -11,6 +11,7 @@
   "dependencies": {
     "@pilot/overlay": "workspace:^",
     "usepilot-glass": "workspace:^",
+    "usepilot-motion-blur": "workspace:^",
     "usepilot-progressive-blur": "workspace:^"
   },
   "devDependencies": {

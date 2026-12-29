@@ -34,22 +34,19 @@ export function describeElement(el: Element): ElementTarget {
   if (source) target.source = source;
   const context = elementContext(el);
   if (context) target.context = context;
-  if (hasGlass(el)) target.glass = true;
-  if (hasProgressiveBlur(el)) target.progressiveBlur = true;
+  if (hasDrawn(el, "data-glass")) target.glass = true;
+  if (hasDrawn(el, "data-progressive-blur")) target.progressiveBlur = true;
+  if (hasDrawn(el, "data-motion-blur")) target.motionBlur = true;
   return target;
 }
 
-/** Whether it's glass (the glass script marks each glass it draws), or has glass in it, outside the script's own copies. */
-function hasGlass(el: Element): boolean {
-  if (el.hasAttribute("data-glass")) return true;
-  for (const glass of el.querySelectorAll("[data-glass]")) if (!glass.closest(`[${GLASS_OWN}]`)) return true;
-  return false;
-}
-
-/** Whether it has the progressive blur (its script marks each element it blurs), or something in it does. */
-function hasProgressiveBlur(el: Element): boolean {
-  if (el.hasAttribute("data-progressive-blur")) return true;
-  for (const blur of el.querySelectorAll("[data-progressive-blur]")) if (!blur.closest(`[${GLASS_OWN}]`)) return true;
+/**
+ * Whether it has one of the effects a script of Pilot's draws (each marks the elements it draws on: `mark`), or has one
+ * in it, outside the glass script's own copies of the page.
+ */
+function hasDrawn(el: Element, mark: string): boolean {
+  if (el.hasAttribute(mark)) return true;
+  for (const drawn of el.querySelectorAll(`[${mark}]`)) if (!drawn.closest(`[${GLASS_OWN}]`)) return true;
   return false;
 }
 

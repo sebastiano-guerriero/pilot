@@ -308,7 +308,7 @@ describe("what a run was refused", () => {
   });
 
   it("an effect's package it couldn't install: found among its commands, and said with the command that installs it, for every agent", () => {
-    expect(refusedPackages([{ command: "npm install usepilot-glass" }, { command: "cd app && pnpm add usepilot-progressive-blur@latest" }])).toEqual(["usepilot-glass", "usepilot-progressive-blur"]);
+    expect(refusedPackages([{ command: "npm install usepilot-glass" }, { command: "cd app && pnpm add usepilot-progressive-blur@latest usepilot-motion-blur" }])).toEqual(["usepilot-glass", "usepilot-progressive-blur", "usepilot-motion-blur"]);
     // Not an install, or not Pilot's.
     expect(refusedPackages([{ command: "cat node_modules/usepilot-glass/package.json" }, { command: "npm install usepilot-glass-x three" }, { mcp: "usepilot-glass" }])).toEqual([]);
     const note = refusedNote(AGENTS.codex, [{ command: "npm install usepilot-glass" }], ["usepilot-glass"]);

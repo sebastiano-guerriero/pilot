@@ -14,6 +14,7 @@ beforeEach(() => {
     <pilot-root></pilot-root>
     <svg data-glass-own class="glass-svg"></svg>
     <progressive-blur data-progressive-blur-own></progressive-blur>
+    <svg data-motion-blur-own></svg>
     <footer data-testid="foot"></footer>`;
   document.body.append(root);
 });

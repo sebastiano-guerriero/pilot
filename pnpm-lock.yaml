@@ -35,6 +35,9 @@ importers:
       usepilot-glass:
         specifier: workspace:^
         version: link:../../packages/glass
+      usepilot-motion-blur:
+        specifier: workspace:^
+        version: link:../../packages/motion-blur
       usepilot-progressive-blur:
         specifier: workspace:^
         version: link:../../packages/progressive-blur
@@ -55,6 +58,8 @@ importers:
 
   packages/glass: {}
 
+  packages/motion-blur: {}
+
   packages/overlay:
     dependencies:
       '@pilot/protocol':
@@ -66,6 +71,9 @@ importers:
       usepilot-glass:
         specifier: workspace:^
         version: link:../glass
+      usepilot-motion-blur:
+        specifier: workspace:^
+        version: link:../motion-blur
       usepilot-progressive-blur:
         specifier: workspace:^
         version: link:../progressive-blur

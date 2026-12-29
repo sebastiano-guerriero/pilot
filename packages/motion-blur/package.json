@@ -1,0 +1,33 @@
+{
+  "name": "usepilot-motion-blur",
+  "version": "0.1.0",
+  "license": "FSL-1.1-MIT",
+  "description": "Motion blur, driven by CSS: any element whose CSS sets --motion-blur is blurred along one direction, at any angle. One file, no dependencies.",
+  "keywords": [
+    "motion-blur",
+    "directional-blur",
+    "blur",
+    "filter",
+    "css"
+  ],
+  "type": "module",
+  "main": "./src/motion-blur.js",
+  "exports": {
+    ".": {
+      "types": "./src/motion-blur.d.ts",
+      "default": "./src/motion-blur.js"
+    }
+  },
+  "sideEffects": true,
+  "files": [
+    "src/motion-blur.js",
+    "src/motion-blur.d.ts",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "types": "./src/motion-blur.d.ts",
+  "scripts": {
+    "prepack": "node -e \"require('node:fs').cpSync('../../LICENSE.md', 'LICENSE.md')\"",
+    "postpack": "node -e \"require('node:fs').rmSync('LICENSE.md', { force: true })\""
+  }
+}

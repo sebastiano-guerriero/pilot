@@ -16,7 +16,7 @@ import { clearRefusals, configFile, type PendingRefusal, pendingRefusals } from 
  * declined to change its own permissions, or wrote them in another folder.
  *
  * One thing it does itself: a package that draws one of Pilot's effects
- * (EFFECT_PACKAGES: glass, progressive blur), which most runs can't install
+ * (EFFECT_PACKAGES: glass, the blurs), which most runs can't install
  * (commands refused, no network). Asked the same way, for any agent, then
  * installed with the project's package manager; the job goes on and loads it.
  *

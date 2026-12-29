@@ -7,6 +7,7 @@ import { samePage } from "../dom/pages.ts";
 import { isPageMutation } from "../dom/preview.ts";
 import { resolveTarget } from "./persist.ts";
 import { attributeNow, attributeOf, sameImage } from "../dom/attributes.ts";
+import { withoutMotionBlur } from "../dom/motionBlur.ts";
 import { normalizeText, pageTextContent, textRunOf } from "../dom/text.ts";
 import { cutOtherwise, staleNow } from "./stale.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
@@ -275,7 +276,9 @@ export function visibleShadows(value: string): string {
 }
 
 function computed(element: Element, property: string): string {
-  return getComputedStyle(element).getPropertyValue(property).trim();
+  const value = getComputedStyle(element).getPropertyValue(property).trim();
+  // A motion blur's filter is the script's, under a new name at every change: not the element's own.
+  return property === "filter" ? withoutMotionBlur(value) : value;
 }
 
 /** How long after the agent's "done" Pilot keeps checking at most, while hot reload brings the new CSS in. */

@@ -547,7 +547,7 @@ function copyOf(source: Document, options: CopyOptions): string {
   }
   // Glass's own nodes too (its copy of what's behind each glass): written out as HTML, they don't come back as they
   // were (a copy holding a button, in a glass button, is closed by the parser where it starts, and spills into the page).
-  // And a progressive blur's layers: with Pilot's previews out, they'd be of a blur that isn't there.
+  // And a progressive blur's layers and a motion blur's filters: with Pilot's previews out, they'd be of a blur that isn't there.
   for (const el of root.querySelectorAll(`script, noscript, ${PILOT_HOST}, ${ZOOM_STYLES}, iframe[name="${PROBE_NAME}"], ${SCRIPT_OWN}${options.live ? "" : `, ${PREVIEW_STYLES}`}`)) el.remove();
   const head = root.querySelector("head") ?? root.insertBefore(source.createElement("head"), root.firstChild);
   const adopted = (source.adoptedStyleSheets ?? []).map((sheet) => rulesOf(sheet)).filter(Boolean).join("\n");

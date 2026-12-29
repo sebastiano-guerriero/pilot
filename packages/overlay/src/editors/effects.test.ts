@@ -36,11 +36,12 @@ describe("the effects file's examples are read back by their panels", () => {
     const changes = [
       ["--glass", "liquid"],
       ["--progressive-blur", "background"],
+      ["--motion-blur", "24px"],
       ["box-shadow", EFFECT_EXAMPLES.shadow],
       ["background-image", EFFECT_EXAMPLES.gradient],
       ["mask-image", EFFECT_EXAMPLES.mask],
     ].map(([property, value]) => ({ element: 1, property, value }));
-    expect(variantsOf([{ name: "All", changes }])?.[0]?.changes).toHaveLength(5);
+    expect(variantsOf([{ name: "All", changes }])?.[0]?.changes).toHaveLength(6);
     expect(variantsOf([{ name: "Noise", changes: [{ element: 1, property: "background-image", value: EFFECT_EXAMPLES.noise }] }])).toBeUndefined();
   });
 });

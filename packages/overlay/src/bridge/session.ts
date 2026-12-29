@@ -1368,13 +1368,13 @@ export class PilotSession {
   }
 
   /**
-   * A Send's edits made an element glass or gave it a progressive blur, and the run couldn't install the package that
+   * A Send's edits made an element glass or gave it a progressive or motion blur, and the run couldn't install the package that
    * draws it: the edits are in the code, and nothing shows. A Send's notes aren't shown, so this one gets a thread on
    * that element, for the designer to install it from (`npx usepilot allow`), after which the job goes on there (goOn).
    */
   private sayNotInstalled(job: JobRecord): void {
     if (!job.allow || job.changeSet.request) return;
-    const draws = (e: ElementEdit) => e.changes.some((c) => (c.property === "--glass" || c.property === "--progressive-blur") && !c.removed);
+    const draws = (e: ElementEdit) => e.changes.some((c) => ["--glass", "--progressive-blur", "--motion-blur"].includes(c.property) && !c.removed);
     const targets = job.changeSet.edits.filter(draws).map((e) => e.target);
     const anchor = this.askAnchor(targets) ?? awayAnchor(targets);
     if (!anchor) return;

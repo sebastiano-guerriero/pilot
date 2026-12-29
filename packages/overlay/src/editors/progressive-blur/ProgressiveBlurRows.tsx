@@ -73,9 +73,12 @@ function DirectionRows(props: PropertyEditorProps & { setting: BlurSetting }) {
   );
 }
 
-/** One setting: its field, its default dimmed when the element doesn't set it (the script uses it: a step starts there). */
-function SettingRow(props: PropertyEditorProps & { setting: BlurSetting }) {
-  const { setting, onChange, onRevert } = props;
+/**
+ * One setting of a blur a script draws (motion blur's too): its field, its default dimmed when the element doesn't set it
+ * (the script uses it: a step starts there).
+ */
+export function SettingRow(props: PropertyEditorProps & { setting: BlurSetting; name?: string }) {
+  const { setting, onChange, onRevert, name = "progressive blur" } = props;
   const { property, unit, initial, label } = setting;
   const current = declaredOf(props, property);
   const scrub = useScrub({ onChange, onRevert });
@@ -86,7 +89,7 @@ function SettingRow(props: PropertyEditorProps & { setting: BlurSetting }) {
     <PropertyRow label={label}>
       <PropertyInputText
         value={current && !angle ? displayValue(current, property) : current}
-        label={`progressive blur ${label}`}
+        label={`${name} ${label}`}
         placeholder={isMixed(props, property) ? MIXED : initial}
         tokens={angle ? undefined : tokensFor(property)}
         onCommit={(text) => {

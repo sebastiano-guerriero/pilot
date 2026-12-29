@@ -68,7 +68,8 @@ interface PropertyInputTextProps {
   onScrub?(steps: number, startText: string, gesture: object, shift?: boolean): number | void;
   /**
    * The drag handle is always the dial (an angle field: rotate), turned to
-   * the angle the value ends with (`x 30deg` → 30), at 0 when there's none.
+   * the angle the value ends with (`x 30deg` → 30); empty, its placeholder's
+   * (the default that applies); at 0 when there's none.
    * Without it, the dial shows only for a value that's an angle alone.
    */
   dial?: boolean;
@@ -505,7 +506,7 @@ export function PropertyInputText({
 
   // An angle (`200deg`): the scrub handle is a dial, turned to it.
   // The angle the value ends with (`x 30deg` → 30), for an always-dial field.
-  const endDegrees = alwaysDial ? (degreesOf(value.trim().split(/\s+/).at(-1) ?? "") ?? 0) : null;
+  const endDegrees = alwaysDial ? (degreesOf((value.trim() || (placeholder ?? "")).split(/\s+/).at(-1) ?? "") ?? 0) : null;
   const dial = !!onScrub && (alwaysDial || degreesOf(value) !== null);
   // With an icon, a scrub handle, a drawn selection or variables: a wrapper
   // the input fills, with them on top.

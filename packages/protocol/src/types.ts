@@ -69,6 +69,8 @@ export interface ElementTarget {
    * prompt says how it works. Absent: none.
    */
   progressiveBlur?: true;
+  /** The same for the motion blur (`--motion-blur`). */
+  motionBlur?: true;
   /** The component rendering it and its file, from the framework's dev info (React, Vue), when the page has it; the CLI finds a file the page couldn't name (`componentFile`). */
   source?: {
     component?: string;

@@ -1,5 +1,6 @@
 import { attributeOf, attributeValue, pageAttribute, sameImage } from "../dom/attributes.ts";
 import { cssStamp } from "../dom/declared.ts";
+import { withoutMotionBlur } from "../dom/motionBlur.ts";
 import { normalizeText, pageTextContent, textRunOf } from "../dom/text.ts";
 import { type PageValue, pageValueOf } from "./clear.ts";
 import type { EditHistory, RecordedChange } from "./history.ts";
@@ -67,7 +68,10 @@ function compared(history: EditHistory, change: RecordedChange): { drift: Drift;
 function looks(history: EditHistory, { element, property }: RecordedChange, values: Array<Pick<PageValue, "value"> | null>): Array<string | null> {
   const at = { element, path: "", target: { selector: "", path: "", tag: "", classes: [] } };
   const still = { ...at, property: "transition", value: "none" };
-  const read = () => getComputedStyle(element).getPropertyValue(property).trim();
+  const read = () => {
+    const value = getComputedStyle(element).getPropertyValue(property).trim();
+    return property === "filter" ? withoutMotionBlur(value) : value;
+  };
   const out = values.map((v) => {
     if (!v) return null;
     const look = history.probe([still, { ...at, property, value: v.value }], read);

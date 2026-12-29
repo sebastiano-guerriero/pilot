@@ -98,7 +98,7 @@ export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}):
       "Elements marked *(changed on …)* are on that page of the site, not the one above: find their code there. If you can't find one's, say which in your notes.",
     );
   lines.push(...fileTokenLines(changeSet.fileTokens));
-  lines.push(...glassLines(edits), ...blurLines(edits));
+  lines.push(...glassLines(edits), ...blurLines(edits), ...motionLines(edits));
 
   return `${lines.join("\n")}\n`;
 }
@@ -184,7 +184,7 @@ export function blurSteps(): string[] {
   ];
 }
 
-/** How a project gets a script that draws an effect (glass, progressive blur): its package, its file and what it draws. */
+/** How a project gets a script that draws an effect (glass, the blurs): its package, its file and what it draws. */
 function scriptSteps(name: string, file: string, draws: string): string[] {
   return [
     `The script is the \`${name}\` npm package (one file, no dependencies). If the project doesn't have it yet (look in its package.json):`,
@@ -235,6 +235,52 @@ function blurLines(edits: ChangeSet["edits"], explained = false): string[] {
     "It's drawn by a script, which Pilot ran on the page for the preview.",
     "",
     ...blurSteps(),
+  ];
+}
+
+/** The npm package that draws motion blur (packages/motion-blur), as glass's. */
+const MOTION_PACKAGE = EFFECT_PACKAGES[2];
+
+/** Its script's settings, for the agent (the overlay's motionBlur.test.ts checks they're the script's). */
+export const MOTION_SETTINGS_HELP: ReadonlyArray<{ name: string; initial: string; does: string }> = [
+  { name: "--motion-blur", initial: "0px", does: "how long the streak is (a length), `0px` is none" },
+  { name: "--motion-blur-angle", initial: "90deg", does: "the way it goes, as a CSS gradient's angle: 90deg is across, 0deg is up and down" },
+];
+
+/** How motion blur works, for an agent changing it or what's around it (glassWorks). */
+export function motionWorks(): string[] {
+  return [
+    `An element whose CSS sets \`--motion-blur\` is blurred along one direction, content and all, as a photo of something moving is, still or not. The \`${MOTION_PACKAGE}\` script draws it in the browser. Never rebuild it with an SVG filter or \`blur()\`:`,
+    "",
+    ...MOTION_SETTINGS_HELP.map((s) => `- \`${s.name}\` (${s.initial}): ${s.does}`),
+    "- They're CSS variables, written like any property, in any rule. A transition on `filter` animates them too: don't list them in it. In `@keyframes`, set them as they are.",
+    "- The element's own `filter` still applies, before the streak. Don't write the script's `url(#motion-blur-…)`, and leave its nodes (an `<svg data-motion-blur-own>` in `<body>`) alone.",
+    "- Not on a `::before` or `::after`: on an element of its own instead.",
+  ];
+}
+
+/** What motion blur asks of the project: its script, and how its variables are written. Also in the effects file (effects.ts). */
+export function motionSteps(): string[] {
+  return [
+    ...scriptSteps(MOTION_PACKAGE, "motion-blur.js", "the blur"),
+    "",
+    "Write the variables the project's way, like any CSS (with Tailwind, as arbitrary properties: `[--motion-blur:24px]`).",
+  ];
+}
+
+/** What a motion blur asks of the project, said when glass's is (glassLines). */
+function motionLines(edits: ChangeSet["edits"], explained = false): string[] {
+  const sets = edits.some((edit) => edit.changes.some((c) => c.property === "--motion-blur" && !c.removed && Number.parseFloat(c.to) !== 0));
+  const works = explained ? [] : ["", ...motionWorks()];
+  if (!sets) return !explained && edits.some((edit) => edit.target.motionBlur) ? ["", "## Motion blur", ...works] : [];
+  return [
+    "",
+    explained ? "## The motion blur script" : "## Motion blur",
+    ...works,
+    "",
+    "It's drawn by a script, which Pilot ran on the page for the preview.",
+    "",
+    ...motionSteps(),
   ];
 }
 
@@ -919,6 +965,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest, options: P
     edits.forEach((edit, index) => lines.push("", ...formatEdit(edit, index + 1).map((l) => (l.startsWith("## ") ? `#${l}` : l))));
     lines.push(...glassLines(edits, requestTargets(request).some((t) => t.glass)));
     lines.push(...blurLines(edits, requestTargets(request).some((t) => t.progressiveBlur)));
+    lines.push(...motionLines(edits, requestTargets(request).some((t) => t.motionBlur)));
     lines.push(...fileTokenLines(changeSet.fileTokens));
     lines.push(...newValueLines(latest?.newValues));
   }
@@ -1069,11 +1116,12 @@ function elementsSection(request: AgentRequest): string[] {
   return [...out, ...effectSections(targets)];
 }
 
-/** How glass and progressive blur work, after the job's elements when one has them, or something in it (ElementTarget). */
+/** How glass and the blurs work, after the job's elements when one has them, or something in it (ElementTarget). */
 function effectSections(targets: readonly ElementTarget[]): string[] {
   return [
     ...(targets.some((t) => t.glass) ? ["", "## Glass", "", ...glassWorks()] : []),
     ...(targets.some((t) => t.progressiveBlur) ? ["", "## Progressive blur", "", ...blurWorks()] : []),
+    ...(targets.some((t) => t.motionBlur) ? ["", "## Motion blur", "", ...motionWorks()] : []),
   ];
 }
 
@@ -1112,6 +1160,7 @@ function targetLines(target: ElementTarget): string[] {
   if (target.text) out.push(`- Text: "${target.text}"`);
   if (target.glass) out.push("- Glass: it's glass on the page, or has glass in it (*Glass*, below)");
   if (target.progressiveBlur) out.push("- Progressive blur: it has it on the page, or something in it does (*Progressive blur*, below)");
+  if (target.motionBlur) out.push("- Motion blur: it has it on the page, or something in it does (*Motion blur*, below)");
   if (target.source?.component || target.source?.file) {
     const { component, file, line } = target.source;
     const where = [component && `\`${component}\``, file && `\`${file}${line ? `:${line}` : ""}\``].filter(Boolean).join(", in ");

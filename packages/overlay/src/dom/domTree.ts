@@ -157,8 +157,8 @@ export function describe(element: Element): Pick<DomRow, "tag" | "identifiers" |
   const tag = element.tagName.toLowerCase();
   let identifiers = element.id ? `#${element.id}` : "";
   for (const { name, value } of Array.from(element.attributes)) {
-    // not Pilot's own, nor the number the glass and progressive blur scripts put on an element that has them
-    if (!name.startsWith("data-") || /^data-(pilot|glass(-ready|-held)?$|progressive-blur)/.test(name)) continue;
+    // not Pilot's own, nor the number the glass and blur scripts put on an element that has them
+    if (!name.startsWith("data-") || /^data-(pilot|glass(-ready|-held)?$|progressive-blur|motion-blur)/.test(name)) continue;
     identifiers += value ? `[${name}=${quoteIfNeeded(shorten(value))}]` : `[${name}]`;
   }
   const attr = (name: string) => element.getAttribute(name)?.trim() || undefined;

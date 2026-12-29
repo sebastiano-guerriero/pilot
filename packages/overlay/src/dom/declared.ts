@@ -649,7 +649,7 @@ function sheetsOf(element: Element): CSSStyleSheet[] {
 }
 
 /**
- * A stylesheet of the glass or progressive blur script's (dom/scriptOwn.ts): it places the script's own elements, by
+ * A stylesheet of the glass or blur scripts' (dom/scriptOwn.ts): it places the script's own elements, by
  * `[data-glass]`, an attribute the script sets while the element is glass. Not the project's CSS: Pilot's rules anchored
  * to it stopped matching once `--glass: none` took the attribute off, and couldn't turn glass back on.
  */

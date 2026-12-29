@@ -2,6 +2,7 @@ import type { LookRequest, LookState } from "@pilot/protocol";
 import { withContent } from "../checks/stress.ts";
 import { buildCheck, inFrame, type Measured, measure, pageCopy, problemLines } from "../checks/widths.ts";
 import { copyGlass } from "./glass.ts";
+import { copyMotionBlur } from "./motionBlur.ts";
 import { copyProgressiveBlur } from "./progressiveBlur.ts";
 import { elementPicture } from "./picture.ts";
 import { loadWrittenSources, writtenRule } from "./written.ts";
@@ -66,10 +67,11 @@ export async function drawLook(selector: string, look: LookRequest, url: string,
       }
       endTransitions(doc);
       // Glass as the designer sees it: the copy runs no scripts, so the live page's glass goes in (dom/glass.ts).
-      // The progressive blur's layers too.
+      // The progressive blur's layers and the motion blur's filters too.
       if (source === "copy") {
         copyGlass(doc);
         copyProgressiveBlur(doc);
+        copyMotionBlur(doc);
       }
       const png = await elementPicture(root);
       const notes = width !== designer ? problemLines(buildCheck(selector, [designer, width], designer, measured)) : [];

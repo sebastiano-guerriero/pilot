@@ -1,15 +1,15 @@
-import { blurSteps, blurWorks, glassSteps, glassWorks } from "./format.ts";
+import { blurSteps, blurWorks, glassSteps, glassWorks, motionSteps, motionWorks } from "./format.ts";
 
 /**
  * The effects Pilot has a panel for, and how to write each so Pilot reads it back: for an agent asked for one in a
  * comment, or using one in a version (docs/handoff.md, *Effects asked for in a comment*). Too long for every
  * comment's prompt, so it's a file the prompt points to in a line (EFFECTS_NAMES), read only when it's needed: the
- * agent recognizes the ask, never Pilot by its words. Glass and progressive blur say here what they say in an edit's
+ * agent recognizes the ask, never Pilot by its words. Glass and the blurs say here what they say in an edit's
  * prompt (format.ts). The overlay's effects.test.ts checks every example here is read back by its editor.
  */
 
 /** What the prompt's line names. */
-const EFFECTS_NAMES = "liquid glass, progressive blur, grain or noise, smooth layered shadows, eased gradients and fades";
+const EFFECTS_NAMES = "liquid glass, progressive blur, motion blur, grain or noise, smooth layered shadows, eased gradients and fades";
 
 /** The line a comment's prompt has: what Pilot has, and where to read how. */
 export function effectsLine(file: string): string {
@@ -53,7 +53,7 @@ export function effectsGuide(): string {
     "",
     "Each one below has a panel in Pilot, which shows an effect's settings only when it's written this way. Read the one you need. Write values the way the project writes its CSS (its classes, its utilities, its tokens for colors), and keep the forms below exactly.",
     "",
-    "For a version (a `variants` job): only the CSS declarations count, since you edit no files. Skip the packages' steps: Pilot draws the effect on the page itself. Noise can't be used in one (no `url()`). Pictures you ask for (`look`) of a version show it without its glass or progressive blur, so don't judge those by them.",
+    "For a version (a `variants` job): only the CSS declarations count, since you edit no files. Skip the packages' steps: Pilot draws the effect on the page itself. Noise can't be used in one (no `url()`). Pictures you ask for (`look`) of a version show it without its glass, progressive blur or motion blur, so don't judge those by them.",
     "",
     "## Liquid glass",
     "",
@@ -72,6 +72,14 @@ export function effectsGuide(): string {
     ...blurWorks(),
     "",
     ...blurSteps(),
+    "",
+    "## Motion blur",
+    "",
+    "For a blur along one direction (a streak, a speed blur), on something still or moving. The same blur every way is `filter: blur()`. One only while something moves: set it in the state or the `@keyframes` that moves it.",
+    "",
+    ...motionWorks(),
+    "",
+    ...motionSteps(),
     "",
     "## Grain, noise",
     "",

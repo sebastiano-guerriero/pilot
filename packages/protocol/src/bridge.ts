@@ -317,10 +317,10 @@ export function sessionOf(value: unknown): AgentSession | undefined {
 }
 
 /**
- * The npm packages that draw Pilot's effects (glass, progressive blur): the only ones `npx usepilot allow` offers to
+ * The npm packages that draw Pilot's effects (glass, progressive blur, motion blur): the only ones `npx usepilot allow` offers to
  * install, on the designer's yes, when a run couldn't.
  */
-export const EFFECT_PACKAGES = ["usepilot-glass", "usepilot-progressive-blur"] as const;
+export const EFFECT_PACKAGES = ["usepilot-glass", "usepilot-progressive-blur", "usepilot-motion-blur"] as const;
 
 /** A run's request to allow what it was refused (Job.allow): plain text, one line, cut; undefined when it isn't one. */
 /**

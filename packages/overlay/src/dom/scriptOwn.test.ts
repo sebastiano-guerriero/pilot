@@ -27,3 +27,9 @@ describe.each(scripts)("%s leaves the position of the page's elements alone", (f
     expect(relative[0]).toContain("${PLACED}");
   });
 });
+
+it("the motion blur script writes nothing on the page's elements but its mark: its filter is an animation's", () => {
+  const source = readFileSync(join(packages, "motion-blur/src/motion-blur.js"), "utf8").replace(/^\s*\/\/.*$/gm, "");
+  expect(source.match(/\w+\.style\.\w+ ?=[^=]/g)).toEqual(["svg.style.cssText = "]);
+  expect(source).not.toMatch(/createElement\(/);
+});
