@@ -173,9 +173,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] `usepilot-progressive-blur` 0.2.0 published (no `content`; beside other filters; backdrop-filter's transition) (2026-12-23)
   - [x] `usepilot-progressive-blur` published (0.1.0, 2026-12-23), before the `usepilot` release that has it
   - [ ] Firefox looked at by eye, and scrolling speed measured in Safari
-- [ ] **Motion blur** (2026-12-29): filter's blur along one direction, on moving and still elements ([editors.md](editors.md), *Motion blur*)
+- [x] **Motion blur** (2026-12-29): filter's blur along one direction, on moving and still elements ([editors.md](editors.md), *Motion blur*)
   - [x] The script, the preview, the prompt; uniform or motion in filter, whose transition moves it
-  - [ ] `usepilot-motion-blur` published, before the `usepilot` release that has it
+  - [x] `usepilot-motion-blur` published (0.1.0, 2026-12-30), before the `usepilot` release that has it
 - [ ] Other properties about what's drawn
 - [ ] **Glass** (2026-12-13, prototyped): Liquid Glass's look in Chrome, Firefox and Safari, from any framework ([labs/glass](../labs/glass/README.md)). A script, installed in the project by an agent job, bends what's behind the elements whose CSS sets `--glass: liquid`; Pilot edits its `--glass-*` variables like any CSS, with no Chrome-only preview
   - [x] The lab: kube.io's refraction (a squircle rim, a lip, the light on the rim), through a copy of the background kept in step with the page in every browser (its changes, scrolls, animations, videos, canvases and form fields)
