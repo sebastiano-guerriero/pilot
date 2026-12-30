@@ -190,7 +190,7 @@ function scriptSteps(name: string, file: string, draws: string): string[] {
     `The script is the \`${name}\` npm package (one file, no dependencies). If the project doesn't have it yet (look in its package.json):`,
     "",
     `- Add it as a regular dependency, with the project's package manager: it runs on the real site, since it's what draws ${draws}.`,
-    `- Import it once, in code that runs in the browser on every page: the app's entry, or the root layout's client side (\`import "${name}";\`). Not in code that runs only on the server.`,
+    `- Import it once, in code that runs in the browser on every page: the app's entry, or the root layout's client side (\`import "${name}";\`). Not in code that runs only on the server, nor in a file that loads Pilot (\`usepilot\`): that one goes when Pilot does, and the effect stays.`,
     `- With no bundler (a server-rendered site), copy \`node_modules/${name}/src/${file}\` into the folder the site serves, and load it with one \`<script>\` in the layout every page shares.`,
     `- If you can't add it (you're refused, or there's no network), don't import or load it: a missing package breaks the page. Write the CSS, and list the command in your reply's \`refused\`. Leave it out of your notes: Pilot tells the designer it isn't installed and how to, and you add the import then.`,
   ];

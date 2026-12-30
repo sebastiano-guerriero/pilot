@@ -83,7 +83,7 @@ describe("formatPrompt", () => {
     expect(set).toContain("## Glass");
     expect(set).toContain("the `usepilot-glass` npm package");
     expect(set).toContain('`import "usepilot-glass";`');
-    expect(set).toContain("Not in code that runs only on the server.");
+    expect(set).toContain("Not in code that runs only on the server, nor in a file that loads Pilot (`usepilot`)");
     // a setting changed, a glass taken off, the other prompts: nothing about it
     expect(glass([{ property: "--glass-refraction", from: "24px", to: "40px" }])).not.toContain("## Glass");
     expect(glass([{ property: "--glass", from: "liquid", to: "", removed: true }])).not.toContain("## Glass");
@@ -149,6 +149,7 @@ describe("formatPrompt", () => {
     const set = send(plain, [{ property: "--motion-blur", from: "", to: "24px" }]);
     expect(set).toContain("## Motion blur");
     expect(set).toContain('`import "usepilot-motion-blur";`');
+    expect(set).toContain("nor in a file that loads Pilot");
     expect(set).toContain("node_modules/usepilot-motion-blur/src/motion-blur.js");
     expect(set).toContain("A transition on `filter` animates them too");
     expect(set).not.toContain("## Progressive blur");
